@@ -151,6 +151,14 @@ const MARTYR_CASES: Array<[string, Partial<Member>, boolean]> = [
   ['giải thưởng "LIỆT SĨ"', { giai_thuong: 'LIỆT SĨ' }, true],
   ['chữ có dấu dạng tổ hợp (NFD)', { ghi_chu: 'liệt sỹ'.normalize('NFD') }, true],
   ['không nhắc gì', { ghi_chu: 'Bộ đội xuất ngũ', giai_thuong: 'Huân chương' }, false],
+  ['hai dấu cách giữa hai chữ', { giai_thuong: 'Huân chương; liệt  sĩ' }, true],
+  ['"Anh hùng liệt sĩ" là chính người đó', { ghi_chu: 'Anh hùng liệt sĩ, hy sinh 1972' }, true],
+  ['"Ông là liệt sỹ" là chính người đó', { ghi_chu: 'Ông là liệt sỹ chống Mỹ' }, true],
+  ['"Con liệt sỹ" là nói về người thân', { ghi_chu: 'Con liệt sỹ, được ưu tiên' }, false],
+  ['"Vợ liệt sĩ" là nói về người thân', { ghi_chu: 'Vợ liệt sĩ Mẫu Văn Ba' }, false],
+  ['"Bố là liệt sỹ" là nói về người thân', { ghi_chu: 'Bố là liệt sỹ' }, false],
+  ['"Thân nhân liệt sĩ" là nói về người thân', { ghi_chu: 'Thân nhân liệt sĩ' }, false],
+  ['có cả hai: bản thân và người thân', { giai_thuong: 'Liệt sỹ', ghi_chu: 'Con liệt sỹ' }, true],
   ['hai ô đều trống', {}, false],
 ];
 for (const [name, partial, want] of MARTYR_CASES) {
@@ -158,7 +166,8 @@ for (const [name, partial, want] of MARTYR_CASES) {
 }
 check(
   'computeDataStats đếm liệt sỹ theo cùng cách',
-  computeDataStats(MARTYR_CASES.map(([, partial], i) => member({ id: `M${i}`, ...partial }))).martyrs === 5,
+  computeDataStats(MARTYR_CASES.map(([, partial], i) => member({ id: `M${i}`, ...partial }))).martyrs ===
+    MARTYR_CASES.filter(([, , want]) => want).length,
 );
 
 console.log(`\nKết quả: ${passed} đạt, ${failed} hỏng`);

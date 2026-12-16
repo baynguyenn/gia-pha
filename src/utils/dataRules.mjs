@@ -37,16 +37,28 @@ export function extractYear(val) {
   return m ? Number(m[1]) : null;
 }
 
+const MARTYR_RE = /LIỆT\s+S[ỸĨ]/gu;
+// Chữ đứng ngay trước "liệt sỹ" cho biết đang nói về NGƯỜI THÂN là liệt sỹ
+// ("con liệt sỹ", "vợ liệt sĩ", "bố là liệt sỹ", "thân nhân liệt sỹ"…).
+const MARTYR_KIN_BEFORE =
+  /(?:^|[^\p{L}])(?:CON|VỢ|CHỒNG|MẸ|BỐ|CHA|ANH|CHỊ|EM|CHÁU|THÂN NHÂN|GIA ĐÌNH|THỜ CÚNG|THỜ)\s+(?:CỦA\s+|LÀ\s+)?$/u;
+
 /**
  * Liệt sỹ: ô Giải thưởng / Danh hiệu hoặc Ghi chú có chữ "liệt sỹ" hay
- * "liệt sĩ" (hai cách viết đều gặp), không phân biệt hoa thường — cùng cách
- * nhận diện với bộ lọc "Liệt sỹ" ngoài màn chính.
+ * "liệt sĩ" (hai cách viết đều gặp, không phân biệt hoa thường, chấp nhận
+ * chữ gõ dạng tổ hợp dấu và nhiều dấu cách). Ghi chú kiểu "con liệt sỹ",
+ * "vợ liệt sĩ" là nói về người thân nên KHÔNG tính. Đây là quy tắc duy
+ * nhất cho thống kê, bộ lọc, đầu trang và bản in (qua utils/danhHieu).
  */
 export function isMartyr(member) {
-  const text = `${member?.giai_thuong ?? ''} ${member?.ghi_chu ?? ''}`
+  const text = `${member?.giai_thuong ?? ''} ; ${member?.ghi_chu ?? ''}`
     .normalize('NFC')
     .toLocaleUpperCase('vi-VN');
-  return text.includes('LIỆT SỸ') || text.includes('LIỆT SĨ');
+  for (const hit of text.matchAll(MARTYR_RE)) {
+    const before = text.slice(Math.max(0, hit.index - 24), hit.index);
+    if (!MARTYR_KIN_BEFORE.test(before)) return true;
+  }
+  return false;
 }
 
 /** Thống kê R8 tính thẳng từ members. */
