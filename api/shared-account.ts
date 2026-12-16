@@ -47,9 +47,10 @@ function serviceHeaders(env: Env, extra: Record<string, string> = {}): Record<st
   };
 }
 
-async function readJson(res: Response): Promise<any> {
+/** Đọc JSON từ yêu cầu gửi tới hoặc từ câu trả lời của Supabase; hỏng thì trả null. */
+async function readJson(src: Request | Response): Promise<any> {
   try {
-    return await res.json();
+    return await src.json();
   } catch {
     return null;
   }

@@ -805,7 +805,7 @@ export function printFileName(scope: PrintScope, members: Member[]): string {
   const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(
     d.getDate(),
   ).padStart(2, '0')}`;
-  return `gia-pha-mau-${label}-${ymd}.png`;
+  return `gia-pha-${label}-${ymd}.png`;
 }
 
 /**

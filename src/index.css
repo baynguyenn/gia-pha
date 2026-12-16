@@ -67,3 +67,13 @@
   font-weight: 600;
   font-display: swap;
 }
+
+/* iPhone tự phóng to trang khi chạm vào ô nhập có cỡ chữ dưới 16px, làm lệch
+   cả màn hình. Trên điện thoại, mọi ô nhập dùng cỡ 16px để không bị phóng. */
+@media (max-width: 640px) and (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}

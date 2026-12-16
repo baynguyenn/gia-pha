@@ -453,7 +453,7 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
     }
     const d = new Date();
     const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-    const fileName = `gia-pha-mau-ban-cuoi-${ymd}.png`;
+    const fileName = `gia-pha-ban-cuoi-${ymd}.png`;
     if (onLogFinalExport) await onLogFinalExport(reasons, fileName);
     downloadBlob(blob, fileName);
     const recorded = await recordEdition({
