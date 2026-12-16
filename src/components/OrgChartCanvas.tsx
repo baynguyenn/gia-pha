@@ -860,15 +860,18 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
         onTouchCancel={handleTouchCancel}
         className="tree-viewport w-full h-full cursor-grab active:cursor-grabbing touch-none"
       >
+        {/* Khung cây KHÔNG dùng will-change / translate3d: hai thứ đó bắt trình duyệt
+            giữ cả cây thành một tấm ảnh dựng sẵn, phóng to thì chữ nhoè, thu nhỏ thì
+            rất lâu mới nét. Để trình duyệt vẽ thẳng theo mức đang xem thì chữ nét ngay. */}
         <div
           style={{
-            transform: `translate3d(${transform.x}px, ${transform.y}px, 0) scale(${transform.scale})`,
+            transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})`,
             transformOrigin: '0 0',
             width: layout.bounds.width,
             height: layout.bounds.height,
             ['--hz' as string]: Math.min(2.5, Math.max(1.15, 16 / (12 * transform.scale))),
           }}
-          className="relative will-change-transform"
+          className="relative"
         >
           {/* Orthogonal SVG Connector Layer (memo: kéo/thu phóng không vẽ lại hàng nghìn dây) */}
           <ConnectorLayer
