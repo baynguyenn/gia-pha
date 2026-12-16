@@ -98,6 +98,15 @@ export function familyCardHeight(
 export const SPOUSE_GAP = 18;
 export const SIBLING_GAP = 28;
 export const LEVEL_GAP = 76;
+// Khu "Chưa nối vào cây" (người đời > 1 thiếu / sai mã bố, vợ thiếu / sai mã
+// chồng): xếp thành các cây nhỏ bên dưới cây chính, kèm vợ và con cháu.
+export const UNLINKED_AREA_GAP = 150; // khoảng trống giữa đáy cây chính và khung khu chưa nối
+export const UNLINKED_AREA_LABEL_H = 64; // dải nhãn trên đầu khung
+export const UNLINKED_AREA_PAD = 28; // đệm trong khung
+export const UNLINKED_TREE_GAP = 56; // khoảng cách giữa hai cây nhỏ cùng hàng
+export const UNLINKED_ROW_GAP = 72; // khoảng cách giữa hai hàng cây nhỏ
+export const UNLINKED_WRAP_MIN_WIDTH = 1600; // khu rộng tối thiểu trước khi xuống hàng
+export const UNLINKED_AREA_MIN_WIDTH = 560; // đủ chỗ cho dòng nhãn khi khu chỉ có một ô
 
 export interface PositionedCard {
   member: Member;
@@ -125,11 +134,26 @@ export interface OrthogonalConnector {
   isMismatch?: boolean; // orange dashed line when generation mismatches!
 }
 
+/** Khung khu "Chưa nối vào cây" (cùng hệ toạ độ với cards/connectors). */
+export interface UnlinkedArea {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Số cây nhỏ (mỗi người chưa nối là gốc một cây). */
+  treeCount: number;
+  /** Tổng số người trong khu, kể cả vợ và con cháu đang thu gọn. */
+  peopleCount: number;
+}
+
 export interface OrgTreeLayoutResult {
   cards: PositionedCard[];
   cardById: Map<string, PositionedCard>;
   connectors: OrthogonalConnector[];
+  /** Người cần nối lại: đời > 1 thiếu / sai mã bố, vợ thiếu / sai mã chồng. */
   unlinkedMembers: Member[];
+  /** null khi không có ai chưa nối, hoặc đang xem riêng một nhánh. */
+  unlinkedArea: UnlinkedArea | null;
   bounds: {
     minX: number;
     maxX: number;
@@ -176,6 +200,7 @@ export function buildOrgTreeLayout(
       cardById: new Map(),
       connectors: [],
       unlinkedMembers: [],
+      unlinkedArea: null,
       bounds: { minX: 0, maxX: 800, minY: 0, maxY: 600, width: 800, height: 600 },
     };
   }
@@ -189,6 +214,9 @@ export function buildOrgTreeLayout(
 
   const unlinkedMembers: Member[] = [];
   const primaryCandidates: Member[] = [];
+  // Gốc các cây nhỏ trong khu "Chưa nối vào cây": người đời > 1 thiếu / sai
+  // mã bố (kèm vợ + con cháu của họ) và vợ thiếu / sai mã chồng (một ô riêng).
+  const orphanRoots: Member[] = [];
 
   for (const m of members) {
     if (m.vai_tro === 'vo_dau') {
@@ -199,6 +227,7 @@ export function buildOrgTreeLayout(
         wivesByHusband.set(husband.id, list);
       } else {
         unlinkedMembers.push(m);
+        orphanRoots.push(m);
       }
     } else {
       primaryCandidates.push(m);
@@ -225,6 +254,7 @@ export function buildOrgTreeLayout(
         roots.push(m);
       } else {
         unlinkedMembers.push(m);
+        orphanRoots.push(m);
       }
     }
   }
@@ -237,9 +267,12 @@ export function buildOrgTreeLayout(
 
   // Choose active roots (supports "Xem riêng từ nhánh này")
   let activeRoots: Member[] = roots;
+  // Đang xem riêng một nhánh thì chỉ vẽ nhánh đó, không vẽ khu "Chưa nối vào cây".
+  let focusedView = false;
   if (focusedRootId) {
     const target = byId.get(focusedRootId);
     if (target) {
+      focusedView = true;
       if (target.vai_tro === 'vo_dau' && target.id_chong && byId.get(target.id_chong)) {
         activeRoots = [byId.get(target.id_chong)!];
       } else {
@@ -293,7 +326,9 @@ export function buildOrgTreeLayout(
 
     // Family card: wives render INSIDE the husband's card (stacked below),
     // so the family unit is just one card wide.
-    const isFounder = primary.doi === 1;
+    // Vợ chưa nối chồng (ô riêng trong khu "Chưa nối vào cây") không bao giờ
+    // vẽ kiểu Cụ Tổ, kể cả khi ghi Đời 1.
+    const isFounder = primary.doi === 1 && primary.vai_tro !== 'vo_dau';
     const cardWidth = isFounder ? CARD_WIDTH * ROOT_SCALE : CARD_WIDTH;
     // Huy hiệu ký hiệu trên dòng tên chồng chiếm chỗ (~3 ký tự/huy hiệu, đã tính
     // dư để tên không bị cắt "...") nên trừ vào chiều rộng tên khi tính chiều
@@ -397,25 +432,77 @@ export function buildOrgTreeLayout(
 
   const rootTrees = activeRoots.map((r) => buildSubtree(r, 0));
 
+  // Vòng lặp mã bố (A là bố B, B lại là bố A): không ai trong vòng là gốc nên
+  // cả vòng không nối được tới gốc nào. Lấy người đời nhỏ nhất của mỗi vòng
+  // làm gốc một cây nhỏ "chưa nối" để không ai biến mất khỏi màn hình.
+  // (Tính theo quan hệ bố–con thật, không phụ thuộc nhánh đang thu gọn.)
+  {
+    const reachable = new Set<string>();
+    const markReachable = (startId: string) => {
+      const stack = [startId];
+      while (stack.length > 0) {
+        const id = stack.pop()!;
+        if (reachable.has(id)) continue;
+        reachable.add(id);
+        for (const kid of childrenByFather.get(id) ?? []) stack.push(kid.id);
+      }
+    };
+    for (const r of roots) markReachable(r.id);
+    for (const o of orphanRoots) markReachable(o.id);
+    const leftovers = primaryCandidates.filter((m) => !reachable.has(m.id));
+    if (leftovers.length > 0) {
+      leftovers.sort((a, b) => a.doi - b.doi || a.thu_tu - b.thu_tu || a.id.localeCompare(b.id));
+      for (const m of leftovers) {
+        if (reachable.has(m.id)) continue;
+        unlinkedMembers.push(m);
+        orphanRoots.push(m);
+        markReachable(m.id);
+      }
+    }
+  }
+
+  // Các cây nhỏ "Chưa nối vào cây" (không vẽ khi đang xem riêng một nhánh).
+  // Xếp sau cây chính nên ai đã nằm trong cây chính (vd dữ liệu chưa có Đời 1,
+  // người đời nhỏ nhất được lấy làm gốc) thì không lặp lại ở đây.
+  const orphanTrees: InternalTreeNode[] = [];
+  if (!focusedView) {
+    const sortedOrphans = [...orphanRoots].sort(
+      (a, b) =>
+        a.doi - b.doi ||
+        Number(a.vai_tro === 'vo_dau') - Number(b.vai_tro === 'vo_dau') ||
+        a.thu_tu - b.thu_tu ||
+        a.id.localeCompare(b.id),
+    );
+    for (const o of sortedOrphans) {
+      if (!visited.has(o.id)) orphanTrees.push(buildSubtree(o, 0));
+    }
+  }
+
   // Level Y positions from the tallest card on each level (card height varies
   // with wife count), so a tall card never overlaps the level below it.
-  const levelMaxHeight = new Map<number, number>();
-  const collectHeights = (node: InternalTreeNode) => {
-    levelMaxHeight.set(
-      node.depth,
-      Math.max(levelMaxHeight.get(node.depth) ?? 0, node.cardHeight),
-    );
-    for (const c of node.children) collectHeights(c);
+  const computeLevels = (trees: InternalTreeNode[]) => {
+    const levelMaxHeight = new Map<number, number>();
+    const collectHeights = (node: InternalTreeNode) => {
+      levelMaxHeight.set(
+        node.depth,
+        Math.max(levelMaxHeight.get(node.depth) ?? 0, node.cardHeight),
+      );
+      for (const c of node.children) collectHeights(c);
+    };
+    for (const t of trees) collectHeights(t);
+    const maxDepth =
+      levelMaxHeight.size === 0 ? 0 : Math.max(...levelMaxHeight.keys());
+    const ys: number[] = [];
+    let accY = 0;
+    for (let d = 0; d <= maxDepth; d++) {
+      ys[d] = accY;
+      accY += (levelMaxHeight.get(d) ?? CARD_HEIGHT) + LEVEL_GAP;
+    }
+    // Chiều cao thật của cả khối (không tính khe dưới hàng cuối).
+    const totalHeight = trees.length === 0 ? 0 : accY - LEVEL_GAP;
+    return { ys, totalHeight };
   };
-  for (const rt of rootTrees) collectHeights(rt);
-  const maxDepth =
-    levelMaxHeight.size === 0 ? 0 : Math.max(...levelMaxHeight.keys());
-  const levelY: number[] = [];
-  let accY = 0;
-  for (let d = 0; d <= maxDepth; d++) {
-    levelY[d] = accY;
-    accY += (levelMaxHeight.get(d) ?? CARD_HEIGHT) + LEVEL_GAP;
-  }
+  const levelY = computeLevels(rootTrees).ys;
 
   // Position multiple roots side-by-side if more than one root exists
   const rootOffsets: number[] = [];
@@ -455,8 +542,14 @@ export function buildOrgTreeLayout(
   };
 
   // Emit absolute coordinates and orthogonal SVG lines
-  const emitNode = (node: InternalTreeNode, absCx: number, parentMember?: Member) => {
-    const y = levelY[node.depth];
+  const emitNode = (
+    node: InternalTreeNode,
+    absCx: number,
+    levels: number[],
+    yOffset: number,
+    parentMember?: Member,
+  ) => {
+    const y = yOffset + levels[node.depth];
     const primaryX = absCx - node.cardWidth / 2;
 
     const hasMismatchWithParent = Boolean(
@@ -490,7 +583,7 @@ export function buildOrgTreeLayout(
     // Orthogonal connector from bottom center of RED father card straight down to children
     if (node.children.length > 0) {
       const parentBottomY = y + node.cardHeight;
-      const childTopY = levelY[node.depth + 1];
+      const childTopY = yOffset + levels[node.depth + 1];
       const busY = parentBottomY + (childTopY - parentBottomY) / 2;
 
       // 1. Vertical drop straight from bottom of Father's RED card (`absCx`)
@@ -533,14 +626,68 @@ export function buildOrgTreeLayout(
           isMismatch: childMismatch,
         });
 
-        emitNode(child, childCx, node.primary);
+        emitNode(child, childCx, levels, yOffset, node.primary);
       });
     }
   };
 
   rootTrees.forEach((rt, idx) => {
-    emitNode(rt, rootOffsets[idx]);
+    emitNode(rt, rootOffsets[idx], levelY, 0);
   });
+
+  // Khu "Chưa nối vào cây": nằm dưới cây chính, căn giữa theo ô gốc (Cụ Tổ)
+  // để kéo thẳng xuống là thấy. Mỗi cây nhỏ có lưới hàng riêng; nhiều cây thì
+  // xếp thành nhiều hàng (không kéo khu rộng vô hạn).
+  let unlinkedArea: UnlinkedArea | null = null;
+  if (orphanTrees.length > 0) {
+    const hasMainTree = Number.isFinite(minX);
+    const mainWidth = hasMainTree ? maxX - minX : 0;
+    const wrapWidth = Math.max(UNLINKED_WRAP_MIN_WIDTH, mainWidth);
+    const placed = orphanTrees.map((tree) => {
+      const left = Math.min(...tree.leftContour);
+      const right = Math.max(...tree.rightContour);
+      const levels = computeLevels([tree]);
+      return { tree, left, width: right - left, height: levels.totalHeight, levels: levels.ys, x: 0, y: 0 };
+    });
+    let rowX = 0;
+    let rowY = 0;
+    let rowH = 0;
+    let contentW = 0;
+    for (const p of placed) {
+      if (rowX > 0 && rowX + p.width > wrapWidth) {
+        rowY += rowH + UNLINKED_ROW_GAP;
+        rowX = 0;
+        rowH = 0;
+      }
+      p.x = rowX;
+      p.y = rowY;
+      rowX += p.width + UNLINKED_TREE_GAP;
+      rowH = Math.max(rowH, p.height);
+      contentW = Math.max(contentW, p.x + p.width);
+    }
+    const contentH = rowY + rowH;
+    const areaW = Math.max(UNLINKED_AREA_MIN_WIDTH, contentW + UNLINKED_AREA_PAD * 2);
+    const areaH = UNLINKED_AREA_LABEL_H + contentH + UNLINKED_AREA_PAD;
+    const anchorCx = rootTrees.length > 0 ? rootOffsets[0] : 0;
+    const areaX = anchorCx - areaW / 2;
+    const areaY = hasMainTree ? maxY + UNLINKED_AREA_GAP : 0;
+    const contentX = areaX + (areaW - contentW) / 2;
+    const contentY = areaY + UNLINKED_AREA_LABEL_H;
+    let peopleCount = 0;
+    for (const p of placed) {
+      peopleCount += 1 + p.tree.wives.length + p.tree.descendantCount;
+      emitNode(p.tree, contentX + p.x - p.left, p.levels, contentY + p.y);
+    }
+    updateBounds(areaX, areaY, areaW, areaH);
+    unlinkedArea = {
+      x: areaX,
+      y: areaY,
+      width: areaW,
+      height: areaH,
+      treeCount: orphanTrees.length,
+      peopleCount,
+    };
+  }
 
   if (!Number.isFinite(minX)) {
     minX = 0;
@@ -562,6 +709,10 @@ export function buildOrgTreeLayout(
     line.y1 += shiftY;
     line.y2 += shiftY;
   }
+  if (unlinkedArea) {
+    unlinkedArea.x += shiftX;
+    unlinkedArea.y += shiftY;
+  }
 
   const width = maxX - minX + 120;
   const height = maxY - minY + 120;
@@ -571,6 +722,7 @@ export function buildOrgTreeLayout(
     cardById,
     connectors,
     unlinkedMembers,
+    unlinkedArea,
     bounds: {
       minX: 0,
       maxX: width,
@@ -586,20 +738,101 @@ export function buildOrgTreeLayout(
  * Compute default collapsed IDs:
  * Open Đời 1 -> Đời 4 (cards at Đời 1..4 are visible),
  * collapse from Đời 5 downwards (so cards at Đời >= 4 have their children collapsed by default).
+ * Áp cho mọi người có thể có con (suất đinh và con gái nối con theo mẹ); vợ
+ * nằm trong ô chồng nên không cần.
  */
 export function getDefaultCollapsedIds(members: Member[], rootDoi = 1): Set<string> {
   const maxOpenDoi = rootDoi + 3; // e.g., rootDoi=1 -> cards up to Đời 4 are shown; children of Đời 4 (which are Đời 5) are collapsed
   const collapsed = new Set<string>();
   for (const m of members) {
-    if (m.vai_tro === 'xuat_dinh' && m.doi >= maxOpenDoi) {
+    if (m.vai_tro !== 'vo_dau' && m.doi >= maxOpenDoi) {
       collapsed.add(m.id);
     }
   }
   return collapsed;
 }
 
+/** "Thu gọn": chỉ còn ô gốc và các con của gốc (2 đời trên cùng). */
+export function getTopCollapsedIds(members: Member[], rootDoi = 1): Set<string> {
+  const collapsed = new Set<string>();
+  for (const m of members) {
+    if (m.vai_tro !== 'vo_dau' && m.doi >= rootDoi + 1) {
+      collapsed.add(m.id);
+    }
+  }
+  return collapsed;
+}
+
+/** Chế độ mở/thu của cây; 'custom' = người dùng đã tự mở/thu từng nhánh. */
+export type TreeDisplayModeKey = 'default' | 'all' | 'collapsed' | 'custom';
+
+/** Một người mới (chưa có trạng thái mở/thu) có bị thu gọn theo chế độ đang chọn không. */
+export function isCollapsedByMode(m: Member, mode: TreeDisplayModeKey, rootDoi = 1): boolean {
+  if (m.vai_tro === 'vo_dau') return false;
+  if (mode === 'collapsed') return m.doi >= rootDoi + 1;
+  if (mode === 'all') return false;
+  return m.doi >= rootDoi + 3;
+}
+
+/**
+ * Chế độ mở/thu ĐANG THẬT SỰ hiển thị, suy từ các ô đã vẽ (không phải nút bấm
+ * gần nhất), để nút được tô sáng luôn khớp với cây trên màn hình.
+ * Nhiều chế độ cùng khớp (cây chỉ có 2–3 đời) thì ưu tiên `preferred`.
+ */
+export function detectDisplayMode(
+  cards: PositionedCard[],
+  rootDoi = 1,
+  preferred: TreeDisplayModeKey = 'default',
+): TreeDisplayModeKey {
+  let matchDefault = true;
+  let matchAll = true;
+  let matchCollapsed = true;
+  for (const c of cards) {
+    if (c.childrenCount === 0) continue;
+    const doi = c.member.doi;
+    if (c.isCollapsed) matchAll = false;
+    if (c.isCollapsed !== doi >= rootDoi + 3) matchDefault = false;
+    if (c.isCollapsed !== doi >= rootDoi + 1) matchCollapsed = false;
+    if (!matchAll && !matchDefault && !matchCollapsed) return 'custom';
+  }
+  const matches: Record<TreeDisplayModeKey, boolean> = {
+    default: matchDefault,
+    all: matchAll,
+    collapsed: matchCollapsed,
+    custom: false,
+  };
+  if (matches[preferred]) return preferred;
+  if (matchDefault) return 'default';
+  if (matchAll) return 'all';
+  if (matchCollapsed) return 'collapsed';
+  return 'custom';
+}
+
+/**
+ * So bộ dữ liệu cũ và mới theo mã người:
+ * - `replaced`: bộ dữ liệu đã thay gần như toàn bộ (dữ liệu thật vừa tải về thay
+ *   dữ liệu mẫu, nhập lại CSV…) — chưa tới một nửa số người còn chung mã;
+ * - `added`: những người mới xuất hiện (sửa lẻ / cập nhật realtime từng người).
+ */
+export function diffMemberSets(
+  prev: Member[],
+  next: Member[],
+): { replaced: boolean; added: Member[] } {
+  const prevIds = new Set<string>();
+  for (const m of prev) prevIds.add(m.id);
+  const added: Member[] = [];
+  let shared = 0;
+  for (const m of next) {
+    if (prevIds.has(m.id)) shared += 1;
+    else added.push(m);
+  }
+  const replaced = next.length > 0 && shared * 2 < Math.max(prevIds.size, next.length);
+  return { replaced, added };
+}
+
 /**
  * Ensure all ancestors of `targetId` are expanded so search-and-focus can scroll directly to `targetId`.
+ * Trả lại đúng `currentCollapsed` (cùng tham chiếu) khi không phải mở thêm nhánh nào.
  */
 export function expandAncestorsOf(
   targetId: string,
@@ -607,9 +840,8 @@ export function expandAncestorsOf(
   currentCollapsed: Set<string>
 ): Set<string> {
   const byId = new Map(members.map((m) => [m.id, m]));
-  const next = new Set(currentCollapsed);
   let curr = byId.get(targetId);
-  if (!curr) return next;
+  if (!curr) return currentCollapsed;
 
   // If target is a wife, start from her husband
   if (curr.vai_tro === 'vo_dau' && curr.id_chong) {
@@ -617,11 +849,15 @@ export function expandAncestorsOf(
     if (h) curr = h;
   }
 
+  let next: Set<string> | null = null;
   const visited = new Set<string>();
   while (curr && curr.id_bo && !visited.has(curr.id)) {
     visited.add(curr.id);
-    next.delete(curr.id_bo);
+    if (currentCollapsed.has(curr.id_bo)) {
+      if (!next) next = new Set(currentCollapsed);
+      next.delete(curr.id_bo);
+    }
     curr = byId.get(curr.id_bo);
   }
-  return next;
+  return next ?? currentCollapsed;
 }
