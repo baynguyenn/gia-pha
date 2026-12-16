@@ -35,11 +35,14 @@ import {
 interface LoginModalProps {
   open: boolean;
   currentRole: UserRole;
-  /** Tài khoản cá nhân đang đăng nhập (nếu có). */
+  /** Tài khoản đang đăng nhập (nếu có). */
   account?: AccountInfo | null;
-  /** Hiện ô mật khẩu dùng chung kiểu cũ (mặc định có). */
+  /** Tên các gốc chi trưởng chi đang quản lý (để hiện tên thay cho mã). */
+  branchRootNames?: string[];
+  /** Hiện ô đăng nhập Admin bằng mật khẩu (tài khoản Admin kiểu cũ). */
   showPasswordForm?: boolean;
-  onLogin: (password: string, asAdmin?: boolean) => Promise<UserRole | null>;
+  /** Ném Error kèm câu báo tiếng Việt khi không đăng nhập được. */
+  onLogin: (password: string, asAdmin?: boolean) => Promise<UserRole>;
   onLogout: () => void;
   onClose: () => void;
 }
@@ -48,33 +51,44 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   open,
   currentRole,
   account,
-  showPasswordForm = true,
+  branchRootNames,
+  showPasswordForm = false,
   onLogin,
   onLogout,
   onClose,
 }) => {
   const [password, setPassword] = useState('');
-  const personal = account && account.status === 'hoat_dong' ? account : null;
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
   if (!open) return null;
-  const doLogin = async (asAdmin: boolean) => {
-    setBusy(true);
-    const matched = await onLogin(password, asAdmin);
-    setBusy(false);
-    if (!matched) {
-      setErr('Mật khẩu không đúng. Vui lòng kiểm tra lại.');
-      return;
-    }
-    setPassword('');
-    setErr('');
-    onClose();
-  };
-  const handleSubmit = (e: React.FormEvent) => {
+  const active = account && account.status === 'hoat_dong' ? account : null;
+  const shared = Boolean(active?.dung_chung);
+  const roleLabel = shared
+    ? 'Tài khoản dùng chung'
+    : active
+      ? ROLE_LABELS[active.role]
+      : currentRole === 'admin'
+        ? ROLE_LABELS.admin
+        : currentRole === 'member'
+          ? ROLE_LABELS.member
+          : 'Chưa đăng nhập';
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    void doLogin(false);
+    if (busy) return;
+    setBusy(true);
+    setErr('');
+    try {
+      await onLogin(password, true);
+      setPassword('');
+      onClose();
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : 'Chưa đăng nhập được. Hãy thử lại.');
+    } finally {
+      setBusy(false);
+    }
   };
+  const loggedIn = currentRole !== 'guest';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]">
@@ -83,124 +97,95 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           <div className="flex items-center gap-2">
             <KeyRound className="w-5 h-5 text-amber-300" />
             <h2 className="font-bold text-base">
-              {showPasswordForm ? 'Đăng Nhập Phân Quyền Gia Phả' : 'Tài khoản của bạn'}
+              {loggedIn ? 'Tài khoản của bạn' : 'Đăng nhập Admin bằng mật khẩu'}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-full bg-white/15 hover:bg-white/25 cursor-pointer"
+            aria-label="Đóng"
+            className="p-2 rounded-full bg-white/15 hover:bg-white/25 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
-          <div className="p-3 rounded-xl bg-white border border-stone-200 space-y-1.5">
-            <div className="text-stone-500">Quyền hiện tại của bạn:</div>
-            <div className="font-extrabold text-sm text-red-900 flex items-center justify-between">
-              <span>
-                {personal
-                  ? ROLE_LABELS[personal.role]
-                  : currentRole === 'admin'
-                  ? '🛡️ Quản trị viên (Admin)'
-                  : currentRole === 'member'
-                  ? '👤 Thành viên dòng họ'
-                  : '👁️ Khách xem (Mặc định)'}
-              </span>
-              {currentRole !== 'guest' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onLogout();
-                    onClose();
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-stone-200 hover:bg-stone-300 text-stone-800 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <LogOut className="w-3.5 h-3.5" /> Đăng xuất
-                </button>
+        <form onSubmit={handleSubmit} className="p-5 space-y-4 text-sm">
+          {loggedIn && (
+            <div className="p-3 rounded-xl bg-white border border-stone-200 space-y-1.5">
+              <div className="text-stone-500 text-xs">Bạn đang đăng nhập với quyền</div>
+              <div className="font-extrabold text-base text-red-900">{roleLabel}</div>
+              {active && !shared && (
+                <>
+                  <div className="font-bold text-stone-900">{active.ho_ten || active.email}</div>
+                  {active.ho_ten && <div className="text-stone-500 text-xs break-all">{active.email}</div>}
+                </>
               )}
-            </div>
-          </div>
-
-          {personal && (
-            <div className="p-3 rounded-xl bg-white border border-stone-200 space-y-1 text-[13px]">
-              <div className="font-bold text-stone-900">{personal.ho_ten || personal.email}</div>
-              <div className="text-stone-500">{personal.email}</div>
-              {personal.role === 'truong_chi' && (
-                <div className="text-stone-600">
-                  Quản lý chi: {personal.branch_roots.join(', ') || 'chưa gán'}
+              {active?.role === 'truong_chi' && !shared && (
+                <div className="text-stone-600 text-xs">
+                  Chi đang quản lý:{' '}
+                  {(branchRootNames && branchRootNames.length > 0
+                    ? branchRootNames
+                    : active.branch_roots
+                  ).join(', ') || 'chưa được giao chi nào'}
                 </div>
+              )}
+              {shared && (
+                <p className="text-stone-600 text-xs leading-relaxed">
+                  Với tài khoản dùng chung, bạn xem được gia phả và gửi đề xuất bổ sung, sửa thông tin.
+                  Admin (trưởng họ) sẽ xem và cập nhật. Số điện thoại và địa chỉ của mọi người không hiện
+                  ở tài khoản này.
+                </p>
               )}
             </div>
           )}
 
-          {!showPasswordForm ? (
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 rounded-xl border border-stone-300 font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer"
-              >
-                Đóng
-              </button>
-            </div>
-          ) : (
-          <>
-          <div>
-            <label className="block font-bold text-stone-700 mb-1">
-              Nhập mật khẩu Thành viên:
-            </label>
-            <PasswordInput
-              value={password}
-              onChange={setPassword}
-              placeholder="Nhập mật khẩu để nâng quyền..."
-              autoFocus
-            />
-            {err && <p className="text-red-700 font-semibold mt-1.5">{err}</p>}
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 text-[11px] text-stone-600 bg-amber-50/70 p-3 rounded-xl border border-amber-200">
+          {!loggedIn && showPasswordForm && (
             <div>
-              <strong className="text-stone-900 flex items-center gap-1">
-                <UserCheck className="w-3.5 h-3.5 text-emerald-700" /> Thành viên
-              </strong>
-              <span>Đề xuất sửa/thêm người mới vào hàng chờ duyệt.</span>
+              <label className="block font-bold text-stone-700 mb-1" htmlFor="admin-password">
+                Mật khẩu Admin
+              </label>
+              <PasswordInput
+                value={password}
+                onChange={setPassword}
+                placeholder="Nhập mật khẩu Admin"
+                autoFocus
+              />
+              {err && <p className="text-red-700 font-semibold mt-1.5">{err}</p>}
             </div>
-            <div>
-              <strong className="text-stone-900 flex items-center gap-1">
-                <Shield className="w-3.5 h-3.5 text-red-800" /> Admin
-              </strong>
-              <span>Duyệt FIFO, Xuất/Nhập CSV-JSON, Sửa & Nối nhánh.</span>
-            </div>
-          </div>
+          )}
 
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-stone-300 font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer"
+              className="px-4 py-2.5 rounded-xl border border-stone-300 font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer"
             >
               Đóng
             </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void doLogin(true)}
-              className="px-4 py-2 rounded-xl border border-red-800 text-red-800 hover:bg-red-50 font-bold cursor-pointer disabled:opacity-50"
-            >
-              Đăng nhập Admin
-            </button>
-            <button
-              type="submit"
-              disabled={busy}
-              className="px-4 py-2 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold cursor-pointer disabled:opacity-50"
-            >
-              {busy ? 'Đang đăng nhập…' : 'Đăng nhập Thành viên'}
-            </button>
+            {loggedIn ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onLogout();
+                  onClose();
+                }}
+                className="px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-900 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" /> Đăng xuất
+              </button>
+            ) : (
+              showPasswordForm && (
+                <button
+                  type="submit"
+                  disabled={busy || !password.trim()}
+                  className="px-4 py-2.5 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {busy ? 'Đang đăng nhập…' : 'Đăng nhập'}
+                </button>
+              )
+            )}
           </div>
-          </>
-          )}
         </form>
       </div>
     </div>

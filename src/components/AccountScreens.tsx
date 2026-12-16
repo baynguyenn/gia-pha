@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Clock, KeyRound, Lock, LogOut, Mail, RefreshCw } from 'lucide-react';
 import type { AccountInfo } from '../types/genealogy';
 import { isValidEmail } from '../lib/account';
+import { PasswordInput } from './PasswordInput';
 
 const AuthShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="min-h-dvh w-screen flex flex-col items-center justify-center bg-[#f7ead0] text-stone-900 px-4 py-8">
@@ -32,7 +33,9 @@ const GoogleMark: React.FC = () => (
 
 export const AuthLoadingScreen: React.FC = () => (
   <AuthShell>
-    <p className="text-center text-stone-600 text-sm">Đang kiểm tra đăng nhập…</p>
+    <p className="text-center text-stone-600 text-sm" role="status">
+      Đang kiểm tra đăng nhập…
+    </p>
   </AuthShell>
 );
 
@@ -40,18 +43,40 @@ interface SignInScreenProps {
   onGoogle: () => Promise<void>;
   onSendEmail: (email: string) => Promise<boolean>;
   onVerifyCode: (email: string, code: string) => Promise<boolean>;
-  /** Còn tài khoản dùng chung kiểu cũ: hiện lối đăng nhập bằng mật khẩu. */
-  legacyEnabled: boolean;
-  onOpenLegacy: () => void;
+  /** Admin đã bật tài khoản dùng chung: hiện ô "mật khẩu dùng chung". */
+  sharedEnabled: boolean;
+  /** Ném Error kèm câu báo tiếng Việt khi không đăng nhập được. */
+  onSharedLogin: (password: string) => Promise<unknown>;
+  /** Còn tài khoản Admin kiểu cũ: hiện lối đăng nhập Admin bằng mật khẩu. */
+  adminPasswordEnabled: boolean;
+  onOpenAdminPassword: () => void;
 }
 
 export const SignInScreen: React.FC<SignInScreenProps> = ({
   onGoogle,
   onSendEmail,
   onVerifyCode,
-  legacyEnabled,
-  onOpenLegacy,
+  sharedEnabled,
+  onSharedLogin,
+  adminPasswordEnabled,
+  onOpenAdminPassword,
 }) => {
+  const [sharedPassword, setSharedPassword] = useState('');
+  const [sharedErr, setSharedErr] = useState('');
+  const [sharedBusy, setSharedBusy] = useState(false);
+  const submitShared = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (sharedBusy) return;
+    setSharedBusy(true);
+    setSharedErr('');
+    try {
+      await onSharedLogin(sharedPassword);
+    } catch (error) {
+      setSharedErr(error instanceof Error ? error.message : 'Chưa đăng nhập được. Hãy thử lại.');
+    } finally {
+      setSharedBusy(false);
+    }
+  };
   const [email, setEmail] = useState('');
   const [sentTo, setSentTo] = useState('');
   const [code, setCode] = useState('');
@@ -86,9 +111,50 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
     <AuthShell>
       <h1 className="font-display font-bold text-xl text-red-900 text-center">Gia phả dòng tộc</h1>
       <p className="mt-2 text-sm text-stone-600 leading-relaxed text-center">
-        Gia phả chỉ dành cho người trong họ. Đăng nhập lần đầu, trưởng chi hoặc trưởng họ sẽ
-        xác nhận bạn rồi mới mở gia phả.
+        {sharedEnabled
+          ? 'Gia phả chỉ dành cho người trong họ. Con cháu vào bằng mật khẩu dùng chung do trưởng họ gửi.'
+          : 'Gia phả chỉ dành cho người trong họ. Đăng nhập lần đầu, trưởng chi hoặc trưởng họ sẽ xác nhận bạn rồi mới mở gia phả.'}
       </p>
+
+      {sharedEnabled && (
+        <>
+          <form onSubmit={submitShared} className="mt-5 space-y-3">
+            <label className="block text-sm font-bold text-stone-700" htmlFor="shared-password">
+              Mật khẩu dùng chung của dòng họ
+            </label>
+            <PasswordInput
+              id="shared-password"
+              value={sharedPassword}
+              onChange={(v) => {
+                setSharedPassword(v);
+                if (sharedErr) setSharedErr('');
+              }}
+              placeholder="Nhập mật khẩu trưởng họ đã gửi"
+              className="py-3 text-base"
+            />
+            {sharedErr && (
+              <p role="alert" className="text-sm text-red-700 font-semibold">
+                {sharedErr}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={sharedBusy || !sharedPassword.trim()}
+              className="w-full py-3 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold text-base shadow inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              <KeyRound className="w-5 h-5" /> {sharedBusy ? 'Đang vào…' : 'Vào xem gia phả'}
+            </button>
+            <p className="text-xs text-stone-500 leading-relaxed">
+              Vào bằng mật khẩu dùng chung, bạn xem được gia phả và gửi được đề xuất bổ sung, sửa thông
+              tin. Trưởng họ sẽ xem rồi cập nhật.
+            </p>
+          </form>
+          <div className="mt-6 mb-1 flex items-center gap-3 text-xs text-stone-400">
+            <span className="flex-1 h-px bg-stone-200" /> hoặc dùng tài khoản riêng của bạn{' '}
+            <span className="flex-1 h-px bg-stone-200" />
+          </div>
+        </>
+      )}
 
       <button
         type="button"
@@ -97,7 +163,7 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
           setBusy(true);
           void onGoogle().finally(() => setBusy(false));
         }}
-        className="mt-5 w-full py-3 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-stone-800 font-bold text-base shadow-sm inline-flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50"
+        className={`${sharedEnabled ? 'mt-3' : 'mt-5'} w-full py-3 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-stone-800 font-bold text-base shadow-sm inline-flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50`}
       >
         <GoogleMark /> Đăng nhập bằng Google
       </button>
@@ -130,7 +196,11 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
           <button
             type="submit"
             disabled={busy || !isValidEmail(email)}
-            className="w-full py-3 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold text-base shadow inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            className={`w-full py-3 rounded-xl font-bold text-base shadow inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${
+              sharedEnabled
+                ? 'bg-white border border-red-800 text-red-800 hover:bg-red-50'
+                : 'bg-red-800 hover:bg-red-900 text-white'
+            }`}
           >
             <Mail className="w-5 h-5" /> {busy ? 'Đang gửi…' : 'Gửi mã đăng nhập'}
           </button>
@@ -139,8 +209,8 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
         <form onSubmit={verify} className="space-y-3">
           <p className="text-sm text-stone-700 leading-relaxed">
             Đã gửi email tới <strong>{sentTo}</strong>. Mở email rồi{' '}
-            <strong>bấm vào link</strong>, hoặc <strong>gõ mã số</strong> trong email vào ô dưới đây.
-            Không thấy thì xem cả mục Thư rác / Quảng cáo.
+            <strong>bấm vào đường dẫn</strong>, hoặc <strong>gõ mã số</strong> trong email vào ô dưới
+            đây. Không thấy email thì xem cả mục Thư rác, Quảng cáo.
           </p>
           <input
             type="text"
@@ -173,19 +243,19 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
               onClick={() => void send(sentTo)}
               className="text-red-800 font-semibold underline cursor-pointer disabled:text-stone-400 disabled:no-underline"
             >
-              {cooldown > 0 ? `Gửi lại sau ${cooldown}s` : 'Gửi lại mã'}
+              {cooldown > 0 ? `Gửi lại sau ${cooldown} giây` : 'Gửi lại mã'}
             </button>
           </div>
         </form>
       )}
 
-      {legacyEnabled && (
+      {adminPasswordEnabled && (
         <button
           type="button"
-          onClick={onOpenLegacy}
-          className="mt-5 w-full text-xs text-stone-500 hover:text-stone-700 inline-flex items-center justify-center gap-1 cursor-pointer"
+          onClick={onOpenAdminPassword}
+          className="mt-5 w-full py-2 text-sm text-stone-500 hover:text-stone-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
         >
-          <KeyRound className="w-3.5 h-3.5" /> Đăng nhập bằng mật khẩu dùng chung (tài khoản cũ)
+          <KeyRound className="w-4 h-4" /> Đăng nhập Admin bằng mật khẩu
         </button>
       )}
     </AuthShell>

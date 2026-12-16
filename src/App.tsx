@@ -46,14 +46,15 @@ import {
   PendingApprovalScreen,
   SignInScreen,
 } from './components/AccountScreens';
-import { hasLegacyPasswordLogin } from './lib/loginAccounts';
 import { AccountsModal } from './components/AccountsModal';
 import { EditorIdentityContext } from './lib/editorIdentity';
 import type { FinalExportReason } from './components/FinalExportSection';
 import { SymbolLegend } from './components/SymbolBadges';
 import { TreeControlActions, TreeDisplayControls } from './components/TreeDisplayControls';
 import { useGenealogyStore } from './hooks/useGenealogyStore';
-import { CsvColumnKey, Member, MemberChange } from './types/genealogy';
+import { CsvColumnKey, FIELD_LABELS, Member, MemberChange } from './types/genealogy';
+import { isCreateRequest } from './utils/confirmation';
+import { isMartyr } from './utils/dataRules.mjs';
 import { detectDataWarnings, hasOcrWarningText } from './utils/genealogyRules';
 import { motherConfirmNote } from './utils/motherProposal';
 import { daysLeftLabel, upcomingAnniversaries } from './utils/lunar';
@@ -187,10 +188,20 @@ export function App() {
   const warnings = useMemo(() => detectDataWarnings(store.members), [store.members]);
   const warningMemberIds = useMemo(() => new Set(warnings.map((w) => w.memberId)), [warnings]);
 
-  const pendingTargetIds = useMemo(
-    () => new Set(store.pendingOnly.map((r) => r.target_id)),
-    [store.pendingOnly]
-  );
+  // Người đang có đề xuất chờ duyệt. Đề xuất THÊM người mới chưa có thẻ trên
+  // cây nên đánh dấu vào bố / chồng của người sắp được thêm.
+  const pendingTargetIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const r of store.pendingOnly) {
+      if (!isCreateRequest(r)) {
+        ids.add(r.target_id);
+        continue;
+      }
+      const parent = r.changes?.id_bo?.new || r.changes?.id_chong?.new;
+      if (typeof parent === 'string' && parent.trim()) ids.add(parent.trim());
+    }
+    return ids;
+  }, [store.pendingOnly]);
 
   // Live search matches
   const searchResults = useMemo(() => {
@@ -223,10 +234,7 @@ export function App() {
       if (filterDoi !== 'all' && m.doi !== filterDoi) return false;
       if (filterStatus !== 'all' && m.trang_thai !== filterStatus) return false;
       if (filterAcademic === 'hoc_vi' && !m.hoc_vi.trim() && !m.hoc_ham.trim()) return false;
-      if (filterAcademic === 'liet_sy') {
-        const txt = `${m.giai_thuong} ${m.ghi_chu}`.toLocaleUpperCase('vi-VN');
-        if (!txt.includes('LIỆT SỸ') && !txt.includes('LIỆT SĨ')) return false;
-      }
+      if (filterAcademic === 'liet_sy' && !isMartyr(m)) return false;
       if (filterNeedsCheck && !warningMemberIds.has(m.id) && !hasOcrWarningText(m.ghi_chu)) {
         return false;
       }
@@ -276,10 +284,13 @@ export function App() {
     if (store.role === 'guest') return [];
     // Nhắc giỗ cá nhân: đã chọn danh sách thì banner chỉ hiện giỗ đã chọn;
     // chưa chọn ai thì hiện tất cả như cũ.
+    // Chỉ nhắc giỗ người đã mất (người ghi "còn sống" mà lỡ có ngày giỗ thì
+    // hiện ở cảnh báo dữ liệu, không nhắc).
+    const deceased = store.members.filter((m) => m.trang_thai === 'da_mat');
     const pool =
       store.gioSelectedIds.length > 0
-        ? store.members.filter((m) => store.gioSelectedIds.includes(m.id))
-        : store.members;
+        ? deceased.filter((m) => store.gioSelectedIds.includes(m.id))
+        : deceased;
     return upcomingAnniversaries(pool, 30);
   }, [store.gioSelectedIds, store.members, store.role]);
   const [gioBannerDismissed, setGioBannerDismissed] = useState<boolean>(() => {
@@ -327,18 +338,20 @@ export function App() {
           setSearchQuery(e.target.value);
           setSearchDropdownOpen(true);
         }}
-        placeholder="Tìm họ tên, năm sinh, ngày giỗ..."
+        placeholder="Tìm họ tên, năm sinh, ngày giỗ…"
+        aria-label="Tìm người trong gia phả"
         className={
           variant === 'header'
             ? 'w-full pl-9 pr-8 py-1.5 rounded-xl bg-red-950/70 border border-amber-300/35 text-xs sm:text-sm text-white placeholder:text-amber-200/55 focus:outline-none focus:ring-2 focus:ring-amber-400'
-            : 'w-full pl-9 pr-8 py-1.5 rounded-xl bg-white border border-amber-300 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-400'
+            : 'w-full pl-9 pr-8 py-2 rounded-xl bg-white border border-amber-300 text-base text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-400'
         }
       />
       {searchQuery && (
         <button
           type="button"
           onClick={() => setSearchQuery('')}
-          className={`absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer ${
+          aria-label="Xóa ô tìm kiếm"
+          className={`absolute right-1 top-1/2 -translate-y-1/2 p-1.5 cursor-pointer ${
             variant === 'header'
               ? 'text-amber-200/70 hover:text-white'
               : 'text-stone-400 hover:text-stone-700'
@@ -357,7 +370,7 @@ export function App() {
         >
           {searchResults.length === 0 ? (
             <div className="p-3 text-xs text-stone-500 text-center">
-              Không tìm thấy thành viên khớp với "{searchQuery}"
+              Không tìm thấy ai khớp với "{searchQuery.trim()}"
             </div>
           ) : (
             searchResults.map((m) => (
@@ -374,8 +387,8 @@ export function App() {
                   <div className="font-bold text-xs text-stone-900 truncate">{m.ho_ten}</div>
                   <div className="text-[11px] text-stone-500 truncate">
                     Đời {m.doi}
-                    {m.nam_sinh ? `• Sinh: ${m.nam_sinh}` : ''}
-                    {m.ngay_gio_am ? `• Giỗ: ${m.ngay_gio_am} ÂL` : ''}
+                    {m.nam_sinh ? ` • Sinh: ${m.nam_sinh}` : ''}
+                    {m.ngay_gio_am ? ` • Giỗ: ${m.ngay_gio_am} (âm lịch)` : ''}
                   </div>
                 </div>
                 <span
@@ -390,7 +403,7 @@ export function App() {
                   {m.vai_tro === 'xuat_dinh'
                     ? 'Suất đinh'
                     : m.vai_tro === 'vo_dau'
-                      ? 'Vợ/Dâu'
+                      ? 'Vợ / dâu'
                       : 'Con gái'}
                 </span>
               </button>
@@ -414,7 +427,7 @@ export function App() {
     for (const m of store.members) {
       if (m.trang_thai === 'da_mat') deceased += 1;
       else alive += 1;
-      if ((m.ghi_chu || '').includes('LIỆT SỸ')) martyrs += 1;
+      if (isMartyr(m)) martyrs += 1;
     }
     return { alive, deceased, martyrs };
   }, [store.members]);
@@ -435,6 +448,27 @@ export function App() {
               .join(' | ')}`,
     });
   };
+
+  // Một khung thông báo dùng chung cho mọi màn hình.
+  const toastNode = store.toast ? (
+    <div
+      role={store.toast.tone === 'error' ? 'alert' : 'status'}
+      className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] px-4 py-2.5 rounded-xl shadow-xl border text-sm font-bold w-max max-w-[92vw] leading-snug ${
+        store.toast.tone === 'error'
+          ? 'bg-rose-900 text-white border-rose-400'
+          : store.toast.tone === 'info'
+            ? 'bg-stone-900 text-amber-100 border-amber-400/50'
+            : 'bg-emerald-900 text-white border-emerald-400'
+      }`}
+    >
+      {store.toast.message}
+    </div>
+  ) : null;
+
+  // Tên các ông tổ chi mà tài khoản trưởng chi đang quản lý.
+  const myBranchRootNames = (store.account?.branch_roots ?? []).map(
+    (id) => store.members.find((m) => m.id === id)?.ho_ten ?? id,
+  );
 
   // Cổng đăng nhập (tài khoản cá nhân): chưa có quyền đọc thì không thấy
   // dữ liệu nào. Đã đăng nhập nhưng chờ duyệt / bị khóa thì có màn riêng.
@@ -460,29 +494,20 @@ export function App() {
           onGoogle={store.loginWithGoogle}
           onSendEmail={store.sendEmailLogin}
           onVerifyCode={store.verifyEmailCode}
-          legacyEnabled={hasLegacyPasswordLogin()}
-          onOpenLegacy={() => setLoginModalOpen(true)}
+          sharedEnabled={store.sharedLoginAvailable}
+          onSharedLogin={(password) => store.loginWithPassword(password, false)}
+          adminPasswordEnabled={store.adminPasswordLoginAvailable}
+          onOpenAdminPassword={() => setLoginModalOpen(true)}
         />
         <LoginModal
           open={loginModalOpen}
           currentRole={store.role}
+          showPasswordForm={store.adminPasswordLoginAvailable}
           onLogin={store.loginWithPassword}
           onLogout={store.logout}
           onClose={() => setLoginModalOpen(false)}
         />
-        {store.toast && (
-          <div
-            className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl shadow-xl border text-sm font-bold max-w-[92vw] ${
-              store.toast.tone === 'error'
-                ? 'bg-rose-900 text-white border-rose-400'
-                : store.toast.tone === 'info'
-                  ? 'bg-stone-900 text-amber-100 border-amber-400/50'
-                  : 'bg-emerald-900 text-white border-emerald-400'
-            }`}
-          >
-            {store.toast.message}
-          </div>
-        )}
+        {toastNode}
       </>
     );
   }
@@ -502,27 +527,47 @@ export function App() {
             Gia phả dòng tộc
           </h1>
           <p className="mt-2 text-sm text-stone-600 leading-relaxed">
-            Phả đồ chỉ dành cho người trong họ. Vui lòng nhập mật khẩu Thành viên
-            hoặc Quản trị để xem thông tin gia phả và chỉnh sửa.
+            Đây là bản chạy thử trên máy, chưa nối với máy chủ gia phả. Dữ liệu
+            bạn sửa chỉ lưu trong trình duyệt này, người khác không thấy.
           </p>
           <button
             type="button"
-            onClick={() => setLoginModalOpen(true)}
-            className="mt-4 w-full py-2.5 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold text-sm shadow cursor-pointer transition"
+            onClick={() => void store.loginWithPassword('', true).catch(() => undefined)}
+            className="mt-4 w-full py-3 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold text-sm shadow cursor-pointer transition"
           >
-            Nhập mật khẩu để xem gia phả
+            Vào xem bản chạy thử
           </button>
-          <p className="mt-3 text-[11px] text-stone-500">
-            Mật khẩu do trưởng họ giữ. Đăng xuất sẽ khóa lại phả đồ.
-          </p>
         </div>
-        <LoginModal
-          open={loginModalOpen}
-          currentRole={store.role}
-          onLogin={store.loginWithPassword}
-          onLogout={store.logout}
-          onClose={() => setLoginModalOpen(false)}
-        />
+        {toastNode}
+      </div>
+    );
+  }
+
+  // Không tải được gia phả (mất mạng, máy chủ lỗi): báo rõ và cho thử lại,
+  // không để người xem tưởng gia phả trống.
+  if (store.loadError && store.members.length === 0) {
+    return (
+      <div className="h-dvh w-screen flex flex-col items-center justify-center bg-[#f7ead0] text-stone-900 px-4">
+        <div className="max-w-md w-full bg-white/90 border border-amber-900/25 rounded-2xl shadow-xl p-6 text-center">
+          <h1 className="font-display font-bold text-xl text-red-900">Chưa tải được gia phả</h1>
+          <p className="mt-2 text-sm text-stone-700 leading-relaxed">{store.loadError}</p>
+          <button
+            type="button"
+            onClick={store.reloadData}
+            disabled={store.loading}
+            className="mt-4 w-full py-3 rounded-xl bg-red-800 hover:bg-red-900 disabled:opacity-60 text-white font-bold text-sm shadow cursor-pointer transition"
+          >
+            {store.loading ? 'Đang tải lại…' : 'Thử lại'}
+          </button>
+          <button
+            type="button"
+            onClick={() => void store.logout()}
+            className="mt-2 w-full py-2.5 rounded-xl border border-stone-300 text-stone-700 font-semibold text-sm hover:bg-stone-100 cursor-pointer"
+          >
+            Đăng xuất
+          </button>
+        </div>
+        {toastNode}
       </div>
     );
   }
@@ -555,10 +600,9 @@ export function App() {
           initialMode="edit"
           allMembers={store.members}
           pendingRequests={store.pendingOnly}
-          role={store.role}
-          onLoginPassword={store.loginWithPassword}
           generateNextMemberId={store.generateNextMemberId}
           onSubmitProposal={store.submitPendingRequest}
+          sharedAccount={store.isSharedAccount}
           onClose={() => setProposalState({ open: false, member: null, mode: 'edit' })}
           requestTypeOverride="xac_nhan"
           hidePrivateFields
@@ -570,19 +614,7 @@ export function App() {
               : undefined
           }
         />
-        {store.toast && (
-          <div
-            className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl shadow-xl border text-xs sm:text-sm font-bold max-w-[92vw] ${
-              store.toast.tone === 'error'
-                ? 'bg-rose-900 text-white border-rose-400'
-                : store.toast.tone === 'info'
-                  ? 'bg-stone-900 text-amber-100 border-amber-400/50'
-                  : 'bg-emerald-900 text-white border-emerald-400'
-            }`}
-          >
-            <span>{store.toast.message}</span>
-          </div>
-        )}
+        {toastNode}
       </div>
     );
   }
@@ -1404,11 +1436,15 @@ export function App() {
         initialMode={proposalState.mode}
         allMembers={store.members}
         pendingRequests={store.pendingOnly}
-        role={store.role}
-        onLoginPassword={store.loginWithPassword}
         generateNextMemberId={store.generateNextMemberId}
         onSubmitProposal={store.submitPendingRequest}
-        lockedSenderName={store.editorNameLocked ? store.editorName : undefined}
+        lockedSenderName={
+          store.editorNameLocked && !store.isSharedAccount ? store.editorName : undefined
+        }
+        sharedAccount={store.isSharedAccount}
+        contactHidden={
+          proposalState.member ? !store.canSeeContact(proposalState.member.id) : false
+        }
         onApplyDirect={
           proposalState.member && store.canEditMember(proposalState.member.id)
             ? store.applyChangesDirect
@@ -1513,10 +1549,7 @@ export function App() {
         open={loginModalOpen}
         currentRole={store.role}
         account={store.account}
-        showPasswordForm={
-          hasLegacyPasswordLogin() &&
-          (!store.account || store.account.status === 'khong_co_tai_khoan')
-        }
+        branchRootNames={myBranchRootNames}
         onLogin={store.loginWithPassword}
         onLogout={store.logout}
         onClose={() => setLoginModalOpen(false)}
@@ -1534,20 +1567,7 @@ export function App() {
         onClose={() => setPwaModalOpen(false)}
       />
 
-      {/* Toast Notification */}
-      {store.toast && (
-        <div
-          className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl shadow-xl border text-xs sm:text-sm font-bold flex items-center gap-2 max-w-[92vw] ${
-            store.toast.tone === 'error'
-              ? 'bg-rose-900 text-white border-rose-400'
-              : store.toast.tone === 'info'
-                ? 'bg-stone-900 text-amber-100 border-amber-400/50'
-                : 'bg-emerald-900 text-white border-emerald-400'
-          }`}
-        >
-          <span>{store.toast.message}</span>
-        </div>
-      )}
+      {toastNode}
     </div>
     </EditorIdentityContext.Provider>
   );

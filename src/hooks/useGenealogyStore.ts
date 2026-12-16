@@ -326,6 +326,8 @@ function sharedAccountApiError(status: number, code?: string): string {
       return 'Chỉ Admin (trưởng họ) được tạo hoặc đổi mật khẩu tài khoản dùng chung.';
     case 'mat-khau-ngan':
       return 'Mật khẩu dùng chung cần ít nhất 8 ký tự.';
+    case 'mat-khau-dai':
+      return 'Mật khẩu dùng chung dài tối đa 72 ký tự.';
     case 'mat-khau-yeu':
       return 'Mật khẩu này quá dễ đoán nên máy chủ không nhận. Hãy chọn mật khẩu khác.';
     case 'thieu-bien-moi-truong':
@@ -622,7 +624,9 @@ export function useGenealogyStore() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 4200);
+    // Câu dài (thường là báo lỗi kèm cách xử lý) hiện lâu hơn cho kịp đọc.
+    const ms = Math.min(15000, Math.max(4200, 1800 + toast.message.length * 65));
+    const timer = setTimeout(() => setToast(null), ms);
     return () => clearTimeout(timer);
   }, [toast]);
 
