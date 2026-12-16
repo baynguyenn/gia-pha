@@ -150,7 +150,7 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
           memberName: m.ho_ten,
           doi: m.doi,
           vaiTro: m.vai_tro,
-          message: `Thẻ Vợ / Con dâu chưa nối chồng.`,
+          message: `Vợ / con dâu chưa nối với chồng.`,
         });
       } else {
         const husband = byId.get(m.id_chong);
@@ -283,7 +283,7 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
         memberName: m.ho_ten,
         doi: m.doi,
         vaiTro: m.vai_tro,
-        message: `Ghi chú chứa từ khóa cảnh báo OCR ("MỜ" / "CHƯA CHẮC" / "KIỂM TRA"), cần xác minh lại.`,
+        message: `Ghi chú có chữ "MỜ", "CHƯA CHẮC" hoặc "KIỂM TRA": thông tin lúc nhập chưa chắc chắn, cần xem lại.`,
       });
     }
 

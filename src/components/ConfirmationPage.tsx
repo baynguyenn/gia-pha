@@ -128,8 +128,8 @@ export function ConfirmationPage({
       <main className="max-w-3xl mx-auto px-4 py-4 space-y-4">
         {!available && (
           <div className="rounded-xl border border-amber-400 bg-amber-50 p-4 text-sm text-amber-950">
-            <strong>Luồng xác nhận chưa kích hoạt.</strong> {XAC_NHAN_NOT_ACTIVATED_MSG} Trang này
-            chỉ xem được danh sách; nút "Xác nhận"/"Sửa" sẽ hoạt động sau khi Admin chạy migration.
+            <strong>Phần xác nhận chưa dùng được.</strong> {XAC_NHAN_NOT_ACTIVATED_MSG} Trong lúc
+            chờ, trang này chỉ xem được danh sách.
           </div>
         )}
 
@@ -141,7 +141,7 @@ export function ConfirmationPage({
               <input
                 value={byName}
                 onChange={(e) => setByName(e.target.value)}
-                placeholder="VD: Mẫu Văn An"
+                placeholder="Ví dụ: Nguyễn Văn An"
                 className="mt-1 w-full px-3 py-2 rounded-lg border border-stone-300 bg-white"
               />
             </label>
@@ -150,7 +150,7 @@ export function ConfirmationPage({
               <input
                 value={relation}
                 onChange={(e) => setRelation(e.target.value)}
-                placeholder="VD: con trai / cháu nội / con dâu…"
+                placeholder="Ví dụ: con trai, cháu nội, con dâu…"
                 className="mt-1 w-full px-3 py-2 rounded-lg border border-stone-300 bg-white"
               />
             </label>
@@ -242,7 +242,7 @@ export function ConfirmationPage({
                   <p className="mt-2 text-xs text-stone-600">
                     {who && `${who}${m.xac_nhan_luc ? ` lúc ${new Date(m.xac_nhan_luc).toLocaleString('vi-VN')}` : ''}`}
                     {untick && `${untick}${m.xac_nhan_luc ? ` lúc ${new Date(m.xac_nhan_luc).toLocaleString('vi-VN')}` : ''}`}
-                    {pendingCount > 0 && `${who || untick ? ' • ' : ''}${pendingCount} đề xuất sửa đang chờ Admin duyệt`}
+                    {pendingCount > 0 && `${who || untick ? ' • ' : ''}${pendingCount} đề xuất sửa đang chờ duyệt`}
                   </p>
                 )}
                 <div className="mt-2.5 flex flex-wrap gap-2">

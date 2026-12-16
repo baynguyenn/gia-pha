@@ -93,7 +93,7 @@ const EXPECTED: Array<[string, string]> = [
     'wrong-mother-SAI_ME',
     'Mẹ đã nối (MẪU VĂN TỔ) không đúng vai trò: mẹ phải là Vợ / Con dâu, hoặc là Con gái trong họ khi con nối theo mẹ.',
   ],
-  ['missing-husband-VO_CHUA_NOI', 'Thẻ Vợ / Con dâu chưa nối chồng.'],
+  ['missing-husband-VO_CHUA_NOI', 'Vợ / con dâu chưa nối với chồng.'],
   ['broken-husband-VO_MAT_CHONG', 'Chồng đã nối không còn trong danh sách (có thể đã bị xóa).'],
   ['wrong-husband-VO_SAI_CHONG', 'Chồng đã nối (MẪU THỊ GÁI) không phải Suất đinh.'],
 ];

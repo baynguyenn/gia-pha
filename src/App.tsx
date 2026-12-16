@@ -53,6 +53,7 @@ import { SymbolLegend } from './components/SymbolBadges';
 import { TreeControlActions, TreeDisplayControls } from './components/TreeDisplayControls';
 import { useGenealogyStore } from './hooks/useGenealogyStore';
 import { CsvColumnKey, FIELD_LABELS, Member, MemberChange } from './types/genealogy';
+import { branchMemberIds } from './utils/branchScope';
 import { isCreateRequest } from './utils/confirmation';
 import { isMartyr } from './utils/dataRules.mjs';
 import { detectDataWarnings, hasOcrWarningText } from './utils/genealogyRules';
@@ -303,8 +304,9 @@ export function App() {
 
   const jumpAndFocusMember = (member: Member, openDrawer = true) => {
     setActiveTab('ORG_CHART');
-    // If focusedRootId is set and target isn't inside it, clear focusedRootId so we can jump anywhere
-    if (focusedRootId) {
+    // Đang xem riêng một nhánh mà người cần tới nằm ngoài nhánh đó thì thoát
+    // xem riêng; người trong chính nhánh đang xem thì giữ nguyên.
+    if (focusedRootId && !branchMemberIds(store.members, [focusedRootId]).has(member.id)) {
       setFocusedRootId(null);
     }
     setHighlightedMemberId(member.id);
@@ -1360,7 +1362,7 @@ export function App() {
       ) : (
         <AdminBranchEditorTab
           members={store.members}
-          unlocked={store.editTabUnlocked}
+          unlocked={store.role === 'admin' || store.editTabUnlocked}
           onVerifyPassword={store.verifyAdminForEditTab}
           undoStack={store.undoStack}
           editorName={store.editorName}
@@ -1640,6 +1642,7 @@ export function App() {
             recordExport={store.recordExport}
             prepareProposed={store.prepareProposedWithSpouseSync}
             onVerifyAdminPassword={store.verifyAdminPassword}
+            contactsReady={store.contactsReady}
             onLogFinalExportReasons={(reasons) =>
               store.logFinalExportReasons(reasons, store.editorName).then(() => undefined)
             }

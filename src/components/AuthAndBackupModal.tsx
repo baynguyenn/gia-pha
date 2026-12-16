@@ -219,6 +219,8 @@ interface AdminBackupModalProps {
   onVerifyAdminPassword?: (password?: string) => boolean;
   /** Mục 4: ghi lý do xuất bản cuối vào nhật ký (trước khi tải file). */
   onLogFinalExportReasons?: (reasons: FinalExportReason[]) => Promise<void>;
+  /** Đã tải xong SĐT / địa chỉ: chưa xong thì chưa cho xuất (tệp sẽ thiếu). */
+  contactsReady?: boolean;
   onClose: () => void;
 }
 
@@ -241,6 +243,7 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
   prepareProposed,
   onVerifyAdminPassword,
   onLogFinalExportReasons,
+  contactsReady = true,
   onClose,
 }) => {
   const csvInputRef = useRef<HTMLInputElement | null>(null);
@@ -268,9 +271,13 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
     const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
-    const fileName = finalReasons
-      ? `gia-pha-mau-ban-cuoi-${stamp}.csv`
-      : `gia-pha-mau-${stamp}.csv`;
+    const fileName = finalReasons ? `gia-pha-ban-cuoi-${stamp}.csv` : `gia-pha-${stamp}.csv`;
+    if (!contactsReady) {
+      setStatusMsg(
+        'Chưa tải xong số điện thoại và địa chỉ nên chưa xuất được (tệp xuất lúc này sẽ thiếu hai cột đó). Hãy đợi vài giây rồi bấm lại; nếu vẫn không được, hãy tải lại trang.',
+      );
+      return;
+    }
     // Bản cuối: ghi lý do từng người chưa xác nhận vào nhật ký trước.
     if (finalReasons && onLogFinalExportReasons) {
       await onLogFinalExportReasons(finalReasons);
@@ -292,7 +299,7 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
             'text/csv;charset=utf-8;',
           );
           extras.push(
-            `Kèm thay-doi-tu-ban-truoc.csv (${changesCount} thay đổi kể từ lần xuất trước).`,
+            `Kèm tệp thay-doi-tu-ban-truoc.csv (${changesCount} thay đổi kể từ lần xuất trước).`,
           );
         }
       }
@@ -304,7 +311,7 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
             'nhat-ky-sua.csv',
             'text/csv;charset=utf-8;',
           );
-          extras.push(`Kèm nhat-ky-sua.csv (${res.rows.length} dòng nhật ký sửa).`);
+          extras.push(`Kèm tệp nhat-ky-sua.csv (${res.rows.length} dòng lịch sử thay đổi).`);
         }
       }
     } catch {
@@ -326,18 +333,24 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
       });
     }
     setStatusMsg(
-      `✅ Đã xuất ${finalReasons ? 'bản cuối ' : ''}${members.length} thành viên ra ${fileName} (23 cột, UTF-8 BOM). ${extras.join(' ')}`.trim(),
+      `Đã xuất ${finalReasons ? 'bản cuối, ' : ''}${members.length} người ra tệp ${fileName}. ${extras.join(' ')}`.trim(),
     );
   };
 
   const handleExportJson = () => {
+    if (!contactsReady) {
+      setStatusMsg(
+        'Chưa tải xong số điện thoại và địa chỉ nên chưa sao lưu được (bản sao lưu lúc này sẽ thiếu hai ô đó). Hãy đợi vài giây rồi bấm lại; nếu vẫn không được, hãy tải lại trang.',
+      );
+      return;
+    }
     const jsonContent = serializeBackupJson(members, requests);
     triggerFileDownload(
       jsonContent,
-      `gia-pha-mau-backup-${dateStamp}.json`,
+      `gia-pha-sao-luu-${dateStamp}.json`,
       'application/json;charset=utf-8;'
     );
-    setStatusMsg(`✅ Đã xuất bản sao lưu JSON đầy đủ (${members.length} thành viên).`);
+    setStatusMsg(`Đã xuất bản sao lưu JSON (${members.length} người).`);
   };
 
   const handleFileChange = async (
@@ -372,19 +385,24 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
       };
       let parsed: Member[];
       let label: string;
+      // Dòng lỗi trong tệp bị bỏ qua: báo rõ ở màn So sánh, không lặng lẽ bỏ.
+      let skippedNotice: string | undefined;
       if (format === 'csv') {
         const { members: parsedRaw, errors, hasIdMeColumn } = parseCSVToMembers(text);
         if (parsedRaw.length === 0) {
-          throw new Error(errors[0] || 'File CSV không có dòng dữ liệu hợp lệ.');
+          throw new Error(errors[0] || 'Tệp CSV không có dòng dữ liệu nào đọc được.');
+        }
+        if (errors.length > 0) {
+          skippedNotice = `Đã bỏ qua ${errors.length} dòng lỗi trong tệp: ${errors.slice(0, 5).join(' ')}${errors.length > 5 ? ' …' : ''}`;
         }
         parsed = preserveMothers(parsedRaw, !hasIdMeColumn);
-        label = `Nhập file CSV "${file.name}" (${parsed.length} thành viên)${hasIdMeColumn ? '' : ' — file cũ 22 cột, giữ nguyên thông tin mẹ'}`;
+        label = `Nhập tệp CSV "${file.name}" (${parsed.length} người)${hasIdMeColumn ? '' : ', tệp cũ 22 cột nên giữ nguyên thông tin mẹ'}`;
       } else {
         const { members: parsedRaw } = parseBackupJson(text);
         const hasIdMe = parsedRaw.some((m) => Object.prototype.hasOwnProperty.call(m, 'id_me'));
         // Luôn giữ trạng thái xác nhận hiện tại (file sao lưu cũ chưa có).
         parsed = preserveMothers(parsedRaw, !hasIdMe);
-        label = `Khôi phục JSON "${file.name}" (${parsed.length} thành viên)`;
+        label = `Khôi phục từ tệp JSON "${file.name}" (${parsed.length} người)`;
       }
 
       // Mục 2: so sánh trước khi ghi. Mặc định chỉ áp dụng các ô khác;
@@ -407,10 +425,11 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
         fileName: file.name,
         history,
         historyAvailable,
+        notice: skippedNotice,
         nonce: Date.now(),
       });
     } catch (err: any) {
-      setStatusMsg(`❌ Lỗi nhập dữ liệu: ${err?.message || 'Định dạng không hợp lệ'}`);
+      setStatusMsg(`Chưa nhập được: ${err?.message || 'tệp không đúng định dạng.'}`);
     } finally {
       setBusy(false);
     }
@@ -425,7 +444,7 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
         changedBy: editorName.trim(),
       });
       setCompareState(null);
-      setStatusMsg(`✅ Đã nhập theo các thay đổi đã giữ từ file "${compareState.fileName}".`);
+      setStatusMsg(`Đã nhập các thay đổi đã chọn từ tệp "${compareState.fileName}".`);
     } catch (err: any) {
       if (err instanceof VersionConflictError && fetchFreshMembers) {
         // Dữ liệu đã đổi trên máy khác: mở lại So sánh với bản mới nhất.
@@ -460,15 +479,16 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
       <div className="bg-[#fdfaf3] w-full max-w-lg rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden">
         <div className="px-5 py-4 bg-gradient-to-r from-stone-900 to-red-900 text-white flex items-center justify-between">
           <div>
-            <h2 className="font-bold text-base">Độc Quyền Admin: Xuất / Nhập CSV & Sao Lưu JSON</h2>
+            <h2 className="font-bold text-base">Sao lưu và nhập dữ liệu (chỉ Admin)</h2>
             <p className="text-xs text-amber-200/85">
-              Đúng chuẩn 23 cột UTF-8 BOM mở trực tiếp trên Microsoft Excel không lỗi dấu
+              Tệp CSV mở được bằng Excel, không lỗi dấu tiếng Việt. Tệp JSON là bản sao lưu đầy đủ.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-full bg-white/15 hover:bg-white/25 cursor-pointer"
+            aria-label="Đóng"
+            className="p-2 rounded-full bg-white/15 hover:bg-white/25 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -477,28 +497,36 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
         <div className="p-5 space-y-4 text-xs">
           {isSupabaseConfigured && supabaseNeedsSeed && (
             <div className="p-3.5 rounded-xl bg-amber-100 border border-amber-400 text-amber-950 space-y-2">
-              <div className="font-bold">
-                ☁️ Bảng `members` trên Supabase hiện đang trống (0 bản ghi)!
-              </div>
+              <div className="font-bold">Gia phả trên máy chủ đang trống.</div>
               <p>
-                Bạn có thể bấm nút bên dưới để nạp ngay toàn bộ thành viên mẫu từ CSV lên
-                Supabase (tương đương chạy lệnh <code>npm run seed</code>).
+                Muốn đưa dữ liệu thật vào: dùng mục 2 bên dưới, "Nhập từ tệp CSV". Nút dưới đây chỉ
+                nạp <strong>dữ liệu mẫu</strong> (một dòng họ không có thật) để bạn xem thử app; khi có
+                dữ liệu thật, bạn nhập tệp CSV với lựa chọn "Thay toàn bộ" để thay dữ liệu mẫu.
               </p>
               <button
                 type="button"
                 disabled={busy}
                 onClick={async () => {
+                  if (
+                    !window.confirm(
+                      'Nạp dữ liệu MẪU (dòng họ không có thật) vào gia phả? Chỉ nên làm để xem thử app.',
+                    )
+                  ) {
+                    return;
+                  }
                   setBusy(true);
                   try {
                     await onSeedBundledToSupabase();
-                    setStatusMsg('✅ Đã đồng bộ thành viên mẫu lên Supabase thành công!');
+                    setStatusMsg('Đã nạp dữ liệu mẫu lên máy chủ.');
+                  } catch (err: any) {
+                    setStatusMsg(`Chưa nạp được dữ liệu mẫu: ${err?.message || 'vui lòng thử lại.'}`);
                   } finally {
                     setBusy(false);
                   }
                 }}
-                className="px-3.5 py-2 rounded-lg bg-red-800 hover:bg-red-900 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-2 rounded-lg border border-red-800 text-red-900 hover:bg-red-50 font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <CloudUpload className="w-4 h-4" /> Nạp thành viên mẫu lên Supabase ngay
+                <CloudUpload className="w-4 h-4" /> Nạp dữ liệu mẫu để xem thử
               </button>
             </div>
           )}
@@ -506,7 +534,7 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
           {/* Export Section */}
           <div className="bg-white rounded-xl border border-stone-200 p-4 space-y-2.5">
             <div className="font-bold text-stone-900 uppercase tracking-wider text-[11px]">
-              1. Xuất dữ liệu (Export) — Hiện có {members.length} thành viên
+              1. Xuất dữ liệu (hiện có {members.length} người)
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
@@ -515,7 +543,7 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
                 className="p-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold flex items-center justify-center gap-2 cursor-pointer shadow-2xs"
               >
                 <FileSpreadsheet className="w-4 h-4" />
-                Xuất CSV 23 cột (Excel)
+                Xuất tệp CSV (mở bằng Excel)
               </button>
               <button
                 type="button"
@@ -523,14 +551,14 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
                 className="p-3 rounded-xl bg-stone-800 hover:bg-stone-900 text-white font-bold flex items-center justify-center gap-2 cursor-pointer shadow-2xs"
               >
                 <FileJson className="w-4 h-4" />
-                Xuất JSON Sao lưu
+                Xuất bản sao lưu JSON
               </button>
             </div>
           </div>
 
           <FinalExportSection
             members={members}
-            buttonLabel="Xuất bản cuối (CSV 23 cột)"
+            buttonLabel="Xuất bản cuối (tệp CSV)"
             editorName={editorName}
             onEditorNameChange={onEditorNameChange}
             onProceed={async (reasons) => {
@@ -541,24 +569,23 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
           {/* Import Section */}
           <div className="bg-white rounded-xl border border-stone-200 p-4 space-y-3">
             <div className="font-bold text-stone-900 uppercase tracking-wider text-[11px]">
-              2. Nhập / Khôi phục dữ liệu (Import Upsert)
+              2. Nhập hoặc khôi phục dữ liệu
             </div>
 
             <div>
               <label className="block font-bold text-stone-700 mb-1">
-                Bạn là ai? (ghi vào nhật ký sửa khi nhập file)
+                Bạn là ai? (ghi vào lịch sử thay đổi khi nhập tệp)
               </label>
               <input
                 type="text"
                 value={editorName}
                 onChange={(e) => onEditorNameChange(e.target.value)}
-                placeholder="Họ tên người nhập file (lưu lại cho lần sau)"
+                placeholder="Họ tên người nhập tệp (app nhớ cho lần sau)"
                 className="w-full px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white"
               />
               <p className="mt-1 text-stone-500">
-                Người xác nhận / nguồn khi nhập CSV tự ghi là tên file. Trước khi ghi, app mở màn
-                hình So sánh (cờ đỏ Lùi phiên bản nếu file trả lại giá trị cũ). Xuất CSV kèm
-                thay-doi-tu-ban-truoc.csv + nhat-ky-sua.csv.
+                Trước khi lưu, app mở màn hình So sánh để bạn xem từng thay đổi (ô nào bị trả về
+                giá trị cũ sẽ có cờ đỏ "Lùi phiên bản"). Nguồn thay đổi được ghi là tên tệp đã nhập.
               </p>
             </div>
 
@@ -570,8 +597,9 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
                 className="rounded border-stone-300"
               />
               <span>
-                Thay toàn bộ bằng file nhập — người không có trong file sẽ bị xóa, phải nhập lại
-                mật khẩu Admin khi xác nhận (Mặc định: chỉ áp dụng các ô khác dữ liệu hiện tại)
+                Thay toàn bộ bằng tệp nhập: người không có trong tệp sẽ bị xóa khỏi gia phả, phải
+                gõ chữ THAY để xác nhận. (Không tích: chỉ sửa những ô khác với dữ liệu hiện tại,
+                không xóa ai.)
               </span>
             </label>
 
@@ -597,7 +625,7 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
                 onClick={() => csvInputRef.current?.click()}
                 className="p-2.5 rounded-xl border-2 border-dashed border-emerald-400 bg-emerald-50/60 hover:bg-emerald-100 text-emerald-950 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <Upload className="w-4 h-4" /> Nhập từ file CSV (23 cột)
+                <Upload className="w-4 h-4" /> Nhập từ tệp CSV
               </button>
               <button
                 type="button"
@@ -605,7 +633,7 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
                 onClick={() => jsonInputRef.current?.click()}
                 className="p-2.5 rounded-xl border-2 border-dashed border-stone-400 bg-stone-50 hover:bg-stone-100 text-stone-900 font-bold flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <Download className="w-4 h-4" /> Khôi phục từ file JSON
+                <Download className="w-4 h-4" /> Khôi phục từ tệp JSON
               </button>
             </div>
           </div>
@@ -633,7 +661,7 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
           onVerifyAdminPassword={onVerifyAdminPassword}
           onCancel={() => {
             setCompareState(null);
-            setStatusMsg('Đã hủy nhập file — không ghi thay đổi nào.');
+            setStatusMsg('Đã hủy nhập tệp, không lưu thay đổi nào.');
           }}
           onConfirm={handleConfirmImport}
         />
@@ -663,12 +691,13 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
         <div className="px-5 py-4 bg-gradient-to-r from-red-900 to-amber-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Smartphone className="w-5 h-5 text-amber-300" />
-            <h2 className="font-bold text-base">Cài Đặt Ứng Dụng Gia Phả Ra Màn Hình Chính</h2>
+            <h2 className="font-bold text-base">Cài app gia phả ra màn hình chính</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-full bg-white/15 hover:bg-white/25 cursor-pointer"
+            aria-label="Đóng"
+            className="p-2 rounded-full bg-white/15 hover:bg-white/25 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -684,33 +713,32 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
               }}
               className="w-full py-3 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold text-sm cursor-pointer shadow"
             >
-              📲 Cài đặt ngay lên thiết bị này
+              Cài ngay lên máy này
             </button>
           )}
 
           <div className="bg-white rounded-xl border border-stone-200 p-3.5 space-y-1.5">
-            <div className="font-bold text-stone-900">🍎 Điện thoại iPhone / iPad (Safari):</div>
+            <div className="font-bold text-stone-900">iPhone, iPad (mở bằng Safari):</div>
             <p>
-              1. Bấm nút <strong>Chia sẻ (Share ↑)</strong> ở thanh dưới cùng Safari.
+              1. Bấm nút <strong>Chia sẻ</strong> (ô vuông có mũi tên lên) ở thanh dưới cùng.
               <br />
-              2. Cuộn xuống chọn <strong>"Thêm vào MH chính" (Add to Home Screen)</strong> → bấm{' '}
-              <strong>Thêm</strong>.
+              2. Kéo xuống, chọn <strong>"Thêm vào Màn hình chính"</strong> rồi bấm <strong>Thêm</strong>.
             </p>
           </div>
 
           <div className="bg-white rounded-xl border border-stone-200 p-3.5 space-y-1.5">
-            <div className="font-bold text-stone-900">🤖 Điện thoại Android (Chrome):</div>
+            <div className="font-bold text-stone-900">Điện thoại Android (mở bằng Chrome):</div>
             <p>
-              Bấm biểu tượng <strong>⋮ (3 chấm góc phải trên)</strong> → chọn{' '}
+              Bấm dấu <strong>ba chấm</strong> ở góc trên bên phải, chọn{' '}
               <strong>"Cài đặt ứng dụng"</strong> hoặc <strong>"Thêm vào màn hình chính"</strong>.
             </p>
           </div>
 
           <div className="bg-white rounded-xl border border-stone-200 p-3.5 space-y-1.5">
-            <div className="font-bold text-stone-900">💻 Máy tính Windows / Mac (Chrome, Edge):</div>
+            <div className="font-bold text-stone-900">Máy tính (Chrome hoặc Edge):</div>
             <p>
-              Bấm biểu tượng <strong>Cài đặt (🖥️↓)</strong> ở góc phải thanh địa chỉ URL để ghim
-              App ra Desktop / Taskbar như phần mềm độc lập.
+              Bấm biểu tượng <strong>Cài đặt</strong> (màn hình có mũi tên xuống) ở cuối thanh địa
+              chỉ. App sẽ mở trong cửa sổ riêng như một phần mềm.
             </p>
           </div>
         </div>

@@ -220,10 +220,10 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            // Lệnh 021: quyền mở tab lấy từ phiên đăng nhập Admin (Supabase
+            // Quyền mở mục này lấy từ phiên đăng nhập Admin (Supabase
             // Auth + RLS), không hỏi lại mật khẩu ở đây.
             if (!onVerifyPassword()) {
-              setPassErr('Chưa đăng nhập Admin. Hãy đăng xuất rồi đăng nhập bằng nút Đăng nhập Admin.');
+              setPassErr('Bạn chưa đăng nhập bằng tài khoản Admin.');
             } else {
               setPassErr('');
             }
@@ -236,17 +236,17 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
             </div>
             <div>
               <h2 className="text-base font-extrabold">
-                Xác Thực Quản Trị Viên (Tab Sửa & Nối Nhánh)
+                Mục này chỉ dành cho Admin
               </h2>
               <p className="text-xs text-stone-500">
-                Khu vực thao tác trực tiếp trên cấu trúc cây phả hệ & bảng Excel 23 cột
+                Sửa thông tin, nối nhánh và sửa nhanh nhiều người trong một bảng
               </p>
             </div>
           </div>
 
           <div>
             <p className="text-sm text-stone-700">
-              Tab này chỉ mở khi đang đăng nhập Admin. Không cần gõ lại mật khẩu.
+              Mục này chỉ mở khi đang đăng nhập bằng tài khoản Admin.
             </p>
             {passErr && <p className="text-xs text-red-700 font-semibold mt-1.5">{passErr}</p>}
           </div>
@@ -255,7 +255,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
             type="submit"
             className="w-full py-2.5 rounded-xl bg-red-800 hover:bg-red-900 text-white text-sm font-bold cursor-pointer"
           >
-            Mở khóa Tab 🛠️ Sửa thông tin & Nối nhánh
+            Mở mục Sửa &amp; Nối nhánh
           </button>
         </form>
       </div>
@@ -288,7 +288,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       : proposedRows;
     const diff = buildMemberDiff(members, proposed, { mode });
     if (diff.totalChanges === 0) {
-      alert('0 thay đổi so với dữ liệu hiện tại — không cần lưu.');
+      alert('Không có gì thay đổi so với gia phả hiện tại nên không cần lưu.');
       return;
     }
     const involvedIds = [...new Set(diff.cells.map((c) => c.memberId))];
@@ -378,7 +378,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       // Ngắt khỏi bố thì gỡ luôn gán mẹ để tránh mẹ của nhà cũ còn dính lại.
       id_me: member.vai_tro === 'vo_dau' ? member.id_me : '',
     };
-    await requestCompare([updated], `✂️ Ngắt nhánh ${member.ho_ten}`);
+    await requestCompare([updated], `Ngắt nhánh ${member.ho_ten}`);
   };
 
   // Connect source card (`🔗`) to a target RED `xuat_dinh` card
@@ -403,7 +403,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       setConnectingSource(null);
       await requestCompare(
         [updated],
-        `🔗 Nối vợ/dâu ${source.ho_ten} vào chồng ${targetRed.ho_ten}`,
+        `Nối vợ ${source.ho_ten} vào chồng ${targetRed.ho_ten}`,
       );
     } else {
       // Prevent circular ancestor loop
@@ -411,7 +411,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       const guard = new Set<string>();
       while (check && check.id_bo && !guard.has(check.id)) {
         if (check.id_bo === source.id) {
-          alert('Không thể nối cha/ông ngược xuống làm con của con cháu mình!');
+          alert('Không nối được: người này là bố hoặc ông của người kia nên không thể làm con cháu của họ.');
           return;
         }
         guard.add(check.id);
@@ -444,7 +444,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       setConnectingSource(null);
       await requestCompare(
         [updated],
-        `🔗 Nối con ${source.ho_ten} vào bố ${targetRed.ho_ten} (Đời ${targetRed.doi + 1})`,
+        `Nối con ${source.ho_ten} vào bố ${targetRed.ho_ten} (Đời ${targetRed.doi + 1})`,
       );
     }
   };
@@ -504,7 +504,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       }
     }
     if (updates.length > 0) {
-      await requestCompare(updates, `⚡ Khớp Đời ngay cho ${member.ho_ten}`);
+      await requestCompare(updates, `Sửa lại đời cho ${member.ho_ten}`);
     }
   };
 
@@ -538,7 +538,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
 
     const updates = Array.from(changedIds).map((id) => working.get(id)!);
     if (updates.length > 0) {
-      await requestCompare(updates, `⚡ Khớp Đời đồng loạt (${updates.length} thành viên)`);
+      await requestCompare(updates, `Sửa lại đời cho ${updates.length} người`);
     }
   };
 
@@ -578,7 +578,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
     setSavingExcel(true);
     try {
       // Mở màn hình So sánh; chỉ xóa ô đã sửa sau khi lưu thành công.
-      await requestCompare(updates, `📊 Lưu Bảng Excel nhanh (${updates.length} thành viên)`, {
+      await requestCompare(updates, `Lưu bảng sửa nhanh (${updates.length} người)`, {
         afterConfirm: () => setDirtyEdits({}),
       });
     } finally {
@@ -612,7 +612,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                 : 'bg-rose-50 text-rose-900 border-rose-300 hover:bg-rose-100'
             }`}
           >
-            <span>🔴 Đứt đường dẫn: {brokenWarnings.length}</span>
+            <span>🔴 Chưa nối / nối sai: {brokenWarnings.length}</span>
           </button>
 
           <button
@@ -637,7 +637,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
               onClick={handleFixAllGenerations}
               className="px-2.5 py-1 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold inline-flex items-center gap-1 cursor-pointer"
             >
-              <Zap className="w-3.5 h-3.5" /> Khớp Đời tất cả
+              <Zap className="w-3.5 h-3.5" /> Sửa đời cho tất cả
             </button>
           )}
 
@@ -652,7 +652,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                 : 'bg-amber-50 text-amber-950 border-amber-300 hover:bg-amber-100'
             }`}
           >
-            <span>🟡 Cảnh báo OCR: {ocrWarnings.length}</span>
+            <span>🟡 Ghi chú cần xem lại: {ocrWarnings.length}</span>
           </button>
         </div>
 
@@ -663,7 +663,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
             onClick={handleUndoCompare}
             disabled={undoStack.length === 0}
             className="px-2.5 py-1 rounded-lg border border-stone-300 bg-stone-100 hover:bg-stone-200 disabled:opacity-40 text-stone-800 font-bold inline-flex items-center gap-1 cursor-pointer"
-            title={undoStack[0] ? `Hoàn tác: ${undoStack[0].label}` : 'Chưa có thao tác cần hoàn tác'}
+            title={undoStack[0] ? `Hoàn tác: ${undoStack[0].label}` : 'Chưa có thao tác nào để hoàn tác'}
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>↩ Hoàn tác ({undoStack.length})</span>
@@ -672,14 +672,18 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
           <button
             type="button"
             onClick={() => {
-              const newId = generateNextMemberId(7, 'xuat_dinh');
+              // Người đầu tiên của gia phả là Đời 1; về sau mặc định theo đời đang
+              // lọc ở bảng, không thì theo đời trẻ nhất hiện có (Admin đổi được).
+              const newDoi =
+                excelDoi !== 'all' ? excelDoi : members.reduce((max, m) => Math.max(max, m.doi), 1);
+              const newId = generateNextMemberId(newDoi, 'xuat_dinh');
               onOpenDirectEditModal(
                 {
                   id: newId,
                   ho_ten: '',
                   vai_tro: 'xuat_dinh',
                   gioi_tinh: 'Nam',
-                  doi: 7,
+                  doi: newDoi,
                   id_bo: '',
                   id_chong: '',
                   thu_tu: 1,
@@ -732,7 +736,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                   : 'text-stone-700 hover:text-stone-950'
               }`}
             >
-              <Table className="w-3.5 h-3.5" /> 📊 Bảng Excel nhanh
+              <Table className="w-3.5 h-3.5" /> Bảng sửa nhanh
             </button>
           </div>
         </div>
@@ -749,7 +753,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
         />
       </div>
 
-      {/* Sức khỏe dữ liệu R1–R8 (mục 3): đếm theo quy tắc, bấm ra danh sách */}
+      {/* Kiểm tra dữ liệu: đếm theo từng loại lỗi, bấm ra danh sách */}
       <DataHealthPanel members={members} onOpenMember={onOpenDirectEditModal} />
 
       {/* Expandable Warning Drawer when one of the 3 pills is clicked */}
@@ -757,8 +761,8 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
         <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-300 max-h-44 overflow-y-auto shrink-0">
           <div className="flex items-center justify-between mb-1.5 text-xs">
             <strong className="text-amber-950">
-              Danh sách chi tiết ({filteredWarningList.length} mục) — Bấm vào dòng để nhảy tới thẻ hoặc
-              sửa ngay:
+              Danh sách chi tiết ({filteredWarningList.length} mục). Bấm vào một dòng để tới người đó
+              hoặc sửa ngay:
             </strong>
             <button
               type="button"
@@ -793,7 +797,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                         onClick={() => handleQuickFixDoi(m)}
                         className="px-2 py-0.5 rounded bg-orange-600 text-white font-bold text-[11px] cursor-pointer"
                       >
-                        Khớp Đời ngay
+                        Sửa lại đời
                       </button>
                     )}
                     {w.category === 'broken_link' && (
@@ -831,21 +835,21 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
             <div className="px-3.5 py-2.5 bg-stone-100 border-b border-stone-200 flex items-center justify-between">
               <div className="text-xs font-extrabold text-stone-900 flex items-center gap-1.5">
                 <Scissors className="w-3.5 h-3.5 text-red-700" />
-                Khay Đang ngắt / Chưa nối ({unlinkedMembers.length})
+                Chưa nối vào cây ({unlinkedMembers.length})
               </div>
             </div>
 
             <div className="p-2.5 text-[11px] text-stone-600 bg-amber-50/60 border-b border-amber-200/70">
-              💡 <strong>Cách nối nhanh:</strong> Trên PC kéo nút <strong>🔗 Nối</strong> thả vào thẻ
-              Suất đinh (Đỏ). Trên Điện thoại chạm <strong>🔗 Nối</strong> rồi chạm thẻ Suất đinh (Đỏ)
-              trên sơ đồ (hoặc chọn ngay ô bên dưới).
+              <strong>Cách nối nhanh:</strong> trên máy tính, kéo nút <strong>Nối</strong> rồi thả vào ô
+              người bố (hoặc người chồng) trên sơ đồ. Trên điện thoại, chạm <strong>Nối</strong> rồi chạm
+              ô người đó, hoặc chọn tên ở ô bên dưới rồi bấm <strong>Gắn</strong>.
             </div>
 
             <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
               {unlinkedMembers.length === 0 ? (
                 <div className="text-center py-6 text-xs text-emerald-700 font-semibold flex flex-col items-center gap-1">
                   <CheckCircle2 className="w-5 h-5" />
-                  Tất cả thành viên đều đã nối nhánh hợp lệ!
+                  Mọi người đều đã được nối vào cây.
                 </div>
               ) : (
                 unlinkedMembers.map((u) => {
@@ -867,10 +871,10 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                           <div className="text-[10px] text-stone-600">
                             Đời {u.doi} •{' '}
                             {u.vai_tro === 'vo_dau'
-                              ? 'Vợ/Dâu (cần nối Chồng)'
+                              ? 'Vợ / con dâu (cần nối chồng)'
                               : u.vai_tro === 'con_gai'
-                              ? 'Con gái (cần nối Bố)'
-                              : 'Suất đinh (cần nối Bố)'}
+                              ? 'Con gái (cần nối bố)'
+                              : 'Suất đinh (cần nối bố)'}
                           </div>
                         </div>
 
@@ -892,7 +896,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                             }`}
                           >
                             <Link2 className="w-3 h-3" />
-                            {isConnecting ? 'Đang nối...' : 'Nối'}
+                            {isConnecting ? 'Đang nối…' : 'Nối'}
                           </button>
                           <button
                             type="button"
@@ -920,7 +924,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                           className="flex-1 min-w-0 px-2 py-1 text-[11px] border border-stone-300 rounded-lg bg-white"
                         >
                           <option value="">
-                            -- Chọn {u.vai_tro === 'vo_dau' ? 'Chồng' : 'Bố'} Suất đinh --
+                            -- Chọn người {u.vai_tro === 'vo_dau' ? 'chồng' : 'bố'} --
                           </option>
                           {xuatDinhFathers
                             .filter((f) => f.id !== u.id)
@@ -991,7 +995,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                   type="text"
                   value={excelSearch}
                   onChange={(e) => setExcelSearch(e.target.value)}
-                  placeholder="Tìm nhanh Họ tên, ID, ghi chú..."
+                  placeholder="Tìm theo họ tên, mã, ghi chú…"
                   className="w-full pl-8 pr-2.5 py-1.5 border border-stone-300 rounded-lg bg-white"
                 />
               </div>
@@ -1003,8 +1007,11 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                 }
                 className="px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white font-semibold"
               >
-                <option value="all">Tất cả 9 Đời</option>
-                {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => (
+                <option value="all">Tất cả các đời</option>
+                {Array.from(
+                  { length: members.reduce((max, m) => Math.max(max, m.doi), 1) },
+                  (_, i) => i + 1,
+                ).map((d) => (
                   <option key={d} value={d}>
                     Đời {d}
                   </option>
@@ -1016,16 +1023,16 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                 onChange={(e) => setExcelWarningOnly(e.target.value as any)}
                 className="px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white font-semibold"
               >
-                <option value="none">Tất cả dòng ({members.length})</option>
-                <option value="ocr_warning">🟡 Chỉ dòng Cảnh báo OCR ({ocrWarnings.length})</option>
-                <option value="broken_link">🔴 Chỉ dòng Đứt nhánh ({brokenWarnings.length})</option>
+                <option value="none">Tất cả các dòng ({members.length})</option>
+                <option value="ocr_warning">🟡 Chỉ dòng có ghi chú cần xem lại ({ocrWarnings.length})</option>
+                <option value="broken_link">🔴 Chỉ dòng chưa nối / nối sai ({brokenWarnings.length})</option>
                 <option value="generation_mismatch">
-                  🟠 Chỉ dòng Lệch đời ({genWarnings.length})
+                  🟠 Chỉ dòng lệch đời ({genWarnings.length})
                 </option>
               </select>
 
               <span className="text-stone-500">
-                Hiển thị <strong>{excelRows.length}</strong> dòng
+                Đang hiện <strong>{excelRows.length}</strong> dòng
               </span>
             </div>
 
@@ -1036,7 +1043,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                   onClick={() => setDirtyEdits({})}
                   className="px-3 py-1.5 rounded-lg border border-stone-300 text-stone-700 hover:bg-stone-100 font-semibold cursor-pointer"
                 >
-                  Hủy sửa ({dirtyCount})
+                  Bỏ các ô vừa sửa ({dirtyCount})
                 </button>
               )}
               <button
@@ -1055,7 +1062,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                 className="px-4 py-1.5 rounded-lg bg-red-800 hover:bg-red-900 disabled:opacity-40 text-white font-bold cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5" />
-                {savingExcel ? 'Đang lưu...' : `Lưu hàng loạt (${dirtyCount} dòng sửa)`}
+                {savingExcel ? 'Đang lưu…' : `Lưu ${dirtyCount} dòng đã sửa`}
               </button>
             </div>
           </div>
@@ -1110,11 +1117,11 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                               <select
                                 value={String(val)}
                                 onChange={(e) => updateExcelCell(row.id, col, e.target.value)}
-                                className="w-32 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700 font-semibold"
+                                className="w-36 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700 font-semibold"
                               >
-                                <option value="xuat_dinh">xuat_dinh (Đỏ)</option>
-                                <option value="vo_dau">vo_dau (Đen)</option>
-                                <option value="con_gai">con_gai (Xanh)</option>
+                                <option value="xuat_dinh">Suất đinh</option>
+                                <option value="vo_dau">Vợ / con dâu</option>
+                                <option value="con_gai">Con gái</option>
                               </select>
                             </td>
                           );
@@ -1128,7 +1135,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                                 className="w-20 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700"
                               >
                                 <option value="Nam">Nam</option>
-                                <option value="Nu">Nu</option>
+                                <option value="Nu">Nữ</option>
                               </select>
                             </td>
                           );
@@ -1141,8 +1148,8 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                                 onChange={(e) => updateExcelCell(row.id, col, e.target.value)}
                                 className="w-28 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700"
                               >
-                                <option value="con_song">con_song</option>
-                                <option value="da_mat">da_mat</option>
+                                <option value="con_song">Còn sống</option>
+                                <option value="da_mat">Đã mất</option>
                               </select>
                             </td>
                           );

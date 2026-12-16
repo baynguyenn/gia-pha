@@ -75,7 +75,7 @@ const ChangeRow: React.FC<{
         className="px-2 py-1 rounded-lg border border-amber-400 bg-amber-50 hover:bg-amber-100 disabled:opacity-50 text-amber-950 font-bold inline-flex items-center gap-1 cursor-pointer"
       >
         <RotateCcw className="w-3 h-3" />
-        {restoring ? 'Đang khôi phục...' : 'Khôi phục giá trị này'}
+        {restoring ? 'Đang khôi phục…' : 'Khôi phục giá trị này'}
       </button>
     )}
   </div>
@@ -139,7 +139,7 @@ export const MemberHistorySection: React.FC<SectionProps> = ({
       <h3 className="flex items-center gap-1.5 font-bold text-stone-900 mb-2">
         <History className="w-4 h-4" /> Lịch sử thay đổi
       </h3>
-      {state === 'loading' && <p className="text-xs text-stone-500">Đang tải lịch sử...</p>}
+      {state === 'loading' && <p className="text-xs text-stone-500">Đang tải lịch sử…</p>}
       {state === 'unavailable' && (
         <p className="text-xs rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950 font-semibold">
           {CHANGE_LOG_NOT_ACTIVATED_MSG}
@@ -296,7 +296,7 @@ export const ChangeHistoryModal: React.FC<ModalProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-1.5">
-          {state === 'loading' && <p className="text-xs text-stone-500">Đang tải lịch sử...</p>}
+          {state === 'loading' && <p className="text-xs text-stone-500">Đang tải lịch sử…</p>}
           {state === 'unavailable' && (
             <p className="text-xs rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950 font-semibold">
               {CHANGE_LOG_NOT_ACTIVATED_MSG}

@@ -90,15 +90,16 @@ export const KinshipModal: React.FC<KinshipModalProps> = ({
           <div className="flex items-center gap-2">
             <Users className="w-5 h-5 text-amber-300" />
             <div>
-              <h2 className="text-base sm:text-lg font-bold">Tra Cứu Danh Xưng Vai Vế Tự Động</h2>
+              <h2 className="text-base sm:text-lg font-bold">Tra cứu cách xưng hô</h2>
               <p className="text-xs text-amber-100/85">
-                Tính toán xưng hô 2 chiều theo Đời, Chi trên/Chi dưới (thứ tự con) & Quan hệ Dâu/Gái
+                Chọn hai người để xem họ gọi nhau là gì (tính theo đời, thứ bậc anh em, bên nội hay bên ngoại)
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label="Đóng"
             className="p-1.5 rounded-full bg-white/15 hover:bg-white/25 cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -109,12 +110,12 @@ export const KinshipModal: React.FC<KinshipModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {/* Person A */}
             <div className="bg-white p-3 rounded-xl border border-stone-200 space-y-2">
-              <div className="text-xs font-bold text-red-900">Thành viên thứ nhất (A)</div>
+              <div className="text-xs font-bold text-red-900">Người thứ nhất (A)</div>
               <input
                 type="text"
                 value={filterA}
                 onChange={(e) => setFilterA(e.target.value)}
-                placeholder="Lọc nhanh tên / năm sinh..."
+                placeholder="Gõ tên hoặc năm sinh để lọc…"
                 className="w-full px-2.5 py-1 text-xs border border-stone-300 rounded-lg"
               />
               <select
@@ -132,12 +133,12 @@ export const KinshipModal: React.FC<KinshipModalProps> = ({
 
             {/* Person B */}
             <div className="bg-white p-3 rounded-xl border border-stone-200 space-y-2">
-              <div className="text-xs font-bold text-sky-900">Thành viên thứ hai (B)</div>
+              <div className="text-xs font-bold text-sky-900">Người thứ hai (B)</div>
               <input
                 type="text"
                 value={filterB}
                 onChange={(e) => setFilterB(e.target.value)}
-                placeholder="Lọc nhanh tên / năm sinh..."
+                placeholder="Gõ tên hoặc năm sinh để lọc…"
                 className="w-full px-2.5 py-1 text-xs border border-stone-300 rounded-lg"
               />
               <select
@@ -173,7 +174,7 @@ export const KinshipModal: React.FC<KinshipModalProps> = ({
 
           {(optionsA.length === 0 || optionsB.length === 0) && (
             <div className="text-xs text-red-800 bg-red-50 rounded-lg p-2.5 border border-red-200">
-              Không tìm thấy ai khớp ô lọc {optionsA.length === 0 ? 'A' : 'B'}. Sửa hoặc xoá chữ trong ô lọc.
+              Không tìm thấy ai khớp ô lọc {optionsA.length === 0 ? 'A' : 'B'}. Hãy sửa hoặc xóa chữ trong ô lọc.
             </div>
           )}
 
