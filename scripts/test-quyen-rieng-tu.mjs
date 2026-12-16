@@ -231,6 +231,23 @@ ok(x.v?.ok === false && x.v.results?.[0]?.reason === 'exists' && (await member('
   'them nguoi trung ma khong ghi de nguoi dang co');
 x = await approve(ADM, 'R14', [{ id: 'A1c', ho_ten: 'NGƯỜI MỚI', vai_tro: 'xuat_dinh', gioi_tinh: 'Nam', doi: 4, id_bo: 'A1', expected_version: null }]);
 ok(x.v?.ok === true && (await member('A1c')).ho_ten === 'NGƯỜI MỚI', 'them nguoi voi ma moi khi duyet');
+// Đề xuất thêm người chỉ mang mã tạm: không khóa thứ tự lẫn nhau và không
+// khóa đề xuất sửa của người đang có trùng mã đó.
+await as(MEM, `insert into public.pending_requests (req_id, ts, target_id, type, note, by, changes) values
+  ('R15', 15, 'A1', 'THEM_NGUOI', '', '', '{"_action":{"old":"","new":"CREATE_MEMBER"},"id_bo":{"old":"","new":"A1"}}'),
+  ('R16', 16, 'A1', 'THEM_NGUOI', '', '', '{"_action":{"old":"","new":"CREATE_MEMBER"},"id_bo":{"old":"","new":"A1"}}'),
+  ('R17', 17, 'A1', 'CAP_NHAT_MOI', '', '', '{"noi_cong_tac":{"old":"","new":"Hà Nội"}}')`);
+x = await approve(ADM, 'R16', [{ id: 'A1e', ho_ten: 'THÊM SAU DUYỆT TRƯỚC', vai_tro: 'xuat_dinh', gioi_tinh: 'Nam', doi: 4, id_bo: 'A1', expected_version: null }]);
+ok(x.v?.ok === true && (await member('A1e')), 'de xuat them nguoi gui sau duyet truoc duoc (trung ma tam): ' + JSON.stringify(x.v || x.e));
+x = await approve(ADM, 'R17', [rowOf('A1', { noi_cong_tac: 'Hà Nội' })]);
+ok(x.v?.ok === false && x.v.reason === 'earlier_pending', 'de xuat sua van phai cho de xuat sua gui truoc (R12)');
+x = await approve(ADM, 'R12', [rowOf('A1', { hoc_ham: 'PGS' })]);
+ok(x.v?.ok === true, 'duyet de xuat sua gui truoc: ' + JSON.stringify(x.v || x.e));
+x = await approve(ADM, 'R17', [rowOf('A1', { noi_cong_tac: 'Hà Nội' })]);
+ok(x.v?.ok === true && (await member('A1')).noi_cong_tac === 'Hà Nội',
+  'de xuat them nguoi dang cho (R15) khong khoa de xuat sua cua nguoi trung ma: ' + JSON.stringify(x.v || x.e));
+await sys(`delete from public.members where id = 'A1e'`);
+await sys(`delete from public.pending_requests where req_id in ('R15', 'R16', 'R17')`);
 x = await approve(ADM, 'KHONG_CO', []);
 ok(x.e && /Khong tim thay de xuat/.test(x.e), 'de xuat khong ton tai bao loi');
 

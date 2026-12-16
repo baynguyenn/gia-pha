@@ -1517,9 +1517,14 @@ begin
      and not public.request_in_my_branch(v_req.target_id, v_req.changes) then
     raise exception 'Ngoai pham vi chi: %', v_req.target_id;
   end if;
-  if exists (select 1 from public.pending_requests p
+  -- Đề xuất SỬA cho cùng một người phải xử lý theo thứ tự gửi. Đề xuất
+  -- THÊM NGƯỜI MỚI không bị ràng buộc này: mã trong đề xuất chỉ là mã tạm
+  -- do máy người gửi đặt, hai người gửi cùng lúc có thể trùng mã tạm.
+  if coalesce(v_req.changes #>> '{_action,new}', '') <> 'CREATE_MEMBER'
+     and exists (select 1 from public.pending_requests p
               where p.status = 'PENDING' and p.target_id = v_req.target_id
-                and p.ts < v_req.ts) then
+                and p.ts < v_req.ts
+                and coalesce(p.changes #>> '{_action,new}', '') <> 'CREATE_MEMBER') then
     return jsonb_build_object('ok', false, 'reason', 'earlier_pending');
   end if;
   if p_rows is null or jsonb_typeof(p_rows) <> 'array'
