@@ -32,6 +32,8 @@ interface MemberRow {
   doi: number;
   ngay_gio_am: string;
   so_dien_thoai?: string;
+  /** Bỏ trống = đã mất (đa số dữ liệu thử là người đã mất). */
+  trang_thai?: 'da_mat' | 'con_song';
 }
 interface LogRow {
   member_id: string;
@@ -120,6 +122,9 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promis
   if (table === 'members') {
     const rows = state.members
       .filter((m) => (url.searchParams.get('ngay_gio_am') === 'neq.' ? m.ngay_gio_am !== '' : true))
+      .filter((m) =>
+        url.searchParams.get('trang_thai') === 'eq.da_mat' ? (m.trang_thai ?? 'da_mat') === 'da_mat' : true,
+      )
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     const columns = (url.searchParams.get('select') ?? '').split(',');
     return reply(
@@ -216,6 +221,8 @@ function familyMembers(): MemberRow[] {
     { id: 'Z6', ho_ten: 'MẪU VĂN CÒN XA', doi: 6, ngay_gio_am: '20/7' },
     { id: 'Z7', ho_ten: 'MẪU VĂN KHÓ ĐỌC', doi: 6, ngay_gio_am: 'tháng 7' },
     { id: 'Z8', ho_ten: 'MẪU VĂN MƯỜI SÁU', doi: 6, ngay_gio_am: '16/7' },
+    // Ghi nhầm: còn sống mà có ngày giỗ đúng hạn nhắc → không được nhắc.
+    { id: 'Z9', ho_ten: 'MẪU VĂN CÒN SỐNG', doi: 6, ngay_gio_am: '15/7', trang_thai: 'con_song' },
   ];
 }
 const MORNING_24 = '2026-08-24T01:00:00Z'; // 08:00 ngày 24/8/2026 giờ Việt Nam

@@ -300,6 +300,18 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
         vaiTro: m.vai_tro,
         message: `Ngày giỗ đang ghi "${String(m.ngay_gio_am).trim()}". ${gioHint} Chưa sửa thì người này không được nhắc giỗ.`,
       });
+    } else if (m.trang_thai !== 'da_mat' && String(m.ngay_gio_am ?? '').trim() !== '') {
+      // Có ngày giỗ nhưng đang ghi "còn sống": hai ô trái nhau. Không nhắc
+      // giỗ cho người còn sống, nên phải báo để Admin sửa một trong hai ô.
+      warnings.push({
+        id: `gio-con-song-${m.id}`,
+        category: 'gio_unparsed',
+        memberId: m.id,
+        memberName: m.ho_ten,
+        doi: m.doi,
+        vaiTro: m.vai_tro,
+        message: `Có ghi ngày giỗ "${String(m.ngay_gio_am).trim()}" nhưng tình trạng đang là "Còn sống". Nếu đã mất, hãy đổi tình trạng thành "Đã mất"; nếu còn sống, hãy xóa ngày giỗ. Chưa sửa thì người này không được nhắc giỗ.`,
+      });
     }
   }
 
@@ -629,7 +641,9 @@ export function buildLunarAnniversaryCalendar(members: Member[]): {
   for (const m of members) {
     const raw = (m.ngay_gio_am || '').trim();
     const gio = parseGioAm(raw);
-    if (gio) {
+    // Người đang ghi "còn sống" mà lỡ có ngày giỗ: không đưa vào lịch giỗ
+    // (đã có cảnh báo dữ liệu để Admin sửa).
+    if (gio && m.trang_thai === 'da_mat') {
       byMonth[gio.month].push({
         member: m,
         day: gio.day,

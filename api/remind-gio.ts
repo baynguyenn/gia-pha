@@ -271,9 +271,11 @@ export async function GET(request: Request): Promise<Response> {
     return json({ skipped: 'chua-co-email-nhan' });
   }
 
-  // 4. Mọi người có ghi ngày giỗ âm (đọc theo trang, chỉ lấy cột cần dùng).
+  // 4. Người đã mất có ghi ngày giỗ âm (đọc theo trang, chỉ lấy cột cần
+  // dùng). Người đang ghi "còn sống" mà lỡ có ngày giỗ thì không nhắc: phần
+  // cảnh báo dữ liệu trong app sẽ nhắc Admin sửa lại.
   const membersResult = await fetchAllRows<MemberRow>(
-    `${supabaseUrl}/rest/v1/members?select=id,ho_ten,doi,ngay_gio_am&ngay_gio_am=neq.&order=id.asc`,
+    `${supabaseUrl}/rest/v1/members?select=id,ho_ten,doi,ngay_gio_am&ngay_gio_am=neq.&trang_thai=eq.da_mat&order=id.asc`,
     headers,
   );
   if ('failure' in membersResult) {

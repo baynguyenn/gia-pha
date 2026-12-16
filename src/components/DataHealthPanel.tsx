@@ -8,10 +8,13 @@ import {
 } from '../utils/dataRules.mjs';
 import { detectDataWarnings } from '../utils/genealogyRules';
 
-/** Mục thêm ngoài R1–R9: ngày giỗ âm lịch có ghi nhưng app chưa đọc được. */
+/**
+ * Mục thêm ngoài R1–R9: ngày giỗ âm lịch có ghi nhưng chưa nhắc giỗ được
+ * (app chưa đọc được, hoặc người đó đang ghi là còn sống).
+ */
 const GIO_CODE = 'GIO';
 const GIO_LABEL =
-  'Ngày giỗ âm lịch có ghi nhưng app chưa đọc được (chưa được nhắc giỗ) — ghi lại dạng ngày/tháng, ví dụ 15/7';
+  'Ngày giỗ có ghi nhưng chưa nhắc giỗ được: app chưa đọc được (ghi lại dạng ngày/tháng, ví dụ 15/7) hoặc người đó đang ghi là còn sống';
 
 interface PanelIssue {
   memberId: string;
