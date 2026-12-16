@@ -68,7 +68,7 @@ interface OrgChartCanvasProps {
   hideLegendBar?: boolean;
   /** Đăng ký 3 thao tác Đời 1–4/Mở hết/Thu gọn để App gọi từ header. */
   onRegisterTreeControls?: (actions: TreeControlActions | null) => void;
-  // Interactive Admin Edit Mode props (used in Tab Sửa thông tin & Nối nhánh)
+  // Interactive Admin Edit Mode props (used in tab Sửa & Nối nhánh)
   editableMode?: boolean;
   connectingSource?: Member | null;
   onStartConnect?: (member: Member) => void;
@@ -710,7 +710,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
           <Link2 className="w-4 h-4 text-amber-300 shrink-0" />
           <span className="truncate">
             Đang chọn nhánh nối cho <strong>{connectingSource.ho_ten}</strong> (
-            {connectingSource.vai_tro === 'vo_dau' ? 'chạm vào thẻ Chồng màu Đỏ' : 'chạm vào thẻ Bố màu Đỏ'})
+            {connectingSource.vai_tro === 'vo_dau' ? 'chạm vào thẻ chồng màu đỏ' : 'chạm vào thẻ bố màu đỏ'})
           </span>
           <button
             type="button"
@@ -749,10 +749,10 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
           {showUnlinkedTray && (
             <div className="mt-1.5 bg-white/95 backdrop-blur border border-amber-300 rounded-xl shadow-xl p-2.5 max-h-52 overflow-y-auto space-y-1.5">
               <div className="text-[11px] text-stone-500 font-medium">
+                Những người chưa nối vào cây (Admin sẽ nối lại trong tab “Sửa & Nối nhánh”).{' '}
                 {layout.unlinkedArea
-                  ? 'Những người thiếu hoặc sai mã bố / mã chồng. Họ cùng vợ và con cháu được xếp ở khu “Chưa nối vào cây” phía dưới cây chính — bấm một tên để tới đó.'
-                  : 'Những người thiếu hoặc sai mã bố / mã chồng (đang xem riêng một nhánh nên họ không hiện trên cây; bấm “Xem toàn họ” để thấy khu “Chưa nối vào cây”).'}{' '}
-                Admin nối lại trong tab “Sửa thông tin & Nối nhánh”.
+                  ? 'Họ cùng vợ và con cháu được xếp ở khu “Chưa nối vào cây” phía dưới cây chính — bấm một tên để tới đó.'
+                  : 'Đang xem riêng một nhánh nên họ không hiện trên cây; bấm “Xem toàn họ” để thấy khu “Chưa nối vào cây”.'}
               </div>
               {layout.unlinkedMembers.map((u) => (
                 <div
@@ -897,7 +897,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
                   </span>
                 </div>
                 <div className="text-xs leading-4 text-amber-900/90 truncate">
-                  Thiếu hoặc sai mã bố / mã chồng nên chưa có chỗ trên cây chính (kèm vợ, con cháu).
+                  Chưa rõ bố hoặc chồng trong dữ liệu nên tạm xếp ở đây (kèm vợ, con cháu).
                 </div>
               </div>
             </div>
@@ -1139,7 +1139,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
               bg: 'bg-gradient-to-b from-stone-100 to-white',
               topBar: 'bg-stone-800 text-stone-50',
               nameText: 'text-stone-900',
-              roleTag: `Vợ${member.thu_tu > 1 ? `${member.thu_tu}` : '/Dâu'}`,
+              roleTag: member.thu_tu > 1 ? `Vợ ${member.thu_tu}` : 'Vợ/Dâu',
             }
           : {
               border: 'border-sky-700',
@@ -1276,7 +1276,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
             {(hasWarning || ocrFlag || card.hasMismatchWithParent) && (
               <span
                 className="text-amber-300 font-bold"
-                title="Cần kiểm tra (OCR / Lệch đời / Đứt nhánh)"
+                title="Cần kiểm tra"
               >
                 ⚠
               </span>
@@ -1448,7 +1448,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                   {/* Tên vợ được ưu tiên hiện đủ: không còn nhãn "Vợ N" (anh dặn
                       11/12 13:45: bỏ Vợ 1/2/3). Badge giỗ vẫn ở dòng tên khi có
                       ngày giỗ. Huy hiệu ký hiệu (hoa/M/?) xuống dòng dưới — để
-                      dòng tên vợ có trọn chiều rộng, không bị cắt "...". */}
+                      dòng tên vợ có trọn chiều rộng, không bị cắt "…". */}
                   {compactWife && (
                     <SymbolBadges
                       symbols={getPersonSymbols(wife, eldestSonIds, directGrandsonIds)}
@@ -1472,7 +1472,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                   {wifeWarning && (
                     <span
                       className="text-amber-500 font-bold text-[10px] shrink-0"
-                      title="Cần kiểm tra (OCR / Lệch đời / Đứt nhánh)"
+                      title="Cần kiểm tra"
                     >
                       ⚠
                     </span>
@@ -1511,7 +1511,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                               ? 'bg-amber-500 text-white'
                               : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-900'
                           }`}
-                          title="Kéo thả (PC) hoặc chạm (Điện thoại) để nối vào thẻ Chồng màu Đỏ"
+                          title="Kéo thả (máy tính) hoặc chạm (điện thoại) để nối vào thẻ chồng màu đỏ"
                         >
                           <Link2 className="w-2.5 h-2.5" />
                           <span className="text-[9px]">Nối</span>
@@ -1524,7 +1524,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                     bên phải. Không còn nhãn "Vợ N" (anh dặn 11/12 13:45) và
                     không còn chữ "Đã mất" — người đã mất có huy hiệu M.
                     Vợ không có năm nào thì chỉ hiện huy hiệu. Huy hiệu để dòng
-                    dưới để dòng tên vợ hiện đủ, không bị cắt "..." (chuẩn 09:43). */}
+                    dưới để dòng tên vợ hiện đủ, không bị cắt "…" (chuẩn 09:43). */}
                 {!compactWife && (
                   <div className="flex items-center justify-between gap-1 text-[10px] text-stone-600">
                     {(wife.nam_sinh || wife.ngay_mat) && (
@@ -1592,7 +1592,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                       ? 'bg-amber-500 text-white'
                       : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-900'
                   }`}
-                  title="Kéo thả (PC) hoặc chạm (Điện thoại) để nối vào thẻ Suất đinh (Đỏ)"
+                  title="Kéo thả (máy tính) hoặc chạm (điện thoại) để nối vào thẻ suất đinh màu đỏ"
                 >
                   <Link2 className="w-2.5 h-2.5" />
                   <span>Nối</span>
