@@ -113,7 +113,7 @@ export type RequestType = 'CAP_NHAT_MOI' | 'THEM_NGUOI';
 export const REQUEST_TYPE_LABELS: Record<string, string> = {
   CAP_NHAT_MOI: 'Cập nhật thông tin',
   THEM_NGUOI: 'Thêm người mới',
-  xac_nhan: 'Xác nhận cả họ — đề xuất sửa',
+  xac_nhan: 'Đề xuất sửa từ trang xác nhận',
   gan_me: 'Đề xuất chọn con của mẹ',
 };
 
@@ -199,10 +199,10 @@ export const FIELD_LABELS: Record<CsvColumnKey, string> = {
   id_bo: 'Bố',
   id_chong: 'Chồng',
   thu_tu: 'Thứ tự',
-  trang_thai: 'Trạng thái',
-  nam_sinh: 'Năm / Ngày sinh',
-  ngay_mat: 'Ngày / Năm mất',
-  ngay_gio_am: 'Ngày giỗ Âm lịch (DD/MM)',
+  trang_thai: 'Tình trạng',
+  nam_sinh: 'Năm sinh (hoặc ngày sinh)',
+  ngay_mat: 'Năm mất (hoặc ngày mất)',
+  ngay_gio_am: 'Ngày giỗ (âm lịch)',
   thong_tin_chong: 'Thông tin nhà chồng (với con gái)',
   nghe_nghiep: 'Nghề nghiệp',
   noi_cong_tac: 'Nơi công tác',
@@ -210,7 +210,7 @@ export const FIELD_LABELS: Record<CsvColumnKey, string> = {
   hoc_ham: 'Học hàm',
   giai_thuong: 'Giải thưởng / Danh hiệu',
   so_dien_thoai: 'Số điện thoại',
-  dia_chi: 'Địa chỉ cư trú',
+  dia_chi: 'Địa chỉ',
   ghi_chu: 'Ghi chú',
   chua_xac_minh: 'Chưa xác minh (hiện dấu "?")',
   id_me: 'Mẹ',

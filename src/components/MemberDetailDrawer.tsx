@@ -3,7 +3,7 @@ import { X, Users, Calendar, MapPin, Phone, ShieldCheck, Cake, Heart, Info, Aler
 import type { Member, MemberChange, MemberMedia, MemberStory, PendingRequest, UserRole } from '../types/genealogy';
 import { MemberMediaSections } from './MemberMediaSections';
 import { VAI_TRO_LABELS, TRANG_THAI_LABELS, XAC_NHAN_LABELS } from '../types/genealogy';
-import { confirmerLabel, untickNote } from '../utils/confirmation';
+import { confirmerLabel, isCreateRequest, untickNote } from '../utils/confirmation';
 import { canRemindGio } from '../utils/gioReminder';
 import { confirmationStatusBadgeClass } from './ConfirmationPage';
 import { computeEldestSonIds, getFamilyRelations, getPersonSymbols } from '../utils/genealogyRules';
@@ -61,6 +61,10 @@ interface Props {
   /** Nhắc giỗ cá nhân: đã chọn nhắc người này chưa (lưu trên máy). */
   gioSelected?: boolean;
   onToggleGioSelected?: (memberId: string, selected: boolean) => void;
+  /** Người đang đăng nhập được xem SĐT / địa chỉ của người này. */
+  canSeeContact?: boolean;
+  /** Đang dùng tài khoản dùng chung: chỉ xem và gửi đề xuất. */
+  isSharedAccount?: boolean;
 }
 
 export function MemberDetailDrawer({
@@ -98,6 +102,8 @@ export function MemberDetailDrawer({
   onRevokeConfirmation,
   gioSelected = false,
   onToggleGioSelected,
+  canSeeContact = true,
+  isSharedAccount = false,
 }: Props) {
   const [avatarZoom, setAvatarZoom] = useState(false);
   const [assigningChildId, setAssigningChildId] = useState<string | null>(null);
@@ -138,7 +144,7 @@ export function MemberDetailDrawer({
           : await onRevokeConfirmation?.(member, nameForConfirm);
       if (ok !== false) setAskName(null);
     } catch (err: any) {
-      setConfirmError(err?.message || 'Không lưu được.');
+      setConfirmError(err?.message || 'Chưa lưu được. Vui lòng thử lại.');
     } finally {
       setConfirmBusy(false);
     }
@@ -150,7 +156,7 @@ export function MemberDetailDrawer({
 
   const family = getFamilyRelations(allMembers, member.id);
   const memberPendingList = pendingRequests.filter(
-    (r) => r.status === 'PENDING' && r.target_id === member.id,
+    (r) => r.status === 'PENDING' && r.target_id === member.id && !isCreateRequest(r),
   );
 
   // Ký hiệu gia phả của người này (M / hoa / sao / ?).
@@ -186,7 +192,7 @@ export function MemberDetailDrawer({
       await onAssignChildMother(child, motherId);
     } catch (err) {
       setAssignMotherError(
-        err instanceof Error ? err.message : 'Không lưu được gán mẹ, anh thử lại giúp em.',
+        err instanceof Error ? err.message : 'Chưa lưu được việc gán mẹ. Vui lòng thử lại.',
       );
     } finally {
       setAssigningChildId(null);
@@ -208,11 +214,11 @@ export function MemberDetailDrawer({
       setMotherDraft({});
       setProposeMotherDone(
         canDirectEdit
-          ? `Đã xác nhận và áp dụng ngay ${motherDraftChanges.length} thay đổi gán con. Nhật ký đã ghi người xác nhận: ${byName}.`
+          ? `Đã lưu ${motherDraftChanges.length} thay đổi gán con. Lịch sử thay đổi có ghi người xác nhận: ${byName}.`
           : `Đã gửi ${motherDraftChanges.length} đề xuất gán con. Trưởng chi hoặc Admin duyệt rồi mới áp dụng.`,
       );
     } catch (err) {
-      setAssignMotherError(err instanceof Error ? err.message : 'Không áp dụng được gán con, anh thử lại giúp em.');
+      setAssignMotherError(err instanceof Error ? err.message : 'Chưa lưu được việc gán con. Vui lòng thử lại.');
     } finally { setProposingMother(false); }
   };
   const wives =
@@ -289,11 +295,11 @@ export function MemberDetailDrawer({
           {memberPendingList.length > 0 && (
             <div className="rounded-xl border border-amber-300 bg-amber-50 p-3">
               <div className="flex items-center gap-1.5 font-bold text-amber-900">
-                <Clock className="w-4 h-4" /> Đề xuất đang chờ phê duyệt ({memberPendingList.length})
+                <Clock className="w-4 h-4" /> Đề xuất đang chờ duyệt ({memberPendingList.length})
               </div>
               <p className="mt-1 text-amber-900/80">
-                Đang có {memberPendingList.length} đề xuất chờ Admin phê duyệt cho thành viên này
-                (gửi bởi: {memberPendingList.map((r) => r.by).join(', ')}).
+                Người này đang có {memberPendingList.length} đề xuất chờ trưởng chi hoặc Admin duyệt
+                (người gửi: {memberPendingList.map((r) => r.by).join(', ')}).
               </p>
             </div>
           )}
@@ -321,9 +327,10 @@ export function MemberDetailDrawer({
             <p className="mt-1 text-base text-stone-700 leading-relaxed">
               {confirmedWho && <>{confirmedWho}{confirmTime ? ` — ${confirmTime}` : ''}. </>}
               {untickReason && <>{untickReason}{confirmTime ? ` — ${confirmTime}` : ''}. </>}
-              {!confirmedWho && !untickReason && 'Chưa ai xác nhận. Nút xác nhận ở cuối hồ sơ. '}
-              {!confirmationAvailable &&
-                ' Luồng xác nhận chưa kích hoạt trên Supabase (cần chạy schema.sql).'}
+              {!confirmedWho &&
+                !untickReason &&
+                (isSharedAccount ? 'Chưa ai xác nhận. ' : 'Chưa ai xác nhận. Nút xác nhận ở cuối trang này. ')}
+              {!confirmationAvailable && ' Phần xác nhận chưa bật trên máy chủ, hãy báo Admin (trưởng họ).'}
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               <button
@@ -335,12 +342,12 @@ export function MemberDetailDrawer({
                     setBranchLinkCopied(true);
                     window.setTimeout(() => setBranchLinkCopied(false), 2000);
                   } catch {
-                    window.prompt('Copy link xác nhận theo chi của người này:', url);
+                    window.prompt('Chép đường dẫn xác nhận theo chi của người này:', url);
                   }
                 }}
                 className="px-3 py-1.5 rounded-lg border border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-900 text-base font-bold cursor-pointer"
               >
-                {branchLinkCopied ? 'Đã copy link chi!' : 'Copy link xác nhận chi này'}
+                {branchLinkCopied ? 'Đã chép đường dẫn!' : 'Chép đường dẫn xác nhận của chi này'}
               </button>
             </div>
             {canRemindGio(member) && onToggleGioSelected && (
@@ -354,8 +361,8 @@ export function MemberDetailDrawer({
                 <span className="text-base">
                   <strong className="text-stone-900">Nhắc giỗ người này cho riêng tôi</strong>
                   <span className="block text-stone-600">
-                    Giỗ {member.ngay_gio_am} ÂL — lựa chọn lưu trên máy này; nối Google Calendar /
-                    tải file .ics trong mục Lịch giỗ.
+                    Giỗ ngày {member.ngay_gio_am} (âm lịch). Lựa chọn này lưu trên máy bạn đang dùng.
+                    Muốn đưa vào lịch của điện thoại thì mở mục Lịch giỗ.
                   </span>
                 </span>
               </label>
@@ -374,6 +381,7 @@ export function MemberDetailDrawer({
               <MemberMediaSections
                 member={member}
                 role={role}
+                readOnly={isSharedAccount}
                 media={media}
                 stories={stories}
                 mediaAvailable={mediaAvailable}
@@ -398,18 +406,29 @@ export function MemberDetailDrawer({
               <InfoItem label="Ngày mất" value={member.ngay_mat || '—'} />
               <InfoItem
                 label="Ngày giỗ"
-                value={member.ngay_gio_am ? `${member.ngay_gio_am} (Âm lịch)` : '—'}
+                value={member.ngay_gio_am ? `${member.ngay_gio_am} (âm lịch)` : '—'}
               />
-              <InfoItem label="Trạng thái" value={TRANG_THAI_LABELS[member.trang_thai]} />
+              <InfoItem label="Tình trạng" value={TRANG_THAI_LABELS[member.trang_thai]} />
               <InfoItem label="Vai trò" value={VAI_TRO_LABELS[member.vai_tro]} />
               <InfoItem label="Nghề nghiệp" value={member.nghe_nghiep || '—'} />
               <InfoItem label="Nơi công tác" value={member.noi_cong_tac || '—'} />
               <InfoItem label="Học vị" value={member.hoc_vi || '—'} />
               <InfoItem label="Học hàm" value={member.hoc_ham || '—'} />
               <InfoItem label="Giải thưởng" value={member.giai_thuong || '—'} />
-              <InfoItem label="Địa chỉ" value={member.dia_chi || '—'} />
-              <InfoItem label="Số điện thoại" value={member.so_dien_thoai || '—'} />
-              <InfoItem label="Thông tin nhà chồng" value={member.thong_tin_chong || '—'} />
+              {canSeeContact ? (
+                <>
+                  <InfoItem label="Địa chỉ" value={member.dia_chi || '—'} />
+                  <InfoItem label="Số điện thoại" value={member.so_dien_thoai || '—'} />
+                </>
+              ) : (
+                <InfoItem
+                  label="Địa chỉ, số điện thoại"
+                  value="Được giữ kín (chỉ trưởng chi và Admin xem được)"
+                />
+              )}
+              {(member.vai_tro === 'con_gai' || member.thong_tin_chong) && (
+                <InfoItem label="Thông tin nhà chồng" value={member.thong_tin_chong || '—'} />
+              )}
               <InfoItem label="Ghi chú" value={member.ghi_chu || '—'} />
             </div>
           </section>
@@ -542,23 +561,14 @@ export function MemberDetailDrawer({
               <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3">
                 <p className="font-bold text-stone-900">
                   Các con của mẹ này
-                  {role === 'admin'
-                    ? ' (Admin tích để gán/gỡ ngay)'
-                    : role === 'member'
-                      ? canDirectEdit
-                        ? ' (tích chọn rồi xác nhận, áp dụng ngay)'
-                        : ' (tích chọn rồi gửi đề xuất, trưởng chi hoặc Admin duyệt)'
-                      : ''}
+                  {role === 'admin' ? ' (Admin tích là lưu ngay)' : ''}
                 </p>
                 {role === 'member' && (
                   <p className="mt-1 text-base text-amber-800">
                     {canDirectEdit
-                      ? 'Tích chọn các con của mẹ này rồi bấm xác nhận. Gán con áp dụng ngay, nhật ký ghi người xác nhận.'
-                      : 'Tích chọn các con của mẹ này rồi bấm gửi. Mỗi thay đổi thành một đề xuất, trưởng chi hoặc Admin duyệt rồi mới áp dụng.'}
+                      ? 'Tích chọn các con của mẹ này rồi bấm xác nhận. Thay đổi được lưu ngay, lịch sử thay đổi có ghi người xác nhận.'
+                      : 'Tích chọn các con của mẹ này rồi bấm gửi. Mỗi thay đổi là một đề xuất, trưởng chi hoặc Admin duyệt rồi mới hiện trên gia phả.'}
                   </p>
-                )}
-                {role === 'guest' && (
-                  <p className="mt-1 text-base text-amber-800">Đăng nhập Thành viên để tích chọn và xác nhận gán con, hoặc Admin để sửa trực tiếp.</p>
                 )}
                 {proposeMotherDone && <p className="mt-2 rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-2 text-base text-emerald-800">{proposeMotherDone}</p>}
                 {assignMotherError && (
@@ -597,13 +607,15 @@ export function MemberDetailDrawer({
                             </span>
                             <span className="block text-base text-stone-500">
                               {pendingMother
-                                ? `Có đề xuất cũ đang chờ của ${pendingMother.by} — tích chọn và xác nhận tại đây sẽ áp dụng ngay`
+                                ? canDirectEdit
+                                  ? `Đang có đề xuất chờ duyệt của ${pendingMother.by}. Bạn tích và xác nhận tại đây thì lưu ngay.`
+                                  : `Đang có đề xuất chờ duyệt của ${pendingMother.by}.`
                                 : role === 'member' && motherDraft[child.id] !== undefined && motherDraft[child.id] !== (child.id_me === member.id)
                                   ? (checked ? 'Sẽ gán cho mẹ này khi bấm xác nhận' : 'Sẽ gỡ mẹ này khi bấm xác nhận')
                                   : checked
                                     ? 'Đang gán cho mẹ này'
                                     : currentMother
-                                      ? `Đang gán mẹ: ${currentMother.ho_ten} — tích sẽ chuyển sang mẹ này`
+                                      ? `Đang gán mẹ: ${currentMother.ho_ten}. Tích vào thì chuyển sang mẹ này.`
                                       : 'Chưa gán mẹ'}
                             </span>
                           </span>
@@ -621,12 +633,12 @@ export function MemberDetailDrawer({
                           ? 'Đang áp dụng…'
                           : 'Đang gửi…'
                         : canDirectEdit
-                          ? `Xác nhận thông tin gán con (${motherDraftChanges.length}) — áp dụng ngay`
+                          ? `Xác nhận gán con (${motherDraftChanges.length}), lưu ngay`
                           : `Gửi đề xuất gán con (${motherDraftChanges.length})`}
                     </button>
                   </div>
                 )}
-                {!onAssignChildMother && family.children.length > 0 ? (
+                {!onAssignChildMother && family.children.length > 0 && (
                   <div className="mt-1 flex flex-wrap gap-1.5">
                     {family.children.map((c) => (
                       <button
@@ -640,8 +652,9 @@ export function MemberDetailDrawer({
                       </button>
                     ))}
                   </div>
-                ) : (
-                  <p className="mt-1 text-base text-stone-500">Chưa có con nào được gán cho mẹ này.</p>
+                )}
+                {husbandChildren.every((c) => c.id_me !== member.id) && (
+                  <p className="mt-2 text-base text-stone-500">Chưa có con nào được gán cho mẹ này.</p>
                 )}
               </div>
             )}
@@ -674,7 +687,14 @@ export function MemberDetailDrawer({
             />
           )}
 
-          {onConfirmMember && (
+          {onConfirmMember && isSharedAccount && member.xac_nhan !== 'da_xac_nhan' && (
+            <p className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-base text-stone-700">
+              Tài khoản dùng chung không bấm xác nhận được. Thông tin còn thiếu hoặc chưa đúng thì bấm{' '}
+              <strong>Đề xuất sửa</strong> ở dưới để gửi cho trưởng họ.
+            </p>
+          )}
+
+          {onConfirmMember && !isSharedAccount && (
             <div
               id="xac-nhan-cuoi-ho-so"
               className={`rounded-xl border-2 p-3 ${member.xac_nhan === 'da_xac_nhan' ? 'border-emerald-400 bg-emerald-50' : 'border-amber-300 bg-amber-50'}`}
@@ -693,7 +713,7 @@ export function MemberDetailDrawer({
               ) : (
                 <>
                   <p className="text-base text-stone-700">
-                    Thông tin trên đúng thì bấm "Xác nhận", gõ tên bạn — app tự ghi tên và giờ. Sai thì bấm "Đề xuất sửa".
+                    Thông tin trên đã đúng thì bấm "Xác nhận" rồi gõ tên bạn (app tự ghi tên và giờ). Chưa đúng thì bấm "Đề xuất sửa".
                   </p>
                   {untickReason && (
                     <p className="mt-1 text-base text-amber-900 font-semibold">
@@ -740,7 +760,7 @@ export function MemberDetailDrawer({
                     autoFocus
                     value={confirmName}
                     onChange={(e) => setConfirmName(e.target.value)}
-                    placeholder={askName === 'revoke' ? (editorName || 'Tên Admin') : 'Gõ tên bạn, VD: Mẫu Văn An'}
+                    placeholder={askName === 'revoke' ? (editorName || 'Tên Admin') : 'Gõ tên bạn, ví dụ: Nguyễn Văn An'}
                     aria-label={askName === 'revoke' ? 'Tên Admin' : 'Tên người xác nhận'}
                     className="flex-1 min-w-[180px] px-3 py-2 rounded-lg border-2 border-amber-400 bg-white text-base"
                   />
@@ -769,7 +789,9 @@ export function MemberDetailDrawer({
               )}
               {confirmError && <p className="mt-1.5 text-base font-semibold text-rose-700">{confirmError}</p>}
               {!confirmationAvailable && (
-                <p className="mt-1.5 text-base text-amber-900">Luồng xác nhận chưa kích hoạt trên Supabase.</p>
+                <p className="mt-1.5 text-base text-amber-900">
+                  Phần xác nhận chưa bật trên máy chủ. Hãy báo Admin (trưởng họ).
+                </p>
               )}
             </div>
           )}
@@ -831,8 +853,10 @@ export function MemberDetailDrawer({
           <p className="flex items-start gap-1.5 text-base text-stone-500 pb-4">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
             {(canDirectEdit ?? role === 'admin')
-              ? 'Bạn được lưu thẳng thay đổi cho người này (vẫn ghi nhật ký). Người khác gửi đề xuất để bạn hoặc Admin duyệt.'
-              : 'Mọi thay đổi đều tạo đề xuất, trưởng chi hoặc Admin duyệt rồi mới áp dụng.'}
+              ? 'Bạn được lưu thẳng thay đổi cho người này (có ghi vào lịch sử thay đổi). Người khác gửi đề xuất để bạn hoặc Admin duyệt.'
+              : isSharedAccount
+                ? 'Mọi thay đổi bạn gửi là đề xuất. Trưởng họ xem và cập nhật rồi mới hiện trên gia phả.'
+                : 'Mọi thay đổi bạn gửi là đề xuất. Trưởng chi hoặc Admin duyệt rồi mới hiện trên gia phả.'}
           </p>
         </div>
       </div>

@@ -168,6 +168,52 @@ export function App() {
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
 
+  // Tài khoản dùng chung: dải hướng dẫn ngắn, ẩn được trong lượt xem này.
+  const [sharedGuideDismissed, setSharedGuideDismissed] = useState(false);
+
+  // Phím Esc đóng bảng đang xem (chỉ các bảng để XEM; bảng đang gõ nội dung
+  // như gửi đề xuất, sửa trực tiếp thì không đóng để khỏi mất chữ đang gõ).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const formOpen =
+        proposalState.open ||
+        directEditState.open ||
+        approvalModalOpen ||
+        accountsModalOpen ||
+        backupModalOpen ||
+        printModalOpen;
+      if (formOpen) return;
+      if (loginModalOpen) setLoginModalOpen(false);
+      else if (pwaModalOpen) setPwaModalOpen(false);
+      else if (kinshipModalOpen) setKinshipModalOpen(false);
+      else if (changeHistoryModalOpen) setChangeHistoryModalOpen(false);
+      else if (confirmationListOpen) setConfirmationListOpen(false);
+      else if (statsModalOpen) setStatsModalOpen(false);
+      else if (lunarModalOpen) setLunarModalOpen(false);
+      else if (searchDropdownOpen) setSearchDropdownOpen(false);
+      else if (selectedMemberId) setSelectedMemberId(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [
+    accountsModalOpen,
+    approvalModalOpen,
+    backupModalOpen,
+    changeHistoryModalOpen,
+    confirmationListOpen,
+    directEditState.open,
+    kinshipModalOpen,
+    loginModalOpen,
+    lunarModalOpen,
+    printModalOpen,
+    proposalState.open,
+    pwaModalOpen,
+    searchDropdownOpen,
+    selectedMemberId,
+    statsModalOpen,
+  ]);
+
   // Close search dropdown on outside click
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -632,7 +678,7 @@ export function App() {
           {/* Brand Title & Realtime Indicator */}
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-400/15 border border-amber-300/60 flex items-center justify-center font-serif font-extrabold text-amber-300 text-base sm:text-lg shrink-0 shadow-inner">
-              {(store.settings.ten_ho?.trim() || 'MẪU').charAt(0).toUpperCase()}
+              {(store.settings.ten_ho?.trim() || 'G').charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -650,17 +696,23 @@ export function App() {
                   }`}
                   title={
                     store.realtimeStatus === 'connected'
-                      ? 'Đã kết nối đồng bộ tức thì Supabase Real-time'
-                      : 'Chế độ Offline/Local (Điền VITE_SUPABASE_URL & KEY vào .env để đồng bộ đám mây)'
+                      ? 'Đang nối với máy chủ: người khác sửa là bạn thấy ngay'
+                      : store.realtimeStatus === 'local'
+                        ? 'Bản chạy thử trên máy: dữ liệu chỉ lưu trong trình duyệt này'
+                        : 'Đang mất kết nối với máy chủ: tải lại trang để xem thay đổi mới nhất'
                   }
                 >
                   {store.realtimeStatus === 'connected' ? (
                     <>
-                      <Wifi className="w-3 h-3 text-emerald-400" /> Real-time
+                      <Wifi className="w-3 h-3 text-emerald-400" /> Đang đồng bộ
+                    </>
+                  ) : store.realtimeStatus === 'local' ? (
+                    <>
+                      <WifiOff className="w-3 h-3 text-amber-300" /> Bản chạy thử
                     </>
                   ) : (
                     <>
-                      <WifiOff className="w-3 h-3 text-amber-300" /> Local ({store.members.length})
+                      <WifiOff className="w-3 h-3 text-amber-300" /> Mất kết nối
                     </>
                   )}
                 </span>
@@ -726,7 +778,7 @@ export function App() {
                 }`}
               >
                 <Wrench className="w-3.5 h-3.5" />
-                Sửa &amp; Nối
+                Sửa &amp; Nối nhánh
               </button>
             </div>
           )}
@@ -768,7 +820,7 @@ export function App() {
                   ? 'bg-amber-400 text-amber-950 border-amber-300 font-bold'
                   : 'bg-white/10 hover:bg-white/20 text-amber-50 border-white/15'
               }`}
-              title="Bộ lọc theo Đời, Sống/Mất, Học vị, Cần kiểm tra"
+              title="Lọc theo đời, còn sống hay đã mất, học vị, cần kiểm tra lại"
             >
               <Filter className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Lọc</span>
@@ -784,7 +836,7 @@ export function App() {
               type="button"
               onClick={() => setLunarModalOpen(true)}
               className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
-              title="Lịch giỗ Âm lịch 12 tháng"
+              title="Lịch giỗ theo âm lịch"
             >
               <Calendar className="w-3.5 h-3.5 text-amber-300" />
               <span className="hidden sm:inline">Lịch giỗ</span>
@@ -806,7 +858,7 @@ export function App() {
               type="button"
               onClick={() => setPrintModalOpen(true)}
               className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
-              title="In ấn gia phả — xuất ảnh PNG, lịch sử ấn bản, tra cứu phạm húy"
+              title="In gia phả: xuất ảnh, lịch sử các bản in, tra cứu phạm húy"
             >
               <Printer className="w-3.5 h-3.5 text-amber-300" />
               <span className="hidden sm:inline">In ấn</span>
@@ -820,7 +872,7 @@ export function App() {
                 setKinshipModalOpen(true);
               }}
               className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
-              title="Tra cứu danh xưng tự động giữa 2 thành viên"
+              title="Tra cách xưng hô giữa hai người trong họ"
             >
               <Users className="w-3.5 h-3.5 text-amber-300" />
               <span className="hidden xl:inline">Xưng hô</span>
@@ -844,11 +896,16 @@ export function App() {
               <button
                 type="button"
                 onClick={() => {
-                  const target = selectedMember || store.members[0];
-                  if (target) {
-                    setProposalState({ open: true, member: target, mode: 'edit' });
+                  if (selectedMember) {
+                    setProposalState({ open: true, member: selectedMember, mode: 'edit' });
+                  } else {
+                    store.showToast(
+                      'Hãy bấm vào tên một người trên cây trước, rồi chọn "Đề xuất sửa", "Thêm con" hoặc "Thêm vợ".',
+                      'info',
+                    );
                   }
                 }}
+                title="Gửi đề xuất bổ sung, sửa thông tin một người"
                 className="px-2.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-amber-950 text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
@@ -902,7 +959,7 @@ export function App() {
                   type="button"
                   onClick={() => setChangeHistoryModalOpen(true)}
                   className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
-                  title="Lịch sử thay đổi — nhật ký sửa kể cả Admin"
+                  title="Lịch sử thay đổi: ai sửa gì, lúc nào"
                 >
                   <History className="w-3.5 h-3.5 text-amber-300" />
                   <span className="hidden md:inline">Lịch sử thay đổi</span>
@@ -913,10 +970,10 @@ export function App() {
                   type="button"
                   onClick={() => setBackupModalOpen(true)}
                   className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
-                  title="Độc quyền Admin: Xuất/Nhập CSV (23 cột UTF-8 BOM) & JSON"
+                  title="Sao lưu và nhập dữ liệu (tệp CSV, JSON)"
                 >
                   <Database className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">CSV / JSON</span>
+                  <span className="hidden md:inline">Sao lưu</span>
                 </button>
               </>
             )}
@@ -926,7 +983,8 @@ export function App() {
               type="button"
               onClick={() => setPwaModalOpen(true)}
               className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-200 border border-white/15 transition cursor-pointer"
-              title="Cài đặt App ra màn hình chính Điện thoại / Máy tính (PWA)"
+              title="Cài app ra màn hình chính của điện thoại hoặc máy tính"
+              aria-label="Cài app ra màn hình chính"
             >
               <Smartphone className="w-4 h-4" />
             </button>
@@ -949,9 +1007,11 @@ export function App() {
                   ? 'Admin'
                   : store.isTruongChi
                     ? 'Trưởng chi'
-                    : store.role === 'member'
-                      ? 'Thành viên'
-                      : 'Khách'}
+                    : store.isSharedAccount
+                      ? 'Dùng chung'
+                      : store.role === 'member'
+                        ? 'Thành viên'
+                        : 'Khách'}
               </span>
               <ChevronDown className="w-3 h-3" />
             </button>
@@ -970,7 +1030,7 @@ export function App() {
                   : 'bg-white/10 text-amber-100 hover:bg-white/20'
               }`}
             >
-              <FolderTree className="w-3.5 h-3.5" /> Sơ đồ Gia phả chính
+              <FolderTree className="w-3.5 h-3.5" /> Sơ đồ gia phả
             </button>
 
             <button
@@ -982,7 +1042,7 @@ export function App() {
                   : 'bg-white/10 text-amber-100 hover:bg-white/20'
               }`}
             >
-              <Wrench className="w-3.5 h-3.5" /> 🛠️ Sửa thông tin & Nối nhánh
+              <Wrench className="w-3.5 h-3.5" /> Sửa &amp; Nối nhánh
               {warnings.length > 0 && (
                 <span className="px-1.5 py-0.2 rounded-full bg-red-800 text-amber-200 text-[10px]">
                   {warnings.length}
@@ -997,7 +1057,7 @@ export function App() {
       {showFilterBar && activeTab === 'ORG_CHART' && (
         <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0 z-20">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-bold text-red-900">Bộ lọc phả đồ:</span>
+            <span className="font-bold text-red-900">Lọc:</span>
 
             <select
               value={filterDoi}
@@ -1006,7 +1066,11 @@ export function App() {
               }
               className="px-2.5 py-1 rounded-lg border border-amber-300 bg-white font-semibold"
             >
-              <option value="all">Tất cả Đời (1–{generationsList[generationsList.length - 1] || 9})</option>
+              <option value="all">
+                {generationsList.length > 0
+                  ? `Tất cả các đời (${generationsList[0]}–${generationsList[generationsList.length - 1]})`
+                  : 'Tất cả các đời'}
+              </option>
               {generationsList.map((d) => (
                 <option key={d} value={d}>
                   Đời thứ {d}
@@ -1019,7 +1083,7 @@ export function App() {
               onChange={(e) => setFilterStatus(e.target.value as any)}
               className="px-2.5 py-1 rounded-lg border border-amber-300 bg-white font-semibold"
             >
-              <option value="all">Sống & Đã mất</option>
+              <option value="all">Còn sống và đã mất</option>
               <option value="con_song">Còn sống</option>
               <option value="da_mat">Đã mất</option>
             </select>
@@ -1029,8 +1093,8 @@ export function App() {
               onChange={(e) => setFilterAcademic(e.target.value as any)}
               className="px-2.5 py-1 rounded-lg border border-amber-300 bg-white font-semibold"
             >
-              <option value="all">Tất cả Học vị / Danh hiệu</option>
-              <option value="hoc_vi">Có Học vị / Học hàm</option>
+              <option value="all">Tất cả học vị, danh hiệu</option>
+              <option value="hoc_vi">Có học vị hoặc học hàm</option>
               <option value="liet_sy">Liệt sỹ</option>
             </select>
 
@@ -1040,7 +1104,7 @@ export function App() {
                 checked={filterNeedsCheck}
                 onChange={(e) => setFilterNeedsCheck(e.target.checked)}
               />
-              <span>⚠ Cần kiểm tra (OCR / Đứt nhánh)</span>
+              <span>Cần kiểm tra lại</span>
             </label>
           </div>
 
@@ -1072,14 +1136,14 @@ export function App() {
         <div className="px-4 py-2 bg-white border-b border-stone-200 max-h-40 overflow-y-auto shrink-0 z-20">
           <div className="flex items-center justify-between text-xs mb-1.5">
             <strong className="text-stone-800">
-              Kết quả lọc ({filteredMembers.length} thành viên) — Bấm vào tên để tự trượt tới thẻ:
+              Kết quả lọc ({filteredMembers.length} người). Bấm vào tên để tới người đó trên cây:
             </strong>
             <button
               type="button"
               onClick={() => setShowFilteredResultsDrawer(false)}
               className="text-stone-500 hover:text-stone-900 font-semibold cursor-pointer"
             >
-              Đóng ✕
+              Đóng
             </button>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -1232,10 +1296,52 @@ export function App() {
         </div>
       )}
 
+      {/* Tài khoản dùng chung: nhắc ngắn cách đóng góp nội dung. */}
+      {store.isSharedAccount && !sharedGuideDismissed && (
+        <div className="px-3 sm:px-4 py-2 bg-sky-50 border-b border-sky-200 text-sky-950 text-sm flex items-start gap-2 shrink-0 z-20">
+          <Send className="w-4 h-4 shrink-0 mt-0.5" />
+          <p className="flex-1 min-w-0 leading-snug">
+            Bạn đang dùng <strong>tài khoản dùng chung</strong>. Muốn bổ sung hoặc sửa thông tin: bấm
+            vào tên một người trên cây, rồi chọn <strong>Đề xuất sửa</strong>, <strong>Thêm con</strong>{' '}
+            hoặc <strong>Thêm vợ</strong>. Trưởng họ sẽ xem và cập nhật vào gia phả.
+          </p>
+          <button
+            type="button"
+            aria-label="Ẩn hướng dẫn"
+            onClick={() => setSharedGuideDismissed(true)}
+            className="shrink-0 p-1.5 rounded-lg hover:bg-sky-100 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Main Content Area */}
       {/* Main workspace: error boundary so a crash in one tab never blanks the whole app */}
       <ErrorBoundary resetKeys={[activeTab]} onReset={() => setActiveTab('ORG_CHART')}>
-      {activeTab === 'ORG_CHART' ? (
+      {activeTab === 'ORG_CHART' && store.members.length === 0 ? (
+        <div className="flex-1 flex items-center justify-center p-6 text-center">
+          {store.loading ? (
+            <p className="text-stone-600 text-base font-semibold">Đang tải gia phả…</p>
+          ) : (
+            <div className="max-w-md bg-white border border-amber-200 rounded-2xl shadow p-6">
+              <h2 className="font-bold text-lg text-red-900">Gia phả chưa có người nào</h2>
+              <p className="mt-2 text-sm text-stone-700 leading-relaxed">
+                {store.role === 'admin'
+                  ? 'Bấm "Sao lưu" ở phía trên để nhập tệp CSV có sẵn, hoặc mở thẻ "Sửa & Nối nhánh" để thêm người đầu tiên.'
+                  : 'Trưởng họ đang chuẩn bị dữ liệu. Mời bạn quay lại sau.'}
+              </p>
+              <button
+                type="button"
+                onClick={store.reloadData}
+                className="mt-4 px-4 py-2.5 rounded-xl border border-stone-300 text-stone-700 font-semibold text-sm hover:bg-stone-100 cursor-pointer"
+              >
+                Tải lại
+              </button>
+            </div>
+          )}
+        </div>
+      ) : activeTab === 'ORG_CHART' ? (
         <OrgChartCanvas
           members={store.members}
           selectedMemberId={selectedMemberId}
@@ -1329,6 +1435,8 @@ export function App() {
           selectedMember ? store.gioSelectedIds.includes(selectedMember.id) : false
         }
         onToggleGioSelected={store.toggleGioSelected}
+        canSeeContact={selectedMember ? store.canSeeContact(selectedMember.id) : true}
+        isSharedAccount={store.isSharedAccount}
         fetchMemberChanges={store.fetchMemberChanges}
         onRestoreChange={async (member, change: MemberChange) => {
           // Khôi phục old_value qua đường sửa trực tiếp (ghi dòng nhật ký
@@ -1336,7 +1444,7 @@ export function App() {
           // trong form sửa Admin trước.
           if (!store.editorName.trim()) {
             store.showToast(
-              'Chưa khôi phục được: cần điền "Bạn là ai" trong form Sửa trực tiếp (Admin) trước để ghi nhật ký.',
+              'Chưa khôi phục được. Hãy mở "Sửa trực tiếp", điền ô "Bạn là ai" rồi thử lại.',
               'error',
             );
             throw new Error('Thiếu tên người sửa');
@@ -1354,7 +1462,7 @@ export function App() {
           } as Member;
           await store.adminUpdateMembers(
             [restored],
-            `Khôi phục ${field} của ${member.ho_ten} từ lịch sử`,
+            `Khôi phục "${FIELD_LABELS[field] ?? field}" của ${member.ho_ten} từ lịch sử`,
             false,
             {
               source: 'admin_direct',
@@ -1499,6 +1607,8 @@ export function App() {
           onApprove={store.approveAccount}
           onSetRole={store.setAccountRole}
           onSetStatus={store.setAccountStatus}
+          onSaveShared={store.role === 'admin' ? store.saveSharedAccount : undefined}
+          onSetShared={store.role === 'admin' ? store.setAccountShared : undefined}
         />
       )}
 
