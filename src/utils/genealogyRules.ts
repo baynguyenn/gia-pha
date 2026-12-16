@@ -1,4 +1,5 @@
 import { DataWarning, Member } from '../types/genealogy';
+import { gioAmHint, parseGioAm } from './lunar';
 
 const OCR_KEYWORDS = ['MỜ', 'CHƯA CHẮC', 'KIỂM TRA'];
 
@@ -161,7 +162,7 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
             memberName: m.ho_ten,
             doi: m.doi,
             vaiTro: m.vai_tro,
-            message: `Mã chồng "người thân" không tồn tại trong danh sách.`,
+            message: `Chồng đã nối không còn trong danh sách (có thể đã bị xóa).`,
           });
         } else if (husband.vai_tro !== 'xuat_dinh') {
           warnings.push({
@@ -171,7 +172,7 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
             memberName: m.ho_ten,
             doi: m.doi,
             vaiTro: m.vai_tro,
-            message: `Mã chồng "người thân" (người thân) không phải thẻ Suất đinh.`,
+            message: `Chồng đã nối (${husband.ho_ten}) không phải Suất đinh.`,
           });
         } else if (husband.doi !== m.doi) {
           warnings.push({
@@ -198,7 +199,7 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
             memberName: m.ho_ten,
             doi: m.doi,
             vaiTro: m.vai_tro,
-            message: `Người thân đã chọn không tồn tại hoặc không đúng vai trò.`,
+            message: `Bố đã nối không còn trong danh sách (có thể đã bị xóa).`,
           });
         } else if (father.vai_tro !== 'xuat_dinh' && !isMotherLink(father)) {
           warnings.push({
@@ -208,7 +209,7 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
             memberName: m.ho_ten,
             doi: m.doi,
             vaiTro: m.vai_tro,
-            message: `Người thân đã chọn không tồn tại hoặc không đúng vai trò.`,
+            message: `Bố đã nối (${father.ho_ten}) là Vợ / Con dâu nên không làm bố được.`,
           });
         } else if (father.doi !== m.doi - 1) {
           warnings.push({
@@ -218,7 +219,7 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
             memberName: m.ho_ten,
             doi: m.doi,
             vaiTro: m.vai_tro,
-            message: `Đời con (Đời ${m.doi}) ≠ Đời bố ${father.ho_ten} + 1 (chuẩn là Đời ${father.doi + 1}).`,
+            message: `Đời con (Đời ${m.doi}) ≠ Đời ${isMotherLink(father) ? 'mẹ' : 'bố'} ${father.ho_ten} + 1 (chuẩn là Đời ${father.doi + 1}).`,
           });
         }
       }
@@ -236,7 +237,7 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
           memberName: m.ho_ten,
           doi: m.doi,
           vaiTro: m.vai_tro,
-          message: `Người thân đã chọn không tồn tại hoặc không đúng vai trò.`,
+          message: `Mẹ đã nối không còn trong danh sách (có thể đã bị xóa).`,
         });
       } else if (mother.vai_tro === 'vo_dau') {
         if (mother.doi !== m.doi - 1) {
@@ -268,7 +269,7 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
           memberName: m.ho_ten,
           doi: m.doi,
           vaiTro: m.vai_tro,
-          message: `Người thân đã chọn không tồn tại hoặc không đúng vai trò.`,
+          message: `Mẹ đã nối (${mother.ho_ten}) không đúng vai trò: mẹ phải là Vợ / Con dâu, hoặc là Con gái trong họ khi con nối theo mẹ.`,
         });
       }
     }
@@ -283,6 +284,21 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
         doi: m.doi,
         vaiTro: m.vai_tro,
         message: `Ghi chú chứa từ khóa cảnh báo OCR ("MỜ" / "CHƯA CHẮC" / "KIỂM TRA"), cần xác minh lại.`,
+      });
+    }
+
+    // 3. Ngày giỗ âm lịch có ghi nhưng app chưa đọc được: người này sẽ không
+    // có trong lịch giỗ và không được nhắc giỗ cho tới khi ghi lại.
+    const gioHint = gioAmHint(m.ngay_gio_am);
+    if (gioHint) {
+      warnings.push({
+        id: `gio-unparsed-${m.id}`,
+        category: 'gio_unparsed',
+        memberId: m.id,
+        memberName: m.ho_ten,
+        doi: m.doi,
+        vaiTro: m.vai_tro,
+        message: `Ngày giỗ đang ghi "${String(m.ngay_gio_am).trim()}". ${gioHint} Chưa sửa thì người này không được nhắc giỗ.`,
       });
     }
   }
@@ -582,8 +598,10 @@ export interface LunarAnniversaryItem {
 }
 
 /**
- * Group death anniversaries by lunar month from ngay_gio_am (DD/MM).
- * Members who are deceased without a valid lunar date are listed separately.
+ * Group death anniversaries by lunar month from ngay_gio_am (free text read
+ * by parseGioAm: "15/7", "rằm tháng 7", "mùng 5 tháng Giêng"…).
+ * Members who are deceased without a readable lunar date are listed
+ * separately (empty, or written in a form the app cannot read).
  */
 export function buildLunarAnniversaryCalendar(members: Member[]): {
   byMonth: Record<number, LunarAnniversaryItem[]>;
@@ -610,14 +628,16 @@ export function buildLunarAnniversaryCalendar(members: Member[]): {
   const missingLunarDate: Member[] = [];
   for (const m of members) {
     const raw = (m.ngay_gio_am || '').trim();
-    const match = raw.match(/^(\d{1,2})\/(\d{1,2})$/);
-    if (match) {
-      const day = parseInt(match[1], 10);
-      const month = parseInt(match[2], 10);
-      if (month >= 1 && month <= 12 && day >= 1 && day <= 30) {
-        byMonth[month].push({ member: m, day, month, rawText: raw, spouseOrFatherInfo: spouseOrFatherInfo(m) });
-        continue;
-      }
+    const gio = parseGioAm(raw);
+    if (gio) {
+      byMonth[gio.month].push({
+        member: m,
+        day: gio.day,
+        month: gio.month,
+        rawText: raw,
+        spouseOrFatherInfo: spouseOrFatherInfo(m),
+      });
+      continue;
     }
     if (m.trang_thai === 'da_mat') missingLunarDate.push(m);
   }

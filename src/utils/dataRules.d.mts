@@ -1,6 +1,6 @@
 import type { Member } from '../types/genealogy';
 
-export type DataRuleCode = 'R1' | 'R2' | 'R3' | 'R4' | 'R5a' | 'R5b' | 'R6' | 'R7' | 'R8';
+export type DataRuleCode = 'R1' | 'R2' | 'R3' | 'R4' | 'R5a' | 'R5b' | 'R6' | 'R7' | 'R8' | 'R9';
 export type DataRuleLevel = 'block' | 'warn';
 
 export interface DataRuleDef {
@@ -34,6 +34,8 @@ export interface DataRulesResult {
 
 export const DATA_RULES: DataRuleDef[];
 export function extractYear(val: unknown): number | null;
+/** Liệt sỹ: ô giai_thuong hoặc ghi_chu có "liệt sỹ" / "liệt sĩ" (không phân biệt hoa thường). */
+export function isMartyr(member: Pick<Member, 'giai_thuong' | 'ghi_chu'>): boolean;
 export function computeDataStats(members: Member[]): DataStats;
 export function checkStatsConsistency(
   members: Member[],

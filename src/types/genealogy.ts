@@ -176,7 +176,7 @@ export interface MemberStory {
 
 export interface DataWarning {
   id: string;
-  category: 'broken_link' | 'generation_mismatch' | 'ocr_warning';
+  category: 'broken_link' | 'generation_mismatch' | 'ocr_warning' | 'gio_unparsed';
   memberId: string;
   memberName: string;
   doi: number;

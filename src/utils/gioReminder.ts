@@ -1,11 +1,15 @@
 // Nhắc giỗ cá nhân (12/12/2026): mỗi người tự chọn danh sách giỗ muốn
 // nhắc trên máy của mình (localStorage), nối Google Calendar (link
 // TEMPLATE từng giỗ) hoặc tải file lịch máy .ics (5 năm tới, VALARM).
-// Ngày giỗ lưu DD/MM âm lịch (ngay_gio_am); quy đổi dương lịch bằng
-// lunar.ts (thuật toán Hồ Ngọc Đức). Ngày 30 của tháng thiếu dời về 29
-// như phong tục cúng giỗ (khớp upcomingAnniversaries).
+// Ngày giỗ âm lịch (ngay_gio_am) do người dùng tự gõ, đọc bằng parseGioAm
+// của lunar.ts ("15/7", "rằm tháng 7", "mùng 5 tháng Giêng"…); quy đổi
+// dương lịch cũng bằng lunar.ts (thuật toán Hồ Ngọc Đức). Ngày 30 của
+// tháng thiếu dời về 29 như phong tục cúng giỗ (khớp upcomingAnniversaries).
 import type { Member } from '../types/genealogy';
-import { lunarToSolar, solarToLunar } from './lunar';
+import { formatGioAm, gioSolarDate, parseGioAm, solarToLunar, type GioAm } from './lunar';
+
+// Giữ tên xuất cũ: nơi khác vẫn import parseGioAm từ file này.
+export { parseGioAm };
 
 /** localStorage: danh sách id người đã chọn nhắc giỗ trên máy này. */
 export const LS_GIO_SELECTED_KEY = 'gia_pha_gio_selected_v1';
@@ -50,28 +54,23 @@ export function saveGioRemindDays(days: GioRemindDays): void {
   }
 }
 
-/** Người có thể chọn nhắc giỗ: đã mất và có ngày giỗ âm DD/MM hợp lệ. */
+/** Người có thể chọn nhắc giỗ: đã mất và có ngày giỗ âm lịch đọc được. */
 export function canRemindGio(m: Pick<Member, 'trang_thai' | 'ngay_gio_am'>): boolean {
   return m.trang_thai === 'da_mat' && parseGioAm(m.ngay_gio_am) !== null;
 }
 
-export function parseGioAm(text: string): { day: number; month: number } | null {
-  const match = (text ?? '').trim().match(/^(\d{1,2})\/(\d{1,2})$/);
-  if (!match) return null;
-  const day = parseInt(match[1], 10);
-  const month = parseInt(match[2], 10);
-  if (day < 1 || day > 30 || month < 1 || month > 12) return null;
-  return { day, month };
+/**
+ * Ngày giỗ âm dạng chuẩn "ngày/tháng" để hiển thị (vd "rằm tháng 7 âm lịch"
+ * → "15/7"); chưa đọc được thì trả nguyên văn đã gõ.
+ */
+export function gioLunarText(member: Pick<Member, 'ngay_gio_am'>): string {
+  const gio = parseGioAm(member.ngay_gio_am);
+  return gio ? formatGioAm(gio) : String(member.ngay_gio_am ?? '').trim();
 }
 
-function solarOfLunarYear(
-  gio: { day: number; month: number },
-  lunarYear: number,
-): Date | null {
-  let solar = lunarToSolar(gio.day, gio.month, lunarYear);
-  if (!solar && gio.day === 30) solar = lunarToSolar(29, gio.month, lunarYear);
-  if (!solar) return null;
-  return new Date(solar.year, solar.month - 1, solar.day);
+function solarOfLunarYear(gio: GioAm, lunarYear: number): Date | null {
+  const solar = gioSolarDate(gio, lunarYear); // ngày 30 của tháng thiếu → 29
+  return solar ? new Date(solar.year, solar.month - 1, solar.day) : null;
 }
 
 /**
@@ -104,9 +103,7 @@ export function nextGioSolarDate(
 }
 
 export function gioEventTitle(member: Pick<Member, 'ho_ten' | 'ngay_gio_am'>): string {
-  const gio = parseGioAm(member.ngay_gio_am);
-  const lunarText = gio ? `${gio.day}/${gio.month}` : member.ngay_gio_am;
-  return `Giỗ ${member.ho_ten} (${lunarText} ÂL)`;
+  return `Giỗ ${member.ho_ten} (${gioLunarText(member)} ÂL)`;
 }
 
 function yyyymmdd(d: Date): string {
@@ -137,7 +134,7 @@ export function googleCalendarGioUrl(
     text: gioEventTitle(member),
     dates: `${yyyymmdd(solar)}/${yyyymmdd(plusDays(solar, 1))}`,
     details:
-      `Ngày giỗ Âm lịch ${member.ngay_gio_am} của ${member.ho_ten} (Đời ${member.doi}) — ` +
+      `Ngày giỗ Âm lịch ${gioLunarText(member)} của ${member.ho_ten} (Đời ${member.doi}) — ` +
       `Gia phả dòng tộc. Nhắc trước: đặt thông báo trước ${remindDays} ngày khi lưu sự kiện này.`,
     ctz: 'Asia/Ho_Chi_Minh',
   });
@@ -213,7 +210,7 @@ export function buildGioIcs(
         `DTEND;VALUE=DATE:${yyyymmdd(plusDays(solar, 1))}`,
         `SUMMARY:${icsEscape(gioEventTitle(member))}`,
         `DESCRIPTION:${icsEscape(
-          `Ngày giỗ Âm lịch ${member.ngay_gio_am} của ${member.ho_ten} (Đời ${member.doi}) — Gia phả dòng tộc.`,
+          `Ngày giỗ Âm lịch ${gioLunarText(member)} của ${member.ho_ten} (Đời ${member.doi}) — Gia phả dòng tộc.`,
         )}`,
         'BEGIN:VALARM',
         'ACTION:DISPLAY',

@@ -6,22 +6,49 @@ import {
   checkDataRules,
   type DataRuleCode,
 } from '../utils/dataRules.mjs';
+import { detectDataWarnings } from '../utils/genealogyRules';
+
+/** Mục thêm ngoài R1–R9: ngày giỗ âm lịch có ghi nhưng app chưa đọc được. */
+const GIO_CODE = 'GIO';
+const GIO_LABEL =
+  'Ngày giỗ âm lịch có ghi nhưng app chưa đọc được (chưa được nhắc giỗ) — ghi lại dạng ngày/tháng, ví dụ 15/7';
+
+interface PanelIssue {
+  memberId: string;
+  memberName: string;
+  message: string;
+  suggestion?: string;
+}
 
 /**
- * Bảng Sức khỏe dữ liệu (mục 3): đếm theo từng quy tắc R1–R8, bấm vào
+ * Bảng Sức khỏe dữ liệu (mục 3): đếm theo từng quy tắc R1–R9, bấm vào
  * một quy tắc ra danh sách người + nút mở thẻ. R4 hiện gợi ý mẹ theo năm
- * sinh chỉ để hỏi, không tự điền.
+ * sinh chỉ để hỏi, không tự điền. Thêm mục "Ngày giỗ": các ô ngày giỗ có
+ * chữ nhưng chưa đọc được (lấy từ detectDataWarnings) để Admin tìm và sửa.
  */
 export const DataHealthPanel: React.FC<{
   members: Member[];
   onOpenMember: (member: Member) => void;
 }> = ({ members, onOpenMember }) => {
-  const [openRule, setOpenRule] = useState<DataRuleCode | null>(null);
+  const [openRule, setOpenRule] = useState<DataRuleCode | typeof GIO_CODE | null>(null);
   const result = useMemo(() => checkDataRules(members), [members]);
+  const gioIssues = useMemo<PanelIssue[]>(
+    () =>
+      detectDataWarnings(members)
+        .filter((w) => w.category === 'gio_unparsed')
+        .map((w) => ({ memberId: w.memberId, memberName: w.memberName, message: w.message })),
+    [members],
+  );
   const byId = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
-  const openIssues = openRule
-    ? result.issues.filter((i) => i.rule === openRule)
-    : [];
+  const openIssues: PanelIssue[] =
+    openRule === GIO_CODE
+      ? gioIssues
+      : openRule
+        ? result.issues.filter((i) => i.rule === openRule)
+        : [];
+  const openLabel =
+    openRule === GIO_CODE ? GIO_LABEL : DATA_RULES.find((r) => r.code === openRule)?.label;
+  const gioOpen = openRule === GIO_CODE;
 
   return (
     <div className="px-3 sm:px-5 py-2.5 bg-white border-b border-stone-200 text-xs shrink-0">
@@ -57,11 +84,25 @@ export const DataHealthPanel: React.FC<{
             </button>
           );
         })}
+        <button
+          type="button"
+          title={GIO_LABEL}
+          onClick={() => setOpenRule(gioOpen ? null : GIO_CODE)}
+          className={`px-2.5 py-1 rounded-lg border font-bold inline-flex items-center gap-1 cursor-pointer ${
+            gioIssues.length === 0
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-amber-50 border-amber-300 text-amber-900'
+          } ${gioOpen ? 'ring-2 ring-red-800/40' : ''}`}
+        >
+          {gioIssues.length === 0 && <CheckCircle2 className="w-3.5 h-3.5" />}
+          Ngày giỗ: {gioIssues.length}
+          <span className="font-normal">(Cảnh báo)</span>
+        </button>
       </div>
       {openRule && (
         <div className="mt-2 max-h-56 overflow-y-auto space-y-1.5">
           <p className="font-semibold text-stone-700">
-            {DATA_RULES.find((r) => r.code === openRule)?.label} — {openIssues.length} trường hợp
+            {openLabel} — {openIssues.length} trường hợp
           </p>
           {openIssues.length === 0 ? (
             <p className="text-emerald-800 font-semibold">Không có trường hợp nào. ✅</p>

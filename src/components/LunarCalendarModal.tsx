@@ -52,6 +52,29 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
       ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
       : [selectedMonth];
 
+  // Tìm theo tên, theo chữ đã gõ ở ô ngày giỗ, hoặc theo dạng chuẩn "15/7" / "15/07"
+  // (ngày giỗ ghi "rằm tháng 7" vẫn tìm ra khi gõ 15/7).
+  const monthBlocks = monthsToShow.map((m) => ({
+    month: m,
+    items: byMonth[m].filter(
+      (it) =>
+        !qLower ||
+        it.member.ho_ten.toLocaleLowerCase('vi-VN').includes(qLower) ||
+        it.rawText.toLocaleLowerCase('vi-VN').includes(qLower) ||
+        `${it.day}/${it.month}`.includes(qLower) ||
+        `${String(it.day).padStart(2, '0')}/${String(it.month).padStart(2, '0')}`.includes(qLower),
+    ),
+  }));
+  const visibleCount = monthBlocks.reduce((sum, block) => sum + block.items.length, 0);
+  const emptyMessage =
+    totalWithLunar === 0
+      ? 'Chưa có ngày giỗ Âm lịch nào được ghi.'
+      : qLower
+        ? 'Không có ngày giỗ nào khớp tìm kiếm.'
+        : selectedMonth === 'all'
+          ? 'Chưa có ngày giỗ Âm lịch nào được ghi.'
+          : `${LUNAR_MONTH_NAMES[selectedMonth]} chưa có ngày giỗ nào.`;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-3 sm:p-6 backdrop-blur-[1px]">
       <div className="bg-[#fdfaf3] w-full max-w-4xl max-h-[90vh] rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden flex flex-col">
@@ -60,7 +83,7 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
           <div className="flex items-center gap-2.5">
             <Flame className="w-6 h-6 text-amber-300" />
             <div>
-              <h2 className="text-lg font-bold">Lịch Giỗ Âm Lịch Dòng Tộc</h2>
+              <h2 className="text-lg font-bold">Lịch giỗ âm lịch</h2>
               <p className="text-xs text-amber-100/90">
                 Tổng hợp {totalWithLunar} ngày giỗ Âm lịch từ Tháng Giêng → Tháng Chạp
               </p>
@@ -69,6 +92,7 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Đóng lịch giỗ"
             className="p-1.5 rounded-full bg-white/15 hover:bg-white/25 cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -83,7 +107,7 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm tên cụ/ông/bà hoặc ngày giỗ..."
+              placeholder="Tìm tên cụ/ông/bà hoặc ngày giỗ…"
               className="w-full pl-9 pr-3 py-1.5 text-sm border border-stone-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-700"
             />
           </div>
@@ -117,13 +141,7 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
               showToast={showToast}
             />
           )}
-          {monthsToShow.map((m) => {
-            const items = byMonth[m].filter(
-              (it) =>
-                !qLower ||
-                it.member.ho_ten.toLocaleLowerCase('vi-VN').includes(qLower) ||
-                it.rawText.toLocaleLowerCase('vi-VN').includes(qLower)
-            );
+          {monthBlocks.map(({ month: m, items }) => {
             if (items.length === 0) return null;
 
             return (
@@ -163,8 +181,8 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
                           </div>
                           <div className="text-xs text-stone-500 truncate">
                             Đời {item.member.doi}
-                            {item.spouseOrFatherInfo ? `• ${item.spouseOrFatherInfo}` : ''}
-                            {item.member.ngay_mat ? `• Mất: ${item.member.ngay_mat}` : ''}
+                            {item.spouseOrFatherInfo ? ` • ${item.spouseOrFatherInfo}` : ''}
+                            {item.member.ngay_mat ? ` • Mất: ${item.member.ngay_mat}` : ''}
                           </div>
                         </div>
                       </div>
@@ -195,10 +213,8 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
             );
           })}
 
-          {totalWithLunar === 0 && (
-            <div className="text-center py-10 text-stone-500 text-sm">
-              Chưa có dữ liệu ngày giỗ Âm lịch nào khớp tìm kiếm.
-            </div>
+          {visibleCount === 0 && (
+            <div className="text-center py-10 text-stone-500 text-sm">{emptyMessage}</div>
           )}
 
           {/* Deceased members without lunar death date recorded yet */}
@@ -210,31 +226,43 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
                 className="w-full px-4 py-3 flex items-center justify-between text-left text-xs font-semibold text-stone-700 hover:bg-stone-200/70 cursor-pointer"
               >
                 <span>
-                  🕯️ Đã mất nhưng chưa ghi nhận ngày giỗ Âm lịch ({missingLunarDate.length} người —
-                  bấm để xem & bổ sung)
+                  🕯️ Đã mất nhưng chưa có ngày giỗ Âm lịch, hoặc ghi mà app chưa đọc được (
+                  {missingLunarDate.length} người — bấm để xem & bổ sung)
                 </span>
                 {showMissing ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
               </button>
               {showMissing && (
                 <div className="p-3 bg-white grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto">
-                  {missingLunarDate.map((m) => (
-                    <div
-                      key={m.id}
-                      onClick={() => {
-                        onSelectMember(m);
-                        onClose();
-                      }}
-                      className="p-2 rounded-lg border border-stone-200 hover:border-red-400 hover:bg-red-50/40 cursor-pointer text-xs flex items-center justify-between"
-                    >
-                      <div>
-                        <div className="font-bold text-stone-800">{m.ho_ten}</div>
-                        <div className="text-[11px] text-stone-500">
-                          Đời {m.doi} • {m.ngay_mat ? `Mất: ${m.ngay_mat}` : 'Chưa rõ ngày mất'}
+                  {missingLunarDate.map((m) => {
+                    // Có chữ ở ô ngày giỗ nhưng chưa đọc được (vd "tháng 7"): nói rõ để sửa.
+                    const unreadGio = (m.ngay_gio_am || '').trim();
+                    return (
+                      <div
+                        key={m.id}
+                        onClick={() => {
+                          onSelectMember(m);
+                          onClose();
+                        }}
+                        className="p-2 rounded-lg border border-stone-200 hover:border-red-400 hover:bg-red-50/40 cursor-pointer text-xs flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-stone-800">{m.ho_ten}</div>
+                          <div className="text-[11px] text-stone-500">
+                            Đời {m.doi} • {m.ngay_mat ? `Mất: ${m.ngay_mat}` : 'Chưa rõ ngày mất'}
+                          </div>
+                          {unreadGio && (
+                            <div className="text-[11px] text-amber-800">
+                              Ngày giỗ đang ghi "{unreadGio}" — chưa đọc được, hãy ghi dạng
+                              ngày/tháng (ví dụ 15/7)
+                            </div>
+                          )}
                         </div>
+                        <span className="text-[11px] text-red-700 font-semibold shrink-0">
+                          {unreadGio ? 'Sửa' : 'Bổ sung'}
+                        </span>
                       </div>
-                      <span className="text-[11px] text-red-700 font-semibold">Bổ sung</span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

@@ -4,6 +4,7 @@ import type { Member } from '../types/genealogy';
 import {
   canRemindGio,
   downloadGioIcs,
+  gioLunarText,
   GioRemindDays,
   googleCalendarGioUrl,
   nextGioSolarDate,
@@ -22,7 +23,7 @@ interface Props {
 /**
  * Nhắc giỗ cá nhân: danh sách giỗ đã chọn trên máy này + 2 nút nối lịch
  * (Google Calendar từng giỗ / tải file .ics 5 năm). Chưa chọn ai thì
- * banner "Giỗ sắp tới" hiện tất cả như cũ.
+ * khung "Giỗ sắp tới" ở đầu trang hiện tất cả.
  */
 export function GioReminderPanel({
   members,
@@ -54,8 +55,8 @@ export function GioReminderPanel({
       </h3>
       <p className="mt-1 text-xs text-stone-700 leading-relaxed">
         Tích chọn người muốn nhắc giỗ trong danh sách lịch giỗ phía dưới hoặc trong thẻ chi tiết
-        của người đã mất. Lựa chọn lưu trên máy này. Chưa chọn ai thì banner "Giỗ sắp tới" hiện
-        tất cả như cũ; đã chọn thì banner chỉ hiện các giỗ bạn chọn.
+        của người đã mất. Lựa chọn lưu trên máy này. Chưa chọn ai thì khung "Giỗ sắp tới" ở đầu
+        trang hiện tất cả; đã chọn thì chỉ hiện các giỗ bạn chọn.
       </p>
 
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
@@ -82,7 +83,7 @@ export function GioReminderPanel({
             type="button"
             onClick={() => {
               onClearSelected();
-              setMsg('Đã xóa lựa chọn — banner Giỗ sắp tới hiện tất cả như cũ.');
+              setMsg('Đã xóa lựa chọn — khung "Giỗ sắp tới" ở đầu trang lại hiện tất cả.');
             }}
             className="px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white font-semibold inline-flex items-center gap-1 cursor-pointer"
           >
@@ -105,7 +106,7 @@ export function GioReminderPanel({
                   <span className="min-w-0">
                     <strong className="text-stone-900">{m.ho_ten}</strong>{' '}
                     <span className="text-stone-600">
-                      Giỗ {m.ngay_gio_am} ÂL
+                      Giỗ {gioLunarText(m)} ÂL
                       {solar &&
                         ` — lần tới ${solar.getDate()}/${solar.getMonth() + 1}/${solar.getFullYear()} DL`}
                     </span>
@@ -139,9 +140,9 @@ export function GioReminderPanel({
               <Download className="w-3.5 h-3.5" /> Tải file lịch máy (.ics) — 5 năm tới
             </button>
             <span className="text-[11px] text-stone-600 max-w-md">
-              Link Google Calendar mở form điền sẵn lần giỗ tới; Google không cho đặt sẵn thông
-              báo qua link nên khi bấm Lưu hãy đặt thông báo trước {remindDays} ngày (đã ghi trong
-              mô tả sự kiện). File .ics đã có sẵn nhắc trước {remindDays} ngày.
+              Đường dẫn Google Calendar mở sẵn sự kiện cho lần giỗ tới; Google không cho đặt sẵn
+              thông báo qua đường dẫn nên khi bấm Lưu hãy đặt thông báo trước {remindDays} ngày (đã
+              ghi trong mô tả sự kiện). File .ics đã có sẵn nhắc trước {remindDays} ngày.
             </span>
           </div>
         </>
