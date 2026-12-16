@@ -365,9 +365,13 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
     setStatusMsg('');
     try {
       const text = await file.text();
-      // File cũ chưa có cột id_me: giữ nguyên gán mẹ hiện tại theo ID,
-      // tránh nhập file 22 cột làm mất thông tin mẹ đã gán.
-      const preserveMothers = (imported: Member[], keepCurrentMothers = true): Member[] => {
+      // File cũ chưa có cột id_me / ten_khac: giữ nguyên giá trị hiện tại theo
+      // ID, tránh nhập file cũ làm mất thông tin mẹ hoặc tên khác đã ghi.
+      const preserveMothers = (
+        imported: Member[],
+        keepCurrentMothers = true,
+        keepCurrentAltNames = true,
+      ): Member[] => {
         const currentById = new Map(members.map((m) => [m.id, m]));
         return imported.map((m) => {
           const cur = currentById.get(m.id);
@@ -375,6 +379,7 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
             ...m,
             // File có cột id_me thì tôn trọng file; file cũ mới giữ mẹ hiện tại.
             id_me: keepCurrentMothers ? (cur?.id_me ?? m.id_me ?? '') : (m.id_me ?? ''),
+            ten_khac: keepCurrentAltNames ? (cur?.ten_khac ?? m.ten_khac ?? '') : (m.ten_khac ?? ''),
             // Mục 4: file CSV/JSON cũ không mang trạng thái xác nhận cả họ
             // — giữ nguyên trạng thái hiện tại, nhập file không xóa xác nhận.
             xac_nhan: cur?.xac_nhan ?? m.xac_nhan ?? 'chua',
@@ -388,20 +393,27 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
       // Dòng lỗi trong tệp bị bỏ qua: báo rõ ở màn So sánh, không lặng lẽ bỏ.
       let skippedNotice: string | undefined;
       if (format === 'csv') {
-        const { members: parsedRaw, errors, hasIdMeColumn } = parseCSVToMembers(text);
+        const { members: parsedRaw, errors, hasIdMeColumn, hasTenKhacColumn } = parseCSVToMembers(text);
         if (parsedRaw.length === 0) {
           throw new Error(errors[0] || 'Tệp CSV không có dòng dữ liệu nào đọc được.');
         }
         if (errors.length > 0) {
           skippedNotice = `Đã bỏ qua ${errors.length} dòng lỗi trong tệp: ${errors.slice(0, 5).join(' ')}${errors.length > 5 ? ' …' : ''}`;
         }
-        parsed = preserveMothers(parsedRaw, !hasIdMeColumn);
-        label = `Nhập tệp CSV "${file.name}" (${parsed.length} người)${hasIdMeColumn ? '' : ', tệp cũ 22 cột nên giữ nguyên thông tin mẹ'}`;
+        parsed = preserveMothers(parsedRaw, !hasIdMeColumn, !hasTenKhacColumn);
+        const keptNotes = [
+          hasIdMeColumn ? '' : 'thông tin mẹ',
+          hasTenKhacColumn ? '' : 'tên khác',
+        ].filter(Boolean);
+        label = `Nhập tệp CSV "${file.name}" (${parsed.length} người)${
+          keptNotes.length ? `, tệp cũ thiếu cột nên giữ nguyên ${keptNotes.join(' và ')}` : ''
+        }`;
       } else {
         const { members: parsedRaw } = parseBackupJson(text);
         const hasIdMe = parsedRaw.some((m) => Object.prototype.hasOwnProperty.call(m, 'id_me'));
+        const hasTenKhac = parsedRaw.some((m) => Object.prototype.hasOwnProperty.call(m, 'ten_khac'));
         // Luôn giữ trạng thái xác nhận hiện tại (file sao lưu cũ chưa có).
-        parsed = preserveMothers(parsedRaw, !hasIdMe);
+        parsed = preserveMothers(parsedRaw, !hasIdMe, !hasTenKhac);
         label = `Khôi phục từ tệp JSON "${file.name}" (${parsed.length} người)`;
       }
 

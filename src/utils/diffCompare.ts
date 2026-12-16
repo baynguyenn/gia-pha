@@ -15,7 +15,7 @@ import {
  * - applySelectedDiff: dựng các hàng sẽ ghi theo ô người dùng giữ lại.
  */
 
-/** Cột so sánh được (23 cột trừ id — id là khóa, không sửa). */
+/** Cột so sánh được (24 cột trừ id — id là khóa, không sửa). */
 export const DIFF_COLUMNS: CsvColumnKey[] = CSV_COLUMNS.filter((c) => c !== 'id');
 
 /** Cột ưu tiên gắn cờ Lùi phiên bản (vẫn áp dụng cho mọi cột có lịch sử). */

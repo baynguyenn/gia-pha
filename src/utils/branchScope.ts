@@ -3,6 +3,7 @@
 // mọi người nối tới qua id_bo, id_me, id_chong (con cháu và vợ/chồng).
 // Chỉ dùng để ẩn/hiện nút; quyền thật do database kiểm.
 import type { FieldDelta, Member, PendingRequest } from '../types/genealogy';
+import { searchPeople } from './search';
 
 export function branchMemberIds(members: Member[], roots: string[]): Set<string> {
   const ids = new Set<string>();
@@ -65,29 +66,9 @@ export function memberLabel(m: Member, byId: Map<string, Member>): string {
   return `${m.ho_ten} · Đời ${m.doi}${rel ? ` · ${rel}` : ''} · ${m.id}`;
 }
 
-/** Bỏ dấu tiếng Việt, chữ thường, để tìm tên không dấu. */
-export function foldVietnamese(s: string): string {
-  return s
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .trim();
-}
+export { foldVietnamese } from './search';
 
-/** Tìm người theo tên (không dấu) hoặc mã, tối đa `limit` kết quả. */
+/** Tìm người theo tên, tên khác (không dấu) hoặc mã, tối đa `limit` kết quả. */
 export function searchMembers(members: Member[], query: string, limit = 20): Member[] {
-  const q = foldVietnamese(query);
-  if (!q) return [];
-  const words = q.split(/\s+/);
-  const out: Member[] = [];
-  for (const m of members) {
-    const hay = `${foldVietnamese(m.ho_ten)} ${m.id.toLowerCase()}`;
-    if (words.every((w) => hay.includes(w))) {
-      out.push(m);
-      if (out.length >= limit) break;
-    }
-  }
-  return out;
+  return searchPeople(members, query, (m) => [m.id], limit);
 }

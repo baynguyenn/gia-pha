@@ -2,7 +2,7 @@
 // Module dùng chung cho app (import qua dataRules.d.ts), script
 // scripts/validate-csv.mjs và bước kiểm tra trước khi xuất/in.
 // Thuần logic, không phụ thuộc React/Supabase: nhận mảng member dạng
-// object 23 cột (doi/thu_tu có thể là số hoặc chuỗi số, chua_xac_minh
+// object 24 cột (doi/thu_tu có thể là số hoặc chuỗi số, chua_xac_minh
 // boolean hoặc '1'/'').
 //
 // Mức: 'block' = lỗi nặng, khóa nút Lưu (Admin bỏ qua có lý do);

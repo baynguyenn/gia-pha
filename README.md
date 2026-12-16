@@ -1,7 +1,8 @@
 # Gia Phả Dòng Tộc — bản chia sẻ miễn phí
 
 Ứng dụng web quản lý và tra cứu gia phả dạng cây cho một dòng họ: xem cây
-theo đời, tìm người không dấu, tra xưng hô, đề xuất sửa thông tin có phê
+theo đời, tìm người không dấu (cả theo tên húy, tên tự, tên thường gọi),
+tra xưng hô, đề xuất sửa thông tin có phê
 duyệt, tài khoản dùng chung cho con cháu đóng góp, lịch sử thay đổi kể
 cả của Admin, kiểm tra dữ liệu tự động, xác nhận thông
 tin theo chi, nhắc ngày giỗ và in phả đồ khổ lớn 120×240 cm (hai lựa chọn
@@ -122,10 +123,12 @@ cập. App có sẵn lịch chạy hằng ngày `/api/keep-alive` (khai báo tro
 ### 7. Nạp dữ liệu mẫu, rồi nhập họ của bạn
 
 - Đăng nhập Admin, mở **Công cụ → Sao lưu**, bấm nút nạp dữ liệu mẫu để
-  xem thử họ "Mẫu" (`data/gia-pha-mau.csv`, 23 cột). Dữ liệu mẫu chỉ để
+  xem thử họ "Mẫu" (`data/gia-pha-mau.csv`, 24 cột). Dữ liệu mẫu chỉ để
   xem thử, đừng nạp khi đã có dữ liệu thật.
-- Khi dùng thật: chuẩn bị tệp CSV của dòng họ bạn theo đúng 23 cột của
-  tệp mẫu, kiểm tra bằng `node scripts/validate-csv.mjs <tệp.csv>`, rồi
+- Khi dùng thật: chuẩn bị tệp CSV của dòng họ bạn theo đúng 24 cột của
+  tệp mẫu. Cột cuối `ten_khac` ghi tên húy, tên tự, tên thường gọi… (ví
+  dụ `húy Tý; tự Bình`), có thể bỏ trống; tệp cũ 23 cột chưa có cột này
+  vẫn nhập được và giữ nguyên tên khác đang có. Kiểm tra bằng `node scripts/validate-csv.mjs <tệp.csv>`, rồi
   nhập qua **Sao lưu** (có màn hình So sánh trước khi lưu). Cũng có thể
   nhập dần ngay trên app bằng **Sửa & Nối nhánh → Thêm người**.
 - Ảnh kèm theo là bản không chữ; thay bằng ảnh của dòng họ bạn trong

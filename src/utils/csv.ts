@@ -55,22 +55,31 @@ export function parseCSV(content: string): string[][] {
 export function parseCSVToMembers(content: string): {
   members: Member[];
   errors: string[];
-  /** File có cột id_me (chuẩn 23 cột) hay không — file cũ 22 cột thì false. */
+  /** File có cột id_me hay không — file cũ 22 cột thì false. */
   hasIdMeColumn: boolean;
+  /** File có cột ten_khac hay không — file cũ 22/23 cột thì false. */
+  hasTenKhacColumn: boolean;
 } {
   const rows = parseCSV(content.replace(/^\uFEFF/, ''));
-  if (rows.length === 0) return { members: [], errors: ['Tệp CSV không có dòng nào.'], hasIdMeColumn: false };
+  if (rows.length === 0) {
+    return { members: [], errors: ['Tệp CSV không có dòng nào.'], hasIdMeColumn: false, hasTenKhacColumn: false };
+  }
   const header = rows[0].map((h) => h.trim());
-  // Chuẩn mới 23 cột; file cũ 22 cột thiếu id_me vẫn nhập được (mẹ mặc định trống).
-  const required = (CSV_COLUMNS as unknown as string[]).filter((col) => col !== 'id_me');
+  const hasIdMeColumn = header.includes('id_me');
+  const hasTenKhacColumn = header.includes('ten_khac');
+  // Chuẩn mới 24 cột. Tệp cũ thiếu id_me (22 cột) hoặc ten_khac (23 cột) vẫn
+  // nhập được: ô thiếu để trống, màn nhập tệp giữ giá trị đang có.
+  const optional = ['id_me', 'ten_khac'];
+  const required = (CSV_COLUMNS as unknown as string[]).filter((col) => !optional.includes(col));
   const missing = required.filter((col) => !header.includes(col));
   if (missing.length > 0) {
     return {
       members: [],
       errors: [
-        `Tệp CSV thiếu cột: ${missing.join(', ')}. Tệp cần đủ 23 cột như tệp do app xuất ra (tệp cũ 22 cột, thiếu id_me, vẫn nhập được).`,
+        `Tệp CSV thiếu cột: ${missing.join(', ')}. Tệp cần đủ các cột như tệp do app xuất ra (tệp cũ thiếu cột id_me hoặc ten_khac vẫn nhập được).`,
       ],
-      hasIdMeColumn: header.includes('id_me'),
+      hasIdMeColumn,
+      hasTenKhacColumn,
     };
   }
   const colIdx = Object.fromEntries(
@@ -108,6 +117,7 @@ export function parseCSVToMembers(content: string): {
     members.push({
       id,
       ho_ten: get('ho_ten'),
+      ten_khac: get('ten_khac'),
       vai_tro,
       gioi_tinh,
       doi: Math.max(1, parseInt(get('doi') || '1', 10) || 1),
@@ -129,7 +139,7 @@ export function parseCSVToMembers(content: string): {
       ghi_chu: get('ghi_chu'),
       chua_xac_minh: get('chua_xac_minh') === '1' || get('chua_xac_minh').toLowerCase() === 'true',
       id_me: get('id_me'),
-      // CSV 23 cột không mang trạng thái xác nhận cả họ (mục 4) — mặc định
+      // CSV không mang trạng thái xác nhận cả họ (mục 4) — mặc định
       // 'chua'; khi nhập file, app giữ nguyên trạng thái hiện tại theo ID.
       xac_nhan: 'chua',
       xac_nhan_boi: '',
@@ -137,7 +147,7 @@ export function parseCSVToMembers(content: string): {
       version: 1,
     });
   }
-  return { members, errors, hasIdMeColumn: header.includes('id_me') };
+  return { members, errors, hasIdMeColumn, hasTenKhacColumn };
 }
 
 /** Parse the bundled CSV into members (used by the store to seed the app). */
@@ -154,7 +164,7 @@ function csvCell(value: string | number | boolean | null | undefined): string {
   return csvEscape(value as string | number);
 }
 
-/** Serialize members to the 23-column CSV (UTF-8 BOM for Excel). */
+/** Serialize members to the 24-column CSV (UTF-8 BOM for Excel). */
 export function serializeMembersCsv(members: Member[]): string {
   const header = CSV_COLUMNS.join(',');
   const rows = members.map((m) => {

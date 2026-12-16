@@ -54,6 +54,7 @@ import { TreeControlActions, TreeDisplayControls } from './components/TreeDispla
 import { useGenealogyStore } from './hooks/useGenealogyStore';
 import { CsvColumnKey, FIELD_LABELS, Member, MemberChange } from './types/genealogy';
 import { branchMemberIds } from './utils/branchScope';
+import { searchPeople } from './utils/search';
 import { isCreateRequest } from './utils/confirmation';
 import { isMartyr } from './utils/dataRules.mjs';
 import { detectDataWarnings, hasOcrWarningText } from './utils/genealogyRules';
@@ -250,23 +251,18 @@ export function App() {
     return ids;
   }, [store.pendingOnly]);
 
-  // Live search matches
-  const searchResults = useMemo(() => {
-    const q = searchQuery.trim().toLocaleLowerCase('vi-VN');
-    if (!q) return [];
-    return store.members
-      .filter(
-        (m) =>
-          m.ho_ten.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.id.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.nam_sinh.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.ngay_gio_am.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.nghe_nghiep.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.dia_chi.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.ghi_chu.toLocaleLowerCase('vi-VN').includes(q)
-      )
-      .slice(0, 25);
-  }, [searchQuery, store.members]);
+  // Tìm nhanh: không cần dấu, không cần đúng thứ tự từ; người khớp tên
+  // (hoặc tên khác) xếp trước người chỉ khớp nhờ năm sinh, ghi chú…
+  const searchResults = useMemo(
+    () =>
+      searchPeople(
+        store.members,
+        searchQuery,
+        (m) => [m.id, m.nam_sinh, m.ngay_gio_am, m.nghe_nghiep, m.dia_chi, m.ghi_chu],
+        25,
+      ),
+    [searchQuery, store.members],
+  );
 
   // Multi-criteria Filter calculation
   const isAnyFilterActive =
@@ -432,7 +428,10 @@ export function App() {
                 className="w-full px-3.5 py-2 text-left hover:bg-amber-50 flex items-center justify-between gap-2 cursor-pointer"
               >
                 <div className="min-w-0">
-                  <div className="font-bold text-xs text-stone-900 truncate">{m.ho_ten}</div>
+                  <div className="font-bold text-xs text-stone-900 truncate">
+                    {m.ho_ten}
+                    {m.ten_khac && <span className="font-normal italic text-stone-600"> ({m.ten_khac})</span>}
+                  </div>
                   <div className="text-[11px] text-stone-500 truncate">
                     Đời {m.doi}
                     {m.nam_sinh ? ` • Sinh: ${m.nam_sinh}` : ''}

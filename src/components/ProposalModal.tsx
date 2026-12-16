@@ -56,6 +56,7 @@ interface ProposalModalProps {
 
 const EDITABLE_PROFILE_FIELDS: CsvColumnKey[] = [
   'ho_ten',
+  'ten_khac',
   'trang_thai',
   'nam_sinh',
   'ngay_mat',
@@ -73,6 +74,7 @@ const EDITABLE_PROFILE_FIELDS: CsvColumnKey[] = [
 
 const PLACEHOLDERS: Partial<Record<CsvColumnKey, string>> = {
   ho_ten: 'Ví dụ: Nguyễn Văn An',
+  ten_khac: 'Ví dụ: húy Tý; tự Bình; thường gọi Cả Tư',
   nam_sinh: 'Ví dụ: 1958 hoặc 12/03/1958',
   ngay_mat: 'Ví dụ: 2015 hoặc 20/10/2015',
   ngay_gio_am: 'Ví dụ: 15/7',
@@ -87,6 +89,7 @@ const INPUT_BASE = 'w-full px-3 py-2 border rounded-lg bg-white text-base sm:tex
 function blankPerson(overrides: Record<string, string | number>): Record<string, string | number> {
   return {
     ho_ten: '',
+    ten_khac: '',
     id_bo: '',
     id_chong: '',
     trang_thai: 'con_song',

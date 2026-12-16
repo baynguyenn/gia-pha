@@ -275,7 +275,7 @@ database Postgres trống (không phải Supabase).
 
 ### G2. Lớp thứ hai: nút xuất trong app
 
-Admin đăng nhập, bấm **Công cụ → Sao lưu**, dùng nút xuất tệp CSV 23 cột
+Admin đăng nhập, bấm **Công cụ → Sao lưu**, dùng nút xuất tệp CSV 24 cột
 (mở được bằng Excel) hoặc xuất tệp JSON sao lưu (bản đầy đủ, nhập lại được). Nên xuất một lần mỗi quý và trước mỗi lần chỉnh sửa lớn,
 cất vào ổ cá nhân. File này dễ đọc cho người không chuyên kỹ thuật, nhưng
 không gồm ảnh.

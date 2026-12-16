@@ -4,6 +4,7 @@ import type { Member, PendingRequest } from '../types/genealogy';
 import { VAI_TRO_LABELS, XAC_NHAN_LABELS } from '../types/genealogy';
 import { branchMembers, confirmerLabel, untickNote } from '../utils/confirmation';
 import { XAC_NHAN_NOT_ACTIVATED_MSG } from '../hooks/useGenealogyStore';
+import { matchesQuery } from '../utils/search';
 
 interface Props {
   rootId: string;
@@ -71,8 +72,7 @@ export function ConfirmationPage({
 
   const visible = branch.filter((m) => {
     if (filter !== 'all' && (m.xac_nhan === 'da_xac_nhan' ? 'da_xac_nhan' : 'chua') !== filter) return false;
-    const q = query.trim().toLocaleLowerCase('vi-VN');
-    return !q || m.ho_ten.toLocaleLowerCase('vi-VN').includes(q) || m.id.toLowerCase().includes(q);
+    return matchesQuery(query, m.ho_ten, m.ten_khac, m.id);
   });
 
   const handleDung = async (member: Member) => {
@@ -210,6 +210,7 @@ export function ConfirmationPage({
                         <span className="ml-1.5 text-amber-700" title="Chưa xác minh (dấu ? trên cây)">?</span>
                       )}
                     </h2>
+                    {m.ten_khac && <p className="text-xs italic text-stone-600">Tên khác: {m.ten_khac}</p>}
                     <p className="text-xs text-stone-500">
                       Đời {m.doi} • {VAI_TRO_LABELS[m.vai_tro]} •{' '}
                       {m.trang_thai === 'da_mat' ? 'Đã mất' : 'Còn sống'}

@@ -76,7 +76,8 @@ export function familyCardHeight(
   // Life line below the name shows only when there are years to show — a deceased
   // person without years is covered by the M badge; a living person without
   // years shows just the name (no such case in the current data).
-  const showLifeLine = !compact && (primary.nam_sinh || primary.ngay_mat);
+  // Tên khác (húy, tự…) cũng nằm trên dòng này.
+  const showLifeLine = !compact && (primary.nam_sinh || primary.ngay_mat || (primary.ten_khac ?? '').trim());
   const husbandTextH = husbandLines * NAME_LINE_H + (showLifeLine ? LIFE_LINE_H : 0);
   // Cột phải chuẩn chung: pill giỗ trên (~14px) + huy hiệu dưới (~14px).
   const rightColH =

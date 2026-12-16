@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, Users, X } from 'lucide-react';
 import { Member } from '../types/genealogy';
 import { calculateVietnameseKinship } from '../utils/genealogyRules';
+import { matchesQuery } from '../utils/search';
 
 interface KinshipModalProps {
   open: boolean;
@@ -42,27 +43,16 @@ export const KinshipModal: React.FC<KinshipModalProps> = ({
     [members]
   );
 
-  const optionsA = useMemo(() => {
-    const q = filterA.trim().toLocaleLowerCase('vi-VN');
-    if (!q) return sortedMembers;
-    return sortedMembers.filter(
-      (m) =>
-        m.ho_ten.toLocaleLowerCase('vi-VN').includes(q) ||
-        m.id.toLocaleLowerCase('vi-VN').includes(q) ||
-        m.nam_sinh.includes(q)
-    );
-  }, [filterA, sortedMembers]);
+  // Lọc không cần dấu, không cần đúng thứ tự từ; tìm cả tên khác.
+  const optionsA = useMemo(
+    () => sortedMembers.filter((m) => matchesQuery(filterA, m.ho_ten, m.ten_khac, m.id, m.nam_sinh)),
+    [filterA, sortedMembers],
+  );
 
-  const optionsB = useMemo(() => {
-    const q = filterB.trim().toLocaleLowerCase('vi-VN');
-    if (!q) return sortedMembers;
-    return sortedMembers.filter(
-      (m) =>
-        m.ho_ten.toLocaleLowerCase('vi-VN').includes(q) ||
-        m.id.toLocaleLowerCase('vi-VN').includes(q) ||
-        m.nam_sinh.includes(q)
-    );
-  }, [filterB, sortedMembers]);
+  const optionsB = useMemo(
+    () => sortedMembers.filter((m) => matchesQuery(filterB, m.ho_ten, m.ten_khac, m.id, m.nam_sinh)),
+    [filterB, sortedMembers],
+  );
 
   // Gõ lọc làm người đang chọn biến khỏi danh sách: ô chọn hiện người đầu danh sách,
   // nên phải đặt luôn người đó làm A/B, kết quả mới khớp với tên đang hiện.

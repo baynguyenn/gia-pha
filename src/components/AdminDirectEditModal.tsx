@@ -7,6 +7,13 @@ import { newBlockingIssues } from '../utils/dataRules.mjs';
 import { gioAmHint } from '../utils/lunar';
 import { DataRuleGate, allBypassed, bypassNoteFromReasons } from './DataRuleGate';
 
+// Thứ tự ô trên biểu mẫu: Tên khác ngay sau Họ tên (trong tệp CSV cột này nằm cuối).
+const FORM_COLUMNS = CSV_COLUMNS.filter((col) => col !== 'id' && col !== 'ten_khac').flatMap((col) =>
+  col === 'ho_ten' ? [col, 'ten_khac' as const] : [col],
+);
+
+const TEN_KHAC_PLACEHOLDER = 'Ví dụ: húy Tý; tự Bình; thường gọi Cả Tư';
+
 interface AdminDirectEditModalProps {
   open: boolean;
   member: Member | null;
@@ -150,7 +157,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
             onReasonsChange={setBypassReasons}
           />
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {CSV_COLUMNS.filter((col) => col !== 'id').map((col) => {
+            {FORM_COLUMNS.map((col) => {
               const label = FIELD_LABELS[col];
               const spanFull = col === 'ghi_chu' || col === 'dia_chi';
 
@@ -366,6 +373,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                     onChange={(e) =>
                       setDraft((prev) => (prev ? { ...prev, [col]: e.target.value } : prev))
                     }
+                    placeholder={col === 'ten_khac' ? TEN_KHAC_PLACEHOLDER : undefined}
                     className="w-full px-2.5 py-1.5 border rounded-lg bg-white border-stone-300"
                   />
                   {col === 'ngay_gio_am' && gioAmHint(draft.ngay_gio_am) && (

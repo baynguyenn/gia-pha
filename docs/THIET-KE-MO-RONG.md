@@ -240,7 +240,7 @@ Test thêm: `scripts/test-pham-vi-chi.ts` (31 kiểm tra), `scripts/test-in-pham
 
 ## 6. Nhập dữ liệu từ phả giấy
 
-1. **Khung:** Admin nhập đời 1 đến đầu các chi bằng file CSV 23 cột
+1. **Khung:** Admin nhập đời 1 đến đầu các chi bằng file CSV 24 cột
    (`data/gia-pha-mau.csv` làm mẫu), kiểm bằng `npm run validate -- <file>`, rồi
    nhập qua màn hình So sánh. Người hỗ trợ kỹ thuật có thể chép từ ảnh chụp trang phả sang CSV;
    phả chữ Hán Nôm thì cần người đọc được đối chiếu lại.

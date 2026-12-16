@@ -35,7 +35,7 @@
 -- 1. BẢNG VÀ CHỈ MỤC
 -- ---------------------------------------------------------------------
 
--- 1.1 members: 23 cột dữ liệu (đúng thứ tự CSV) + xác nhận + ngữ cảnh
+-- 1.1 members: 24 cột dữ liệu (đúng thứ tự CSV) + xác nhận + ngữ cảnh
 -- nhật ký + version.
 create table if not exists public.members (
   id text primary key,
@@ -61,6 +61,8 @@ create table if not exists public.members (
   ghi_chu text not null default '',
   chua_xac_minh boolean not null default false,
   id_me text not null default '',
+  -- Tên khác: húy, tự, thụy, hiệu, tên thường gọi… (ghi tự do)
+  ten_khac text not null default '',
   -- Xác nhận cả họ: chua / cho_duyet / da_xac_nhan / tranh_chap
   xac_nhan text not null default 'chua'
     check (xac_nhan in ('chua', 'cho_duyet', 'da_xac_nhan', 'tranh_chap')),
@@ -118,6 +120,7 @@ alter table public.members add column if not exists xac_nhan text not null defau
   check (xac_nhan in ('chua', 'cho_duyet', 'da_xac_nhan', 'tranh_chap'));
 alter table public.members add column if not exists xac_nhan_boi text not null default '';
 alter table public.members add column if not exists xac_nhan_luc timestamptz;
+alter table public.members add column if not exists ten_khac text not null default '';
 
 -- Duyệt cây theo quan hệ (tính phạm vi chi, kiểm người còn trỏ tới).
 create index if not exists members_id_bo_idx on public.members (id_bo);
@@ -654,7 +657,7 @@ begin
     return new;
   end if;
 
-  -- UPDATE: so từng cột trong 23 cột dữ liệu (bỏ qua version, updated_at
+  -- UPDATE: so từng cột trong 24 cột dữ liệu (bỏ qua version, updated_at
   -- và 5 cột ngữ cảnh last_*). Mỗi cột đổi ghi 1 dòng old/new dạng text;
   -- chua_xac_minh ghi '1' khi true, '' khi false (nhất quán với CSV).
   ctx_source := coalesce(nullif(new.last_change_source, ''), 'admin_direct');
@@ -753,6 +756,10 @@ begin
   if old.id_me is distinct from new.id_me then
     insert into public.member_changes (member_id, field, old_value, new_value, changed_by, source, request_id, confirmed_by, batch_id)
     values (new.id, 'id_me', old.id_me, new.id_me, ctx_changed_by, ctx_source, ctx_request_id, ctx_confirmed_by, ctx_batch_id);
+  end if;
+  if old.ten_khac is distinct from new.ten_khac then
+    insert into public.member_changes (member_id, field, old_value, new_value, changed_by, source, request_id, confirmed_by, batch_id)
+    values (new.id, 'ten_khac', old.ten_khac, new.ten_khac, ctx_changed_by, ctx_source, ctx_request_id, ctx_confirmed_by, ctx_batch_id);
   end if;
 
   -- Mục 4: theo dõi thêm 3 cột xác nhận cả họ.
@@ -1368,7 +1375,7 @@ begin
         id, ho_ten, vai_tro, gioi_tinh, doi, id_bo, id_chong, thu_tu,
         trang_thai, nam_sinh, ngay_mat, ngay_gio_am, thong_tin_chong,
         nghe_nghiep, noi_cong_tac, hoc_vi, hoc_ham, giai_thuong,
-        so_dien_thoai, dia_chi, ghi_chu, chua_xac_minh, id_me,
+        so_dien_thoai, dia_chi, ghi_chu, chua_xac_minh, id_me, ten_khac,
         xac_nhan, xac_nhan_boi, xac_nhan_luc,
         last_changed_by, last_change_source, last_change_note,
         last_batch_id, last_request_id,
@@ -1397,6 +1404,7 @@ begin
         coalesce(r ->> 'ghi_chu', ''),
         coalesce(lower(r ->> 'chua_xac_minh') in ('true', 't', '1', 'yes'), false),
         coalesce(r ->> 'id_me', ''),
+        coalesce(r ->> 'ten_khac', ''),
         case when coalesce(r ->> 'xac_nhan', 'chua') in ('chua', 'cho_duyet', 'da_xac_nhan', 'tranh_chap')
              then coalesce(r ->> 'xac_nhan', 'chua') else 'chua' end,
         coalesce(r ->> 'xac_nhan_boi', ''),
@@ -1446,6 +1454,9 @@ begin
         ghi_chu = coalesce(r ->> 'ghi_chu', ''),
         chua_xac_minh = coalesce(lower(r ->> 'chua_xac_minh') in ('true', 't', '1', 'yes'), false),
         id_me = coalesce(r ->> 'id_me', ''),
+        -- App bản cũ (chưa biết cột này) không gửi ten_khac: giữ nguyên.
+        ten_khac = case when r ? 'ten_khac'
+          then coalesce(r ->> 'ten_khac', '') else ten_khac end,
         -- Không gửi 3 cột xác nhận thì giữ nguyên giá trị đang có.
         xac_nhan = case
           when r ? 'xac_nhan' and coalesce(r ->> 'xac_nhan', 'chua') in ('chua', 'cho_duyet', 'da_xac_nhan', 'tranh_chap')
@@ -1901,7 +1912,7 @@ grant insert, update, delete on public.members to authenticated;
 grant select (
   id, ho_ten, vai_tro, gioi_tinh, doi, id_bo, id_chong, thu_tu, trang_thai,
   nam_sinh, ngay_mat, ngay_gio_am, thong_tin_chong, nghe_nghiep, noi_cong_tac,
-  hoc_vi, hoc_ham, giai_thuong, ghi_chu, chua_xac_minh, id_me,
+  hoc_vi, hoc_ham, giai_thuong, ghi_chu, chua_xac_minh, id_me, ten_khac,
   xac_nhan, xac_nhan_boi, xac_nhan_luc,
   last_changed_by, last_change_source, last_change_note, last_batch_id,
   last_request_id, version, updated_at

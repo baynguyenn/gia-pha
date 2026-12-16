@@ -279,6 +279,11 @@ export function MemberDetailDrawer({
             )}
             <div className="min-w-0">
               <h2 className="font-display font-bold text-xl leading-tight truncate">{member.ho_ten}</h2>
+              {member.ten_khac && (
+                <p className="text-base text-white/90 italic truncate" title={member.ten_khac}>
+                  {member.ten_khac}
+                </p>
+              )}
               <p className="text-base text-white/85">
                 {VAI_TRO_LABELS[member.vai_tro]} • Đời {member.doi} •{' '}
                 {TRANG_THAI_LABELS[member.trang_thai]}
@@ -404,6 +409,7 @@ export function MemberDetailDrawer({
               <Info className="w-4 h-4" /> Thông tin chi tiết
             </h3>
             <div className="space-y-1.5">
+              <InfoItem label="Tên khác" value={member.ten_khac || '—'} />
               <InfoItem label="Năm sinh" value={member.nam_sinh || '—'} />
               <InfoItem label="Ngày mất" value={member.ngay_mat || '—'} />
               <InfoItem

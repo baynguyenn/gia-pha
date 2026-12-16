@@ -33,6 +33,7 @@ import { OrgChartCanvas } from './OrgChartCanvas';
 import { ChangeContextFields } from './ChangeContextFields';
 import { DataHealthPanel } from './DataHealthPanel';
 import { canSaveWithChangeContext, changeContextLockReason } from '../utils/changeLog';
+import { matchesQuery } from '../utils/search';
 
 interface AdminBranchEditorTabProps {
   members: Member[];
@@ -59,6 +60,7 @@ interface AdminBranchEditorTabProps {
 
 const EXCEL_EDIT_COLUMNS: CsvColumnKey[] = [
   'ho_ten',
+  'ten_khac',
   'vai_tro',
   'gioi_tinh',
   'doi',
@@ -194,7 +196,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
   }, [brokenWarnings, genWarnings, ocrWarnings]);
 
   const excelRows = useMemo(() => {
-    const q = excelSearch.trim().toLocaleLowerCase('vi-VN');
+    const q = excelSearch.trim();
     return members
       .filter((m) => {
         if (excelDoi !== 'all' && m.doi !== excelDoi) return false;
@@ -202,13 +204,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
           return false;
         }
         if (!q) return true;
-        return (
-          m.ho_ten.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.id.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.ghi_chu.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.nam_sinh.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.nghe_nghiep.toLocaleLowerCase('vi-VN').includes(q)
-        );
+        return matchesQuery(q, m.ho_ten, m.ten_khac, m.id, m.ghi_chu, m.nam_sinh, m.nghe_nghiep);
       })
       .sort((a, b) => a.doi - b.doi || a.id.localeCompare(b.id, 'vi'));
   }, [excelDoi, excelSearch, excelWarningOnly, members, warningIdsByCat]);
@@ -681,6 +677,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                 {
                   id: newId,
                   ho_ten: '',
+                  ten_khac: '',
                   vai_tro: 'xuat_dinh',
                   gioi_tinh: 'Nam',
                   doi: newDoi,

@@ -22,6 +22,9 @@ export const CSV_COLUMNS = [
   'ghi_chu',
   'chua_xac_minh',
   'id_me',
+  // Thêm sau (12/2026), đặt cuối để tệp cũ 23 cột vẫn đúng vị trí; tệp thiếu
+  // cột này vẫn nhập được.
+  'ten_khac',
 ] as const;
 
 export type CsvColumnKey = (typeof CSV_COLUMNS)[number];
@@ -43,6 +46,8 @@ export type TrangThai = 'con_song' | 'da_mat';
 export interface Member {
   id: string;
   ho_ten: string;
+  /** Tên khác: húy, tự, thụy, hiệu, tên thường gọi… (ghi tự do, có thể trống). */
+  ten_khac: string;
   vai_tro: VaiTro;
   gioi_tinh: GioiTinh;
   doi: number;
@@ -78,6 +83,7 @@ export interface Member {
 
 export interface NewMemberInput {
   ho_ten: string;
+  ten_khac: string;
   vai_tro: VaiTro;
   gioi_tinh: GioiTinh;
   doi: number;
@@ -214,6 +220,7 @@ export const FIELD_LABELS: Record<CsvColumnKey, string> = {
   ghi_chu: 'Ghi chú',
   chua_xac_minh: 'Chưa xác minh (hiện dấu "?")',
   id_me: 'Mẹ',
+  ten_khac: 'Tên khác (húy, tự, thường gọi…)',
 };
 
 export const VAI_TRO_LABELS: Record<VaiTro, string> = {

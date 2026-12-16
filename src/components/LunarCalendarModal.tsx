@@ -4,6 +4,7 @@ import { Member } from '../types/genealogy';
 import { buildLunarAnniversaryCalendar, LUNAR_MONTH_NAMES } from '../utils/genealogyRules';
 import type { GioRemindDays } from '../utils/gioReminder';
 import { GioReminderPanel } from './GioReminderPanel';
+import { matchesQuery } from '../utils/search';
 
 interface LunarCalendarModalProps {
   open: boolean;
@@ -45,31 +46,30 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
   if (!open) return null;
 
   const totalWithLunar = Object.values(byMonth).reduce((sum, list) => sum + list.length, 0);
-  const qLower = query.trim().toLocaleLowerCase('vi-VN');
+  const qTrim = query.trim();
 
   const monthsToShow =
     selectedMonth === 'all'
       ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
       : [selectedMonth];
 
-  // Tìm theo tên, theo chữ đã gõ ở ô ngày giỗ, hoặc theo dạng chuẩn "15/7" / "15/07"
-  // (ngày giỗ ghi "rằm tháng 7" vẫn tìm ra khi gõ 15/7).
+  // Tìm theo tên, tên khác, chữ đã gõ ở ô ngày giỗ (không cần dấu), hoặc theo
+  // dạng chuẩn "15/7" / "15/07" (ngày giỗ ghi "rằm tháng 7" vẫn ra khi gõ 15/7).
   const monthBlocks = monthsToShow.map((m) => ({
     month: m,
     items: byMonth[m].filter(
       (it) =>
-        !qLower ||
-        it.member.ho_ten.toLocaleLowerCase('vi-VN').includes(qLower) ||
-        it.rawText.toLocaleLowerCase('vi-VN').includes(qLower) ||
-        `${it.day}/${it.month}`.includes(qLower) ||
-        `${String(it.day).padStart(2, '0')}/${String(it.month).padStart(2, '0')}`.includes(qLower),
+        !qTrim ||
+        matchesQuery(qTrim, it.member.ho_ten, it.member.ten_khac, it.rawText) ||
+        `${it.day}/${it.month}`.includes(qTrim) ||
+        `${String(it.day).padStart(2, '0')}/${String(it.month).padStart(2, '0')}`.includes(qTrim),
     ),
   }));
   const visibleCount = monthBlocks.reduce((sum, block) => sum + block.items.length, 0);
   const emptyMessage =
     totalWithLunar === 0
       ? 'Chưa có ngày giỗ Âm lịch nào được ghi.'
-      : qLower
+      : qTrim
         ? 'Không có ngày giỗ nào khớp tìm kiếm.'
         : selectedMonth === 'all'
           ? 'Chưa có ngày giỗ Âm lịch nào được ghi.'

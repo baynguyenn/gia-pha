@@ -6,7 +6,8 @@ import React, { useMemo, useState } from 'react';
 import { Check, KeyRound, Lock, RefreshCw, Search, ShieldCheck, Unlock, UserCheck, Users, X } from 'lucide-react';
 import type { AccountListItem, AccountRole, Member } from '../types/genealogy';
 import { ROLE_LABELS } from '../lib/account';
-import { foldVietnamese, memberLabel, searchMembers } from '../utils/branchScope';
+import { memberLabel, searchMembers } from '../utils/branchScope';
+import { matchesQuery } from '../utils/search';
 import { PasswordInput } from './PasswordInput';
 
 /** Tên database đặt cho tài khoản dùng chung (schema.sql, set_account_shared). */
@@ -565,14 +566,10 @@ export function AccountsModal(props: Props) {
     for (const a of personal) c[a.status] += 1;
     return c;
   }, [personal]);
-  const visible = useMemo(() => {
-    const q = foldVietnamese(query);
-    return personal.filter(
-      (a) =>
-        a.status === tab &&
-        (!q || foldVietnamese(`${a.ho_ten} ${a.email} ${a.gioi_thieu}`).includes(q)),
-    );
-  }, [personal, tab, query]);
+  const visible = useMemo(
+    () => personal.filter((a) => a.status === tab && matchesQuery(query, a.ho_ten, a.email, a.gioi_thieu)),
+    [personal, tab, query],
+  );
   const showSharedTab = isAdmin && Boolean(props.onSaveShared);
 
   if (!open) return null;

@@ -1048,6 +1048,23 @@ const ConnectorLayer = React.memo(function ConnectorLayer({
  * Badge nhỏ trạng thái xác nhận cả họ (mục 4) trên ô cây — bổ sung, KHÔNG
  * đổi ký hiệu đã chốt (M/hoa đỏ/hoa xanh/sao/? giữ nguyên). 'chua' không hiện.
  */
+/**
+ * Dòng nhỏ dưới tên trên thẻ: năm sinh – mất, rồi tên khác (chữ nghiêng).
+ * Dài quá thì cắt "…"; rê chuột (hoặc mở ngăn chi tiết) để xem đủ.
+ */
+function LifeAndAltName({ member }: { member: Member }) {
+  const life = member.nam_sinh || member.ngay_mat ? lifeTextYearsOnly(member, true) : '';
+  const alt = (member.ten_khac ?? '').trim();
+  if (!life && !alt) return null;
+  return (
+    <span className="truncate" title={[life, alt].filter(Boolean).join(' · ')}>
+      {life}
+      {life && alt ? ' · ' : ''}
+      {alt && <i>{alt}</i>}
+    </span>
+  );
+}
+
 function XacNhanBadge({ member }: { member: Member }) {
   // Lệnh 016: chỉ tích xanh cạnh tên khi đã xác nhận; trạng thái cũ
   // cho_duyet/tranh_chap không hiện nữa (xếp vào chưa xác nhận).
@@ -1161,7 +1178,6 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
     // Dòng dưới tên = năm sinh – năm mất (chỉ năm, chuẩn anh chốt 11/12: ai có
     // ngày tháng năm mất thì dưới tên chỉ cần năm sinh - năm mất, ngày giỗ hiện
     // badge bên phải). Ngày/tháng đầy đủ xem trong bảng chi tiết.
-    const lifeText = lifeTextYearsOnly(member, true);
 
     // Tên 1 dòng, chữ tự thu nhỏ vừa khung (chuẩn anh chốt 11/12: TÊN KHÔNG
     // XUỐNG DÒNG). Bề rộng tên = ô trừ đệm, ảnh đại diện và cột phải
@@ -1322,16 +1338,16 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                   <div
                     className={`font-display font-bold leading-[1.45] whitespace-nowrap pt-px overflow-x-clip text-ellipsis ${roleTheme.nameText}`}
                     style={{ fontSize: nameFontSize }}
-                    title={member.ho_ten}
+                    title={member.ten_khac ? `${member.ho_ten} (${member.ten_khac})` : member.ho_ten}
                   >
                     {member.ho_ten} <XacNhanBadge member={member} />
                   </div>
                   {/* Dòng năm sinh/mất chỉ hiện khi có năm để hiện — người không có năm nào
                       thì huy hiệu M bên phải đã nói trạng thái rồi. */}
                   {!(editableMode && card.wives.length >= 3) &&
-                    (member.nam_sinh || member.ngay_mat) && (
+                    (member.nam_sinh || member.ngay_mat || member.ten_khac?.trim()) && (
                       <div className="flex items-center justify-between gap-1 text-[10px] text-stone-600">
-                        <span className="truncate">{lifeText}</span>
+                        <LifeAndAltName member={member} />
                         {(member.hoc_vi || member.hoc_ham) && (
                           <span className="px-1 py-0.2 bg-amber-100 text-amber-900 border border-amber-300 rounded text-[9px] font-semibold truncate max-w-[70px]">
                             {member.hoc_ham || member.hoc_vi}
@@ -1386,7 +1402,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                     {pendingTargetIds.has(d.id) && <span className="w-2 h-2 rounded-full bg-amber-400 inline-block shrink-0" title="Đang có đề xuất chờ duyệt" />}
                   </div>
                   <div className="flex items-center justify-between gap-1 text-[10px] text-stone-600">
-                    {(d.nam_sinh || d.ngay_mat) && <span className="truncate">{lifeTextYearsOnly(d, true)}</span>}
+                    <LifeAndAltName member={d} />
                     <span className="flex items-center gap-1 shrink-0 ml-auto">
                       <SymbolBadges symbols={getPersonSymbols(d, eldestSonIds, directGrandsonIds)} />
                     </span>
@@ -1530,9 +1546,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                     dưới để dòng tên vợ hiện đủ, không bị cắt "…" (chuẩn 09:43). */}
                 {!compactWife && (
                   <div className="flex items-center justify-between gap-1 text-[10px] text-stone-600">
-                    {(wife.nam_sinh || wife.ngay_mat) && (
-                      <span className="truncate">{lifeTextYearsOnly(wife, true)}</span>
-                    )}
+                    <LifeAndAltName member={wife} />
                     <span className="flex items-center gap-1 shrink-0 ml-auto">
                       <SymbolBadges
                         symbols={getPersonSymbols(wife, eldestSonIds, directGrandsonIds)}

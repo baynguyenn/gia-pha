@@ -747,7 +747,8 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
             </h3>
             <p className="text-sm text-stone-600 mb-2">
               Nhập tên định đặt cho con — app kiểm tra tên gọi có trùng với bề trên nào
-              không (so không dấu). Trùng tên bề trên thì nên tránh theo tục lệ.
+              không, so cả tên húy / tên khác (so không dấu). Trùng tên bề trên thì nên
+              tránh theo tục lệ.
             </p>
             <div className="flex gap-2">
               <input
@@ -776,14 +777,14 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
                 ) : (
                   <div>
                     <div className="text-sm text-red-700 font-semibold mb-1">
-                      Trùng tên gọi với {tabooResults.length} người — nên tránh:
+                      Trùng tên với {tabooResults.length} người — nên tránh:
                     </div>
                     <ul className="text-sm space-y-1">
-                      {tabooResults.map(({ member, givenName }) => (
+                      {tabooResults.map(({ member, givenName, fromAltName }) => (
                         <li key={member.id} className="flex flex-wrap gap-x-2">
                           <span className="font-bold">{member.ho_ten}</span>
                           <span className="text-stone-600">
-                            (tên gọi: {givenName} • Đời {member.doi} • Thứ {member.thu_tu}
+                            ({fromAltName ? `tên khác: ${member.ten_khac}` : `tên gọi: ${givenName}`} • Đời {member.doi} • Thứ {member.thu_tu}
                             {member.trang_thai === 'da_mat' ? ' • Đã mất' : ' • Còn sống'})
                           </span>
                         </li>

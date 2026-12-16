@@ -5,6 +5,7 @@ import { drawPoster } from './posterDraw';
 import { layoutRowPoster, measureRowPoster, type RowLayoutOptions, type RowMeasure } from './posterRowLayout';
 import { drawRowPoster } from './posterRowDraw';
 import { isLietSy } from './danhHieu';
+import { matchesQuery } from './search';
 import {
   AVATAR_PRIMARY_PX,
   AVATAR_WIFE_PX,
@@ -168,10 +169,9 @@ export function searchBranchRoots(members: Member[], query: string, limit = 30):
     byId.set(m.id, m);
     if (m.id_bo) hasKids.add(m.id_bo);
   }
-  const q = stripDiacritics(query.trim());
   return members
     .filter((m) => m.vai_tro !== 'vo_dau' && hasKids.has(m.id))
-    .filter((m) => !q || stripDiacritics(m.ho_ten || '').includes(q))
+    .filter((m) => matchesQuery(query, m.ho_ten, m.ten_khac))
     .sort((a, b) => a.doi - b.doi || a.thu_tu - b.thu_tu)
     .slice(0, limit)
     .map((m) => ({ member: m, fatherName: (m.id_bo && byId.get(m.id_bo)?.ho_ten) || '' }));
@@ -211,8 +211,25 @@ export function stripDiacritics(s: string): string {
 
 export interface NameMatch {
   member: Member;
-  /** Tên gọi (từ cuối của họ tên) dùng để so trùng. */
+  /** Tên gọi (từ cuối của họ tên) dùng để so trùng — hoặc chữ trùng trong ô Tên khác. */
   givenName: string;
+  /** Trùng với một chữ trong ô Tên khác (húy, tự…), không phải tên gọi. */
+  fromAltName?: boolean;
+}
+
+// Chữ chỉ loại tên trong ô Tên khác ("húy Tý; tự Bình"): bỏ đi trước khi so,
+// để người định đặt tên "Huy", "Tú"… không bị báo trùng vì chữ "húy", "tự".
+// So có dấu: "húy" (nhãn) khác "Huy" (tên).
+const ALT_NAME_LABELS =
+  /(^|[\s,;:.()/-])(còn gọi là|gọi là|thường gọi|tục gọi|tên thường|tên tục|tên chữ|pháp danh|biệt hiệu|bút danh|húy|tự|thụy|hiệu|tên)(?=$|[\s,;:.()/-])/giu;
+
+/** Các chữ tên trong ô Tên khác, đã bỏ chữ chỉ loại tên. */
+export function altNameWords(tenKhac: string | null | undefined): string[] {
+  return String(tenKhac ?? '')
+    .normalize('NFC')
+    .replace(ALT_NAME_LABELS, ' ')
+    .split(/[\s,;:.()/-]+/u)
+    .filter(Boolean);
 }
 
 export function givenNameOf(hoTen: string): string {
@@ -240,7 +257,11 @@ export function findNameMatches(members: Member[], query: string): NameMatch[] {
       stripDiacritics(given) === q
     ) {
       out.push({ member: m, givenName: given });
+      continue;
     }
+    // Tên húy / tên tự… ghi ở ô Tên khác cũng phải tránh.
+    const altHit = altNameWords(m.ten_khac).find((w) => stripDiacritics(w) === lastQ);
+    if (altHit) out.push({ member: m, givenName: altHit, fromAltName: true });
   }
   out.sort((a, b) => a.member.doi - b.member.doi || a.member.thu_tu - b.member.thu_tu);
   return out;

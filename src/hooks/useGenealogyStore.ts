@@ -52,6 +52,7 @@ import {
 import { reassignThuTuByAge, syncSpouseNoteName, canonicalWifeOfNote, canonicalSpouseLabelNote } from '../utils/genealogyRules';
 import { motherConfirmRows } from '../utils/motherProposal';
 import { branchMemberIds, requestInBranch } from '../utils/branchScope';
+import { accentInsensitivePattern, queryWords } from '../utils/search';
 import type { SelectedWritePlan } from '../utils/diffCompare';
 import { compressImage, deleteMediaFile, resolveMediaUrls, signedMediaUrl, uploadMediaFile } from '../utils/media';
 import {
@@ -134,6 +135,7 @@ function stripToDbMember(m: Member, ctx?: ChangeContext, withContact = true) {
   return {
     id: m.id,
     ho_ten: m.ho_ten,
+    ten_khac: m.ten_khac ?? '',
     vai_tro: m.vai_tro,
     gioi_tinh: m.gioi_tinh,
     doi: Number(m.doi) || 1,
@@ -197,15 +199,16 @@ async function fetchMemberRows() {
         .order('id', { ascending: true })
         .range(from, to) as any,
     );
+  const missingColumn = (e: { code?: string; message: string } | null) =>
+    Boolean(e && (e.code === '42703' || e.code === 'PGRST204' || /column .* does not exist/i.test(e.message)));
   const res = await run(MEMBER_PUBLIC_COLUMNS);
-  if (
-    res.error &&
-    (res.error.code === '42703' || res.error.code === 'PGRST204' || /column .* does not exist/i.test(res.error.message))
-  ) {
-    // Database bản rất cũ thiếu vài cột: đọc những gì đang có.
-    return run('*');
-  }
-  return res;
+  if (!missingColumn(res.error)) return res;
+  // Database chưa chạy lại schema.sql nên chưa có cột ten_khac (thêm 12/2026):
+  // đọc các cột còn lại, cây vẫn mở được, Tên khác để trống.
+  const withoutAltName = await run(MEMBER_PUBLIC_COLUMNS.replace('ten_khac, ', ''));
+  if (!missingColumn(withoutAltName.error)) return withoutAltName;
+  // Database bản rất cũ thiếu thêm vài cột: đọc những gì đang có.
+  return run('*');
 }
 
 /**
@@ -394,6 +397,7 @@ function normalizeMemberRow(row: any): Member {
   return {
     id: String(row.id ?? '').trim(),
     ho_ten: String(row.ho_ten ?? '').trim(),
+    ten_khac: String(row.ten_khac ?? '').trim(),
     vai_tro: ['xuat_dinh', 'vo_dau', 'con_gai'].includes(row.vai_tro) ? row.vai_tro : 'xuat_dinh',
     gioi_tinh: row.gioi_tinh === 'Nu' ? 'Nu' : 'Nam',
     doi: Math.max(1, Number(row.doi) || 1),
@@ -441,6 +445,7 @@ function buildMemberFromChanges(
     const draft: any = {
       id: targetId,
       ho_ten: 'THÀNH VIÊN MỚI',
+      ten_khac: '',
       vai_tro: 'xuat_dinh',
       gioi_tinh: 'Nam',
       doi: 1,
@@ -2864,7 +2869,10 @@ export function useGenealogyStore() {
         .limit(filters.limit ?? 200);
       if (filters.fromDate) query = query.gte('created_at', `${filters.fromDate}T00:00:00`);
       if (filters.toDate) query = query.lte('created_at', `${filters.toDate}T23:59:59.999`);
-      if (filters.changedBy?.trim()) query = query.ilike('changed_by', `%${filters.changedBy.trim()}%`);
+      // Tên người sửa: không cần dấu, không cần đúng thứ tự từ (mỗi từ một điều kiện).
+      for (const word of queryWords(filters.changedBy)) {
+        query = query.filter('changed_by', 'imatch', accentInsensitivePattern(word));
+      }
       if (filters.source) query = query.eq('source', filters.source);
       const { data, error } = await query;
       if (error) {
