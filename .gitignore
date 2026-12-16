@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*
+*secret*
+node_modules/
+dist/
+.vercel/
+*.tsbuildinfo
+*.bak
+*.zip
+data/*
+!data/gia-pha-mau.csv
+*.xlsx
+*.xls

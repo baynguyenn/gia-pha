@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "Gia Phả Dòng Tộc",
+  "short_name": "Gia Phả Dòng Tộc",
+  "description": "Ứng dụng quản lý và tra cứu gia phả dòng tộc Dòng Tộc dạng Org Chart real-time",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fdf8ef",
+  "theme_color": "#991b1b",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

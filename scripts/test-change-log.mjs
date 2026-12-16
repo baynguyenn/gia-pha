@@ -1,0 +1,112 @@
+// Test logic thuần của nhật ký sửa (src/utils/changeLog.ts).
+// Chạy: node scripts/test-change-log.mjs
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import ts from 'typescript';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const src = readFileSync(join(here, '../src/utils/changeLog.ts'), 'utf8');
+const typesSrc = readFileSync(join(here, '../src/types/genealogy.ts'), 'utf8');
+
+// Transpile 2 file TS thành JS và nạp qua data URL (changeLog import labels từ types).
+function transpile(code) {
+  return ts.transpileModule(code, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+}
+const typesUrl =
+  'data:text/javascript;base64,' + Buffer.from(transpile(typesSrc)).toString('base64');
+const changeLogJs = transpile(src).replace(
+  /from\s+['"]\.\.\/types\/genealogy['"]/,
+  `from '${typesUrl}'`,
+);
+const cl = await import(
+  'data:text/javascript;base64,' + Buffer.from(changeLogJs).toString('base64')
+);
+
+let failed = 0;
+function check(name, cond) {
+  console.log(`${cond ? '✅' : '❌'} ${name}`);
+  if (!cond) failed++;
+}
+
+// batch_id: uuid, không trùng
+const ids = new Set(Array.from({ length: 500 }, () => cl.newBatchId()));
+check('batch_id sinh 500 uuid không trùng', ids.size === 500);
+check(
+  'batch_id đúng dạng uuid',
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test([...ids][0]),
+);
+
+// Khóa lưu khi thiếu confirmed_by / editorName
+check('thiếu cả hai ô -> khóa lưu', !cl.canSaveWithChangeContext('', ''));
+check('thiếu Người xác nhận -> khóa lưu', !cl.canSaveWithChangeContext('Admin Mẫu', '  '));
+check('thiếu Bạn là ai -> khóa lưu', !cl.canSaveWithChangeContext('', 'Cụ X xác nhận'));
+check('đủ hai ô -> cho lưu', cl.canSaveWithChangeContext('Admin Mẫu', 'Cụ X xác nhận'));
+check(
+  'câu nhắc nêu rõ ô thiếu',
+  cl.changeContextLockReason('Admin Mẫu', '').includes('Người xác nhận / nguồn'),
+);
+
+// Ngữ cảnh -> 5 cột last_*
+const ctx = cl.makeChangeContext({
+  changedBy: ' Admin Mẫu ',
+  source: 'approve_request',
+  confirmedBy: 'Chị Y — ghi chú',
+  requestId: 'REQ_1',
+});
+const cols = cl.changeContextColumns(ctx);
+check('changed_by được trim', cols.last_changed_by === 'Admin Mẫu');
+check('source chép đúng', cols.last_change_source === 'approve_request');
+check('confirmed_by vào last_change_note', cols.last_change_note === 'Chị Y — ghi chú');
+check('request_id vào last_request_id', cols.last_request_id === 'REQ_1');
+check('batch_id tự sinh khi không truyền', cols.last_batch_id.length === 36);
+
+// Nhận diện lỗi chưa migration (suy giảm nhẹ nhàng)
+check(
+  'lỗi thiếu cột last_* nhận diện được',
+  cl.isMissingChangeContextColumnError({
+    code: 'PGRST204',
+    message: "Could not find the 'last_changed_by' column of 'members' in the schema cache",
+  }),
+);
+check(
+  'lỗi khác không bị nhận nhầm là thiếu cột nhật ký',
+  !cl.isMissingChangeContextColumnError({ code: '23505', message: 'duplicate key' }),
+);
+check(
+  'lỗi thiếu bảng member_changes nhận diện được',
+  cl.isMissingMemberChangesTableError({
+    code: 'PGRST205',
+    message: "Could not find the table 'public.member_changes' in the schema cache",
+  }),
+);
+
+// Xuất CSV nhật ký: header + escape + BOM
+const csv = cl.serializeMemberChangesCsv([
+  {
+    id: '1', member_id: 'D6_001', field: 'ho_ten', old_value: 'MẪU VĂN A',
+    new_value: 'MẪU VĂN B, "Bé"', changed_by: 'Admin Mẫu', source: 'admin_direct',
+    request_id: null, confirmed_by: 'Cụ X', batch_id: 'b1',
+    created_at: '2026-12-12T01:00:00Z',
+  },
+]);
+check('CSV nhật ký có BOM', csv.startsWith('\uFEFF'));
+check(
+  'CSV nhật ký đúng header',
+  csv.split('\n')[0].replace('\uFEFF', '') ===
+    'thoi_gian,member_id,field,old_value,new_value,changed_by,source,request_id,confirmed_by,batch_id',
+);
+check('CSV nhật ký escape dấu phẩy/ngoặc kép', csv.includes('"MẪU VĂN B, ""Bé"""'));
+
+// Nhãn nguồn tiếng Việt
+check('nhãn nguồn admin_direct', cl.changeSourceLabel('admin_direct') === 'Admin sửa trực tiếp');
+check('nhãn nguồn import_csv', cl.changeSourceLabel('import_csv') === 'Nhập CSV');
+check('nhãn nguồn undo', cl.changeSourceLabel('undo') === 'Hoàn tác');
+
+if (failed > 0) {
+  console.error(`\n${failed} test FAIL`);
+  process.exit(1);
+}
+console.log('\nTất cả test logic nhật ký sửa PASS');

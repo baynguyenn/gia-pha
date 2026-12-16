@@ -1,0 +1,45 @@
+﻿id,ho_ten,vai_tro,gioi_tinh,doi,id_bo,id_chong,thu_tu,trang_thai,nam_sinh,ngay_mat,ngay_gio_am,thong_tin_chong,nghe_nghiep,noi_cong_tac,hoc_vi,hoc_ham,giai_thuong,so_dien_thoai,dia_chi,ghi_chu,chua_xac_minh,id_me
+D1_001,MẪU VĂN TỔ,xuat_dinh,Nam,1,,,1,da_mat,1780,1/1/1852,1/1,,,,,,,,,Dữ liệu giả họ Mẫu — Cụ Tổ,0,
+D1_001_V1,NGOÀI THỊ MAI,vo_dau,Nu,1,,D1_001,1,da_mat,1783,2/2/1855,2/2,,,,,,,,,Người ngoài họ lấy vào (dữ liệu giả),0,
+D2_001,MẪU VĂN AN KHANG,xuat_dinh,Nam,2,D1_001,,1,da_mat,1805,1/1/1877,1/1,,,,,,,,,Dữ liệu giả họ Mẫu,0,D1_001_V1
+D2_001_V1,NGOÀI THỊ ĐÀO,vo_dau,Nu,2,,D2_001,1,da_mat,1808,2/2/1880,2/2,,,,,,,,,Người ngoài họ lấy vào (dữ liệu giả),0,
+D2_003,MẪU VĂN CƯỜNG,xuat_dinh,Nam,2,D1_001,,2,da_mat,1808,4/4/1880,4/4,,,,,,,,,Nhánh phụ họ Mẫu,0,D1_001_V1
+D2_003_V1,NGOÀI THỊ LAN,vo_dau,Nu,2,,D2_003,1,da_mat,1811,5/5/1883,5/5,,,,,,,,,Người ngoài họ lấy vào (dữ liệu giả),0,
+D2_002,MẪU THỊ BÌNH,con_gai,Nu,2,D1_001,,3,da_mat,1811,3/3/1883,3/3,Chồng ngoài họ mẫu,,,,,,,,Nhánh đứt: không có con cháu ghi trong phả mẫu,0,D1_001_V1
+D3_003,MẪU THỊ HOA,con_gai,Nu,3,D2_001,,1,da_mat,1830,7/7/1902,7/7,,,,,,,,,Dữ liệu giả họ Mẫu,0,D2_001_V1
+D3_001,MẪU VĂN DŨNG,xuat_dinh,Nam,3,D2_001,,2,da_mat,1833,1/1/1905,1/1,,,,,,,,,Dữ liệu giả họ Mẫu,0,D2_001_V1
+D3_001_V1,NGOÀI THỊ CÚC,vo_dau,Nu,3,,D3_001,1,da_mat,1836,2/2/1908,2/2,,,,,,,,,Người ngoài họ lấy vào (dữ liệu giả),0,
+D3_002,MẪU VĂN ĐỨT,xuat_dinh,Nam,3,D2_003,,1,da_mat,1833,6/6/1898,6/6,,,,,,,,,"Nhánh đứt: không vợ, không con trong dữ liệu mẫu",0,D2_003_V1
+D4_002,MẪU THỊ LINH,con_gai,Nu,4,D3_001,,1,da_mat,1855,8/8/1927,8/8,,,,,,,,,Con gái có con nối theo mẹ (dữ liệu giả),0,D3_001_V1
+D4_001,MẪU VĂN HÙNG,xuat_dinh,Nam,4,D3_001,,2,da_mat,1858,1/1/1930,1/1,,,,,,,,,Dữ liệu giả họ Mẫu,0,D3_001_V1
+D4_001_V1,NGOÀI THỊ SEN,vo_dau,Nu,4,,D4_001,1,da_mat,1861,2/2/1933,2/2,,,,,,,,,Người ngoài họ lấy vào (dữ liệu giả),0,
+D5_001,MẪU VĂN KHANG,xuat_dinh,Nam,5,D4_001,,1,da_mat,1883,1/1/1955,1/1,,,,,,,,,Dữ liệu giả họ Mẫu,0,D4_001_V1
+D5_001_V1,NGOÀI THỊ TRÚC,vo_dau,Nu,5,,D5_001,1,da_mat,1886,2/2/1958,2/2,,,,,,,,,Người ngoài họ lấy vào (dữ liệu giả),0,
+D5_002,MẪU VĂN LONG,xuat_dinh,Nam,5,D4_001,,2,da_mat,1886,10/10/1953,10/10,,,,,,,,,"Nhánh phụ, chưa ghi vợ con (dữ liệu giả)",0,D4_001_V1
+D5_003,MẪU THỊ MẬN,con_gai,Nu,5,D4_001,,3,da_mat,1889,11/11/1961,11/11,,,,,,,,,Dữ liệu giả họ Mẫu,0,D4_001_V1
+D5_004,MẪU VĂN NỐI,xuat_dinh,Nam,5,D4_002,,1,da_mat,1880,12/12/1952,12/12,,,,,,,,,Con nối theo mẹ (dữ liệu giả),0,D4_002
+D6_003,MẪU THỊ TÂM,con_gai,Nu,6,D5_001,,1,da_mat,1905,14/1/1977,14/1,,,,,,,,,Dữ liệu giả họ Mẫu,0,D5_001_V1
+D6_001,MẪU VĂN PHÚC,xuat_dinh,Nam,6,D5_001,,2,da_mat,1908,1/1/1980,1/1,,,,,,,,,Dữ liệu giả họ Mẫu,0,D5_001_V1
+D6_001_V1,NGOÀI THỊ QUẾ,vo_dau,Nu,6,,D6_001,1,da_mat,1911,2/2/1983,2/2,,,,,,,,,Người ngoài họ lấy vào (dữ liệu giả),0,
+D6_002,MẪU VĂN THỌ,xuat_dinh,Nam,6,D5_001,,3,da_mat,1911,13/1/1978,13/1,,,,,,,,,Con nuôi (dữ liệu giả),0,D5_001_V1
+D7_003,MẪU VĂN SƠN,xuat_dinh,Nam,7,D6_001,,1,da_mat,1930,16/1/2002,16/1,,,,,,,,,Nhánh phụ họ Mẫu,0,D6_001_V1
+D7_003_V1,NGOÀI THỊ ĐÔNG,vo_dau,Nu,7,,D7_003,1,da_mat,1933,17/1/2005,17/1,,,,,,,,,Người ngoài họ lấy vào (dữ liệu giả),0,
+D7_001,MẪU VĂN VINH,xuat_dinh,Nam,7,D6_001,,2,da_mat,1933,1/1/2005,1/1,,,,,,,,,Dữ liệu giả họ Mẫu — ca nhiều vợ,0,D6_001_V1
+D7_001_V1,NGOÀI THỊ XUÂN,vo_dau,Nu,7,,D7_001,1,da_mat,1936,2/2/2008,2/2,,,,,,,,,Người ngoài họ lấy vào (dữ liệu giả),0,
+D7_001_V2,NGOÀI THỊ HẠ,vo_dau,Nu,7,,D7_001,2,da_mat,1941,8/8/2013,8/8,,,,,,,,,"Vợ hai (dữ liệu giả, ca nhiều vợ)",0,
+D7_001_V3,NGOÀI THỊ THU,vo_dau,Nu,7,,D7_001,3,da_mat,1946,9/9/2018,9/9,,,,,,,,,"Vợ ba (dữ liệu giả, ca nhiều vợ)",0,
+D7_002,MẪU THỊ YẾN,con_gai,Nu,7,D6_001,,3,da_mat,1936,15/1/2008,15/1,,,,,,,,,Dữ liệu giả họ Mẫu,0,D6_001_V1
+D8_004,MẪU VĂN ẨN,xuat_dinh,Nam,8,D7_001,,1,da_mat,,,,,,,,,,,,"Chưa rõ còn sống hay đã mất (dữ liệu giả, cần xác minh)",1,D7_001_V1
+D8_001,MẪU VĂN BÁCH,xuat_dinh,Nam,8,D7_001,,2,con_song,1958,,,,,,,,,,,Dữ liệu giả họ Mẫu,0,D7_001_V1
+D8_001_V1,NGOÀI THỊ NGỌC,vo_dau,Nu,8,,D8_001,1,con_song,1961,,,,,,,,,,,Người ngoài họ lấy vào (dữ liệu giả),0,
+D8_003,MẪU VĂN DƯƠNG,xuat_dinh,Nam,8,D7_001,,3,da_mat,1963,17/1/1986,17/1,,,,,,,,,"LIỆT SỸ (dữ liệu giả) — con vợ hai, không có con",0,D7_001_V2
+D8_002,MẪU THỊ CHÂU,con_gai,Nu,8,D7_001,,4,da_mat,1966,16/1/2020,16/1,,,,,,,,,Con vợ ba (dữ liệu giả),0,D7_001_V3
+D8_006,MẪU THỊ SÔNG,con_gai,Nu,8,D7_003,,1,da_mat,1955,18/1/2023,18/1,,,,,,,,,Dữ liệu giả họ Mẫu,0,D7_003_V1
+D8_005,MẪU VĂN HẢI,xuat_dinh,Nam,8,D7_003,,2,con_song,1958,,,,,,,,,,,Nhánh phụ họ Mẫu,0,D7_003_V1
+D8_005_V1,NGOÀI THỊ HUỆ,vo_dau,Nu,8,,D8_005,1,con_song,1961,,,,,,,,,,,Người ngoài họ lấy vào (dữ liệu giả),0,
+D9_001,MẪU VĂN MINH,xuat_dinh,Nam,9,D8_001,,1,con_song,1983,,,,,,,,,,,Dữ liệu giả họ Mẫu,0,D8_001_V1
+D9_001_V1,NGOÀI THỊ ANH,vo_dau,Nu,9,,D9_001,1,con_song,1986,,,,,,,,,,,Người ngoài họ lấy vào (dữ liệu giả),0,
+D9_003,MẪU VĂN CẢNH,xuat_dinh,Nam,9,D8_001,,2,con_song,1986,,,,,,,,,,,Dữ liệu giả họ Mẫu,0,D8_001_V1
+D9_002,MẪU THỊ BÍCH,con_gai,Nu,9,D8_001,,3,con_song,1989,,,,,,,,,,,Dữ liệu giả họ Mẫu,0,D8_001_V1
+D9_004,MẪU VĂN ĐẠT,xuat_dinh,Nam,9,D8_005,,1,con_song,1983,,,,,,,,,,,Nhánh phụ họ Mẫu,0,D8_005_V1
+D9_005,MẪU THỊ GIANG,con_gai,Nu,9,D8_005,,2,con_song,1986,,,,,,,,,,,Dữ liệu giả họ Mẫu,0,D8_005_V1

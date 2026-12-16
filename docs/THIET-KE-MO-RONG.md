@@ -1,0 +1,245 @@
+# Thiết kế mở rộng gia-pha-tree cho dòng họ (~15 đời)
+
+Bản fork từ `vnvanhan90/gia-pha-tree` (remote `upstream`). Mục tiêu: mỗi người
+trong họ có tài khoản riêng, tự gửi cập nhật; mọi sửa đổi qua duyệt; trưởng chi
+duyệt trong chi của mình để Admin không phải làm một mình.
+
+Quyết định đã chốt (16/12/2026):
+
+- Fork repo rồi mở rộng, không viết lại.
+- Đăng nhập bằng Google hoặc link qua email.
+- Mọi sửa đổi của Thành viên đều qua duyệt.
+- Dữ liệu gốc là sổ phả giấy, chưa số hóa.
+
+## 1. Hiện trạng repo
+
+| Mục | Nhận xét |
+|---|---|
+| Công nghệ | React 19 + Vite + Tailwind 4, Supabase (Postgres, Auth, Storage, Realtime), Vercel. Chạy được trên gói miễn phí. |
+| Tính năng sẵn có | Cây theo đời (có culling, chịu được vài nghìn thẻ), tìm không dấu, tra xưng hô, đề xuất sửa có duyệt, nhật ký sửa kể cả Admin, kiểm quy tắc dữ liệu R1–R9, xác nhận theo chi, nhắc giỗ âm lịch (email), ảnh/ghi âm/lời kể, nhập/xuất CSV 23 cột, in phả đồ 120×240 cm. |
+| Kiểm tra | `npm ci`, `npm test`, `npm run build` đều chạy xanh trên bản gốc (16/12/2026). Bundle JS ~620 kB (gzip 185 kB). |
+| Độ chín | Repo mới (13 commit trong 2 ngày, một tác giả). `useGenealogyStore.ts` dài ~2.600 dòng; `schema.sql` ~1.700 dòng gồm nhiều lớp định nghĩa chồng lên nhau, phần cuối file mới là bản có hiệu lực. |
+| Giấy phép | PolyForm Noncommercial 1.0.0: dòng họ dùng miễn phí, được sửa; không được thu phí hay bán lại. Giữ nguyên `LICENSE` và dòng ghi công tác giả. |
+
+Những chỗ chưa đáp ứng nhu cầu:
+
+1. **Tài khoản dùng chung.** Chỉ có 2 tài khoản Supabase (Admin, Thành viên). Tên
+   người đề xuất và người sửa là chữ tự gõ (`ProposalModal.tsx`, `editorName`),
+   không gắn với người đăng nhập. Vai trò lấy từ `app_metadata.role` gán tay.
+2. **Một mình Admin duyệt.** Việc duyệt chạy trong trình duyệt của Admin rồi ghi
+   qua RPC `save_members` (chỉ Admin). Khi duyệt, app so phiên bản với dữ liệu
+   đang tải trên máy chứ không so với `base_version` lúc người đó đề xuất.
+3. **Một số sửa đổi áp dụng ngay.** Thành viên gán mẹ cho con (`set_child_mother`)
+   có hiệu lực tức thì, không qua hàng chờ.
+4. **In ấn.** Màn hình in khóa ở chế độ cả cây. Cây 15 đời sẽ không vừa khổ
+   120×240 và app báo lỗi. Phần lõi `printExport.ts` đã hỗ trợ in theo chi
+   (`branch`) và theo đời (`oneGen`) nhưng giao diện chưa mở.
+5. **Quy mô.** App tải toàn bộ bảng `members` (giới hạn 5.000 dòng) khi mở. Với
+   2.000–3.000 người vẫn ổn; chưa đo thời gian thực.
+
+## 2. Mô hình quyền mới
+
+| Vai trò | Xem cây | Gửi đề xuất | Sửa trực tiếp | Duyệt đề xuất | Xóa người | Duyệt tài khoản |
+|---|---|---|---|---|---|---|
+| Chờ duyệt | không | không | không | không | không | không |
+| Thành viên | cả cây | có | không | không | không | không |
+| Trưởng chi | cả cây | có | trong chi | trong chi | không | người xin vào chi mình |
+| Admin | cả cây | có | tất cả | tất cả | có | tất cả |
+
+**Chi** = một người gốc + con cháu (qua `id_bo`, và `id_me` với ca con nối theo mẹ)
++ vợ/chồng của họ (qua `id_chong`). Một trưởng chi có thể quản lý nhiều gốc.
+Code hiện có hàm tương tự ở `src/utils/confirmation.ts` (`descendantIds`); bản
+mới tính ở phía server để quyền không phụ thuộc trình duyệt.
+
+**Đã xác nhận (16/12/2026):**
+
+- Trưởng chi sửa trực tiếp trong chi mình không cần người khác duyệt (vẫn ghi
+  nhật ký, Admin hoàn tác được).
+- Hai thao tác của Thành viên vẫn áp dụng ngay vì không đổi dữ liệu gia phả: bấm
+  "Thông tin đúng" (xác nhận) và đổi ảnh đại diện (có nhật ký).
+- "Gán mẹ cho con" của Thành viên chuyển thành đề xuất.
+- Chỉ Admin được xóa người, và chỉ Admin được tách một người khỏi cây (bỏ trống
+  `id_bo`). Trưởng chi đổi quan hệ thì người được nối tới phải nằm trong chi.
+
+## 3. Đăng nhập và tài khoản
+
+Luồng: bấm "Đăng nhập bằng Google" hoặc nhập email nhận link → lần đầu vào thấy
+màn hình "Chờ duyệt" với ô giới thiệu (họ tên, con/cháu của ai, đời thứ mấy, số
+điện thoại nếu muốn) → trưởng chi hoặc Admin duyệt, gắn tài khoản với một người
+trên cây, đặt vai trò → người đó vào được app.
+
+- Bảng `accounts`: `user_id` (khóa, trỏ `auth.users`), `email`, `ho_ten`,
+  `gioi_thieu`, `member_id` (người trên cây), `role`
+  (`member` | `truong_chi` | `admin`), `branch_roots text[]`, `status`
+  (`cho_duyet` | `hoat_dong` | `khoa`), `approved_by`, `approved_at`, `created_at`.
+- Trigger trên `auth.users` tạo hàng `cho_duyet` khi có người đăng nhập lần đầu.
+  Phải bật "Allow new users to sign up" trong Supabase; người lạ đăng nhập được
+  nhưng chỉ thấy màn hình chờ duyệt, RLS chặn mọi dữ liệu.
+- `current_role_name()` đọc từ bảng `accounts` thay cho `app_metadata.role`. Trưởng
+  chi trả về `member` để các policy cũ vẫn chạy; quyền thêm đi qua hàm riêng
+  `my_branch_roots()` / `in_my_branch(member_id)`.
+- Danh tính người sửa lấy ở server: trigger ghi `actor_user_id`, `actor_name`
+  vào `member_changes` và `pending_requests`, ghi đè tên tự gõ. Ô "Họ tên người
+  gửi" thành ô tự điền, không sửa được.
+- **Email:** SMTP mặc định của Supabase chỉ để thử, giới hạn rất ít email mỗi
+  giờ. Muốn đăng nhập bằng link email cho cả họ phải cấu hình SMTP riêng: một
+  Gmail riêng của họ + mật khẩu ứng dụng, hoặc Resend + tên miền riêng. Đăng
+  nhập Google không cần bước này.
+
+## 4. Thay đổi database (giai đoạn 1 — đã làm)
+
+Không sửa `supabase/schema.sql` gốc (để còn kéo bản cập nhật từ upstream). File
+mới `supabase/migrations/100_tai_khoan_ca_nhan.sql`, chạy sau `schema.sql`:
+
+1. **Bảng `accounts`** + trigger trên `auth.users` tạo hàng `cho_duyet` khi đăng
+   nhập lần đầu (lấy tên từ Google). Một người trên cây gắn tối đa một tài khoản.
+   Không ai ghi thẳng bảng; mọi thay đổi qua RPC: `my_account`,
+   `update_my_intro`, `approve_account`, `set_account_role`,
+   `set_account_status`, `bootstrap_admin` (chỉ chạy từ SQL Editor). Luôn còn ít
+   nhất một Admin hoạt động. Phải có họ tên mới được duyệt (tên này hiện trong
+   nhật ký, thiếu thì lộ email); đã duyệt rồi thì không tự đổi họ tên được nữa
+   (chống mạo danh), chỉ đổi được lời giới thiệu và số điện thoại.
+2. **Hàm vai trò:** `my_role()` trả `admin` / `truong_chi` / `member` / rỗng.
+   `current_role_name()` viết lại để đọc từ `accounts` (trưởng chi trả `member`,
+   nên mọi policy cũ giữ nguyên). Phạm vi chi: `branch_member_ids(roots)` (CTE đệ
+   quy), `in_my_branch(id)`, `request_in_my_branch(target, changes)`.
+3. **Cổng phạm vi `members_scope_guard`** (trigger BEFORE trên `members`): mọi
+   đường ghi đều đi qua, gồm `save_members`, `confirm_member`,
+   `set_child_mother` và ghi thẳng bảng. Admin: tự do. Trưởng chi: chỉ người
+   trong chi, quan hệ mới phải trỏ vào trong chi, không xóa, không tách khỏi
+   cây. Thành viên: mọi thứ phải gửi đề xuất (nên "gán mẹ cho con" của Thành
+   viên bị chặn). Riêng bấm "Thông tin đúng" (chỉ đổi các cột xác nhận) thì
+   Thành viên và trưởng chi làm được với bất kỳ ai, như bản gốc. Tên người sửa
+   (`last_changed_by`) luôn ghi theo tài khoản đăng nhập.
+4. **`save_members`:** vá đúng một điều kiện trong thân hàm hiện có (từ "chỉ
+   Admin" thành "Admin hoặc trưởng chi") thay vì chép lại ~300 dòng. Upstream đổi
+   điều kiện đó thì migration báo lỗi ngay, không lặng lẽ mở quyền.
+5. **`pending_requests`:** thêm `requested_by`, `decided_by`, `decided_at`.
+   Trigger ép người gửi = người đăng nhập (tên tự gõ bị ghi đè) và trạng thái
+   ban đầu = `PENDING`. Thành viên đọc đề xuất của mình; trưởng chi đọc và chỉ
+   được đổi trạng thái (duyệt/từ chối) đề xuất trong chi, kể cả đề xuất thêm
+   người mới có bố/mẹ/chồng trong chi.
+6. **`member_changes.actor_user_id`:** nhật ký sửa ghi mã tài khoản thật.
+7. **Tài khoản dùng chung kiểu cũ** (gán `app_metadata.role`) vẫn chạy để app
+   hiện tại không gãy trong lúc chuyển sang giao diện mới. Khi cả họ đã dùng tài
+   khoản riêng, xóa hai tài khoản cũ trong Supabase Auth.
+
+**Test:** `scripts/test-tai-khoan.mjs`, 76 kiểm tra trên PGlite (Postgres chạy
+trong Node, không cần Docker), đã đưa vào `npm test` cùng
+`test-gan-me-thanh-vien.mjs` có sẵn. `@electric-sql/pglite` thêm vào
+devDependencies. Bao gồm: chạy lại
+schema + migration nhiều lần; người chờ duyệt không đọc được gì; trưởng chi
+sửa/thêm trong chi được, ngoài chi bị chặn; không tách được người gốc khỏi
+cây; Thành viên không lưu trực tiếp; giả mạo người gửi đề xuất bị ghi đè; trưởng
+chi chỉ duyệt đề xuất trong chi và không sửa được nội dung đề xuất; khóa/mở
+khóa; không hạ hoặc khóa Admin cuối cùng.
+
+**Chưa làm (giai đoạn 4):** khi duyệt, so với `base_version` lúc đề xuất (hồ
+sơ đã đổi sau đó thì hiện màn hình so sánh thay vì ghi đè).
+
+**Chưa kiểm trên Supabase thật.** PGlite giả lập `auth.jwt()`, `auth.uid()`,
+`auth.users`; Supabase thật cần chạy thử khi có project (giai đoạn 2).
+
+**Hai test PGlite cũ** (`test-save-members.mjs`, `test-xac-nhan-migration.mjs`)
+trỏ tới file migration không có trong repo gốc nên không chạy được; giữ
+nguyên, không đưa vào `npm test`.
+
+### Cài phần mở rộng lên Supabase
+
+1. SQL Editor: chạy `supabase/schema.sql` (nếu chưa), rồi
+   `supabase/migrations/100_tai_khoan_ca_nhan.sql`.
+2. Authentication → Sign In / Providers: **bật** "Allow new users to sign up"
+   (khác README gốc), bật Google; người lạ đăng nhập chỉ thấy màn chờ duyệt.
+3. Người làm Admin đăng nhập app một lần, rồi trong SQL Editor chạy:
+   `select public.bootstrap_admin('email-cua-admin');`
+4. Mỗi lần chạy lại `schema.sql` phải chạy lại file migration.
+
+## 4b. Đăng nhập (giai đoạn 2 — đã làm, chưa chạy với Supabase thật)
+
+- **Màn đăng nhập** (`src/components/AccountScreens.tsx`): nút "Đăng nhập bằng
+  Google"; ô email nhận email có **cả link lẫn mã số**. Gõ mã thì đăng nhập
+  được trên máy khác với máy mở email (người lớn tuổi hay đọc email trên điện
+  thoại). Có nút gửi lại sau 60 giây. Lỗi Supabase (gửi quá nhiều, mã hết hạn,
+  mất mạng, lỗi trả về trên URL sau khi chuyển hướng) báo bằng tiếng Việt.
+- **Màn chờ duyệt**: điền họ tên, "con/cháu của ai", số điện thoại (không bắt
+  buộc); tự kiểm tra lại mỗi 30 giây, được duyệt thì vào thẳng gia phả.
+- **Màn bị khóa** và đăng xuất.
+- **Vai trò** lấy từ RPC `my_account()`; project chưa chạy migration thì lùi về
+  `app_metadata.role` như bản gốc. Trưởng chi tạm dùng giao diện Thành viên
+  (quyền sửa/duyệt trong chi đã có ở server, giao diện riêng ở giai đoạn 4).
+- **Tải lại dữ liệu khi quyền đổi.** Bản gốc chỉ tải dữ liệu một lần lúc mở
+  trang. Giờ app tải lại mỗi khi đăng nhập, được duyệt, bị khóa hoặc đăng
+  xuất, và không tải gì khi chưa có quyền.
+- **Đăng nhập mật khẩu dùng chung** chỉ còn hiện (dòng chữ nhỏ dưới màn đăng
+  nhập) khi còn đặt `VITE_ADMIN_EMAIL` / `VITE_MEMBER_EMAIL`.
+- Hướng dẫn cài Supabase + Google OAuth + mẫu email: `docs/CAI-DAT-SUPABASE.md`.
+- Test: `scripts/test-account-client.ts` (25 kiểm tra phần xử lý tài khoản).
+
+## 5. Thay đổi giao diện
+
+- Màn đăng nhập: "Đăng nhập bằng Google", "Nhận link qua email".
+- Màn chờ duyệt + ô giới thiệu.
+- Màn quản lý tài khoản: duyệt, gắn người trên cây, đặt vai trò, chọn gốc chi,
+  khóa tài khoản. Trưởng chi chỉ thấy người xin vào chi mình.
+- Hàng chờ duyệt mở cho trưởng chi, lọc theo chi. Nút sửa trực tiếp hiện theo
+  hàm `canEdit(member)` thay cho `role === 'admin'` (khoảng 30 chỗ trong
+  `App.tsx`, `MemberDetailDrawer.tsx`, `MemberMediaSections.tsx`...).
+- Màn in: chọn phạm vi "Cả cây / Theo chi / Một đời".
+- Đổi tên họ, ảnh tiêu đề, biểu tượng theo dòng họ.
+
+## 6. Nhập dữ liệu từ phả giấy
+
+1. **Khung:** Admin nhập đời 1 đến đầu các chi bằng file CSV 23 cột
+   (`data/gia-pha-mau.csv` làm mẫu), kiểm bằng `npm run validate -- <file>`, rồi
+   nhập qua màn hình So sánh. Claude có thể chép từ ảnh chụp trang phả sang CSV;
+   phả chữ Hán Nôm thì cần người đọc được đối chiếu lại.
+2. **Nhánh:** phân trưởng chi, mỗi trưởng chi nhập tiếp nhánh mình ngay trên app.
+3. **Bổ sung:** mời con cháu đăng nhập, gửi đề xuất (năm sinh, nghề, ngày giỗ,
+   ảnh...), trưởng chi duyệt.
+
+File dữ liệu thật để trong `data/` (đã nằm trong `.gitignore`, không đẩy lên
+GitHub).
+
+## 7. Hạ tầng, chi phí, dữ liệu cá nhân
+
+- **Supabase Free:** 500 MB database, 1 GB lưu file (ảnh đã nén về 1024–1600 px,
+  đủ vài nghìn ảnh), tự tạm dừng sau 7 ngày không truy cập (repo có lịch
+  `/api/keep-alive` hằng ngày). Gói Free không kèm bản sao lưu tải về được, nên
+  cần xuất CSV định kỳ hoặc thêm lịch sao lưu tự động.
+- **Vercel Hobby:** dùng cho mục đích phi thương mại, đủ cho một họ.
+- **Tên miền riêng:** không bắt buộc (dùng `ten-ho.vercel.app`), cần nếu gửi
+  email qua Resend.
+- **Dữ liệu cá nhân:** số điện thoại, địa chỉ của người còn sống thuộc phạm vi
+  Luật Bảo vệ dữ liệu cá nhân (hiệu lực 01/01/2026). Đề xuất: chỉ hiện SĐT/địa
+  chỉ cho chính người đó, trưởng chi và Admin; ghi rõ mục đích ở màn chờ duyệt.
+
+## 8. Lộ trình
+
+| Giai đoạn | Nội dung | Cần bạn |
+|---|---|---|
+| 0 (xong) | Fork vào máy, chạy build/test bản gốc | |
+| 1 (xong, chưa chạy trên Supabase thật) | Database: bảng tài khoản, vai trò, phạm vi chi, test PGlite | |
+| 2 (code xong, chờ chạy với Supabase thật) | Đăng nhập Google/email, màn chờ duyệt, store đọc vai trò từ tài khoản | Project Supabase, OAuth Google |
+| 3 | Quản lý tài khoản, phân trưởng chi | |
+| 4 | Duyệt theo chi, danh tính người gửi, sửa theo phạm vi | |
+| 5 | In theo chi / theo đời | |
+| 6 | Triển khai Vercel, SMTP, sao lưu, hướng dẫn trưởng chi | Tài khoản Vercel, Gmail riêng |
+| Song song | Nhập dữ liệu từ phả giấy | Ảnh chụp/scan sổ phả |
+
+## 9. Bạn cần chuẩn bị (tài khoản do bạn tự tạo)
+
+- **GitHub:** một repo riêng (private) để lưu bản fork.
+- **Supabase:** project mới, vùng Singapore.
+- **Google Cloud Console:** OAuth client cho nút đăng nhập Google (sẽ hướng dẫn
+  từng bước ở giai đoạn 2).
+- **Vercel:** để đưa app lên mạng.
+- **Gmail riêng cho app** (nếu dùng đăng nhập bằng link email và nhắc giỗ).
+- **Ảnh chụp/scan sổ phả**, mỗi trang một ảnh, đủ sáng.
+
+## Ghi chú kỹ thuật
+
+- Theo dõi bản gốc: `git fetch upstream` rồi merge. Thay đổi của mình gom trong
+  file migration riêng và sửa tối thiểu vào file gốc để merge ít xung đột.
+- Thư mục nằm trong OneDrive: `node_modules` (143 MB, ~7.100 file) sẽ bị
+  OneDrive đồng bộ. npm không chấp nhận `node_modules` là junction trỏ ra ngoài
+  (đã thử, npm xóa junction rồi cài vào thư mục thật).

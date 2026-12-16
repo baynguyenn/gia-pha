@@ -1,0 +1,87 @@
+import React from 'react';
+import { PersonSymbols, SYMBOL_LEGEND } from '../utils/genealogyRules';
+
+const base =
+  'inline-flex items-center justify-center shrink-0 rounded border font-bold leading-none';
+
+/**
+ * Cụm huy hiệu ký hiệu gia phả, hiển thị cạnh tên người:
+ *  M  = đã mất (mọi người đã mất — thay chữ "Đã mất" trên thẻ, anh dặn 11/12 13:45)
+ *  ✿ đỏ = con dâu · ✿ xanh = con gái
+ *  ★ đỏ = con trưởng · ★ viền vàng = đích tôn
+ *  ?  = chưa xác minh
+ * Dùng chung cho ô cây, bảng chi tiết và (sau này) bản in.
+ */
+export function SymbolBadges({ symbols }: { symbols: PersonSymbols }) {
+  return (
+    <span className="inline-flex items-center gap-0.5 shrink-0" aria-label="Ký hiệu gia phả">
+      {symbols.isDeceased && (
+        <span
+          className={`${base} px-0.5 py-px text-[9px] bg-amber-100 text-amber-800 border-amber-300`}
+          title="Đã mất"
+        >
+          M
+        </span>
+      )}
+      {symbols.flower === 'red' && (
+        <span
+          className={`${base} px-0.5 py-px text-[9px] bg-red-100 text-red-700 border-red-300`}
+          title="Con dâu"
+        >
+          ✿
+        </span>
+      )}
+      {symbols.flower === 'blue' && (
+        <span
+          className={`${base} px-0.5 py-px text-[9px] bg-blue-100 text-blue-700 border-blue-300`}
+          title="Con gái"
+        >
+          ✿
+        </span>
+      )}
+      {symbols.isEldestSon && (
+        <span
+          className={`${base} px-0.5 py-px text-[9px] ${
+            symbols.isDirectGrandson
+              ? 'bg-amber-100 text-red-700 border-amber-400'
+              : 'bg-red-100 text-red-700 border-red-300'
+          }`}
+          title={
+            symbols.isDirectGrandson
+              ? 'Đích tôn (con trưởng của con trưởng)'
+              : 'Con trưởng'
+          }
+        >
+          ★
+        </span>
+      )}
+      {symbols.needsVerification && (
+        <span
+          className={`${base} px-0.5 py-px text-[9px] bg-amber-100 text-amber-800 border-amber-400`}
+          title="Chưa xác minh — cần các cụ xác nhận"
+        >
+          ?
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Bảng chú giải ký hiệu — đặt ở đầu cây (khi mở rộng phần đầu) và đầu bản in. */
+export function SymbolLegend() {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-amber-100/90">
+      <span className="font-bold text-amber-200">Ký hiệu:</span>
+      {SYMBOL_LEGEND.map((item) => (
+        <span key={item.label} className="inline-flex items-center gap-1">
+          <span
+            className={`inline-flex items-center justify-center w-4 h-4 rounded border border-amber-300/60 bg-white/10 font-bold text-[10px] ${item.cls ?? ''}`}
+          >
+            {item.symbol}
+          </span>
+          {item.label}
+        </span>
+      ))}
+    </div>
+  );
+}

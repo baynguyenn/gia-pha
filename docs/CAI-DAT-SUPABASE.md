@@ -1,0 +1,117 @@
+# Cài đặt Supabase và đăng nhập Google / email
+
+Làm một lần cho dòng họ. Các tài khoản (Supabase, Google Cloud) do bạn tự tạo
+và tự giữ mật khẩu. Thứ cần gửi lại cho Claude chỉ có **Project URL** và
+**anon / publishable key** (hai giá trị này vốn nằm công khai trong mã chạy
+trên trình duyệt). Tuyệt đối không gửi mật khẩu database, `service_role` key
+hay Client Secret của Google.
+
+## 1. Tạo project Supabase
+
+1. Vào https://supabase.com, đăng nhập (dùng GitHub `baynguyenn` cho nhanh).
+2. **New project**:
+   - Name: `gia-pha`
+   - Database password: bấm Generate, **lưu vào nơi an toàn**.
+   - Region: **Southeast Asia (Singapore)**.
+   - Plan: Free.
+3. Chờ project tạo xong (1–2 phút).
+
+## 2. Chạy SQL
+
+**SQL Editor → New query**, lần lượt:
+
+1. Dán toàn bộ `supabase/schema.sql`, bấm **Run**.
+2. New query, dán toàn bộ `supabase/migrations/100_tai_khoan_ca_nhan.sql`,
+   bấm **Run**.
+
+Cả hai phải báo "Success. No rows returned".
+
+## 3. Lấy URL và key cho app
+
+**Project Settings → API Keys** (hoặc **Data API**):
+
+- **Project URL**: dạng `https://abcdxyz.supabase.co`
+- **anon / publishable key**: chuỗi dài bắt đầu bằng `eyJ...` hoặc
+  `sb_publishable_...`
+
+Gửi hai giá trị này cho Claude (hoặc tự tạo file `.env` ở thư mục gốc dự án):
+
+```
+VITE_SUPABASE_URL=https://abcdxyz.supabase.co
+VITE_SUPABASE_ANON_KEY=...
+```
+
+## 4. Bật đăng nhập
+
+**Authentication → Sign In / Providers**:
+
+- **Allow new users to sign up**: **BẬT** (khác README gốc). Người lạ đăng
+  nhập được nhưng chỉ thấy màn hình chờ duyệt, không xem được dữ liệu.
+- **Email**: bật. "Confirm email" để mặc định.
+- **Google**: bật sau khi làm xong mục 5.
+
+**Authentication → URL Configuration**:
+
+- **Site URL**: `http://localhost:5173` (đổi thành địa chỉ Vercel ở giai
+  đoạn 6).
+- **Redirect URLs**: thêm `http://localhost:5173/**`
+
+## 5. Tạo OAuth client trên Google Cloud (cho nút "Đăng nhập bằng Google")
+
+1. Vào https://console.cloud.google.com, tạo project mới, ví dụ `gia-pha`.
+2. **APIs & Services → OAuth consent screen** (hoặc **Google Auth Platform**):
+   - User type: **External**.
+   - App name: `Gia phả họ ...`; User support email và Developer contact:
+     email của bạn.
+   - Scopes: không cần thêm (mặc định email, profile, openid).
+   - Xong thì vào **Audience / Publishing status**, bấm **Publish app**
+     (chuyển sang In production). Nếu để "Testing" thì chỉ những email bạn
+     thêm tay mới đăng nhập được. Với 3 scope cơ bản, Google không bắt xác
+     minh ứng dụng.
+3. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
+   - Application type: **Web application**.
+   - Authorized JavaScript origins: `http://localhost:5173`
+   - Authorized redirect URIs: `https://<project-ref>.supabase.co/auth/v1/callback`
+     (lấy đúng địa chỉ hiện ở ô "Callback URL" trong trang Google provider của
+     Supabase).
+4. Chép **Client ID** và **Client secret**, dán vào **Supabase →
+   Authentication → Sign In / Providers → Google**, bấm Save.
+
+## 6. Mẫu email đăng nhập (để nhập mã 6 số)
+
+Người lớn tuổi hay mở email trên điện thoại nhưng xem gia phả trên máy tính:
+bấm link thì đăng nhập trên điện thoại, còn gõ mã 6 số thì đăng nhập được
+ngay trên máy tính. App hỗ trợ cả hai, nhưng email phải có mã.
+
+**Authentication → Emails → Templates**, sửa **Magic Link** và **Confirm
+signup**:
+
+Subject: `Mã đăng nhập Gia phả`
+
+```html
+<h2>Đăng nhập Gia phả dòng họ</h2>
+<p>Mã đăng nhập của bạn: <strong style="font-size:22px">{{ .Token }}</strong></p>
+<p>Hoặc bấm vào đây: <a href="{{ .ConfirmationURL }}">Đăng nhập</a></p>
+<p>Mã và link có hiệu lực trong 1 giờ. Nếu bạn không yêu cầu, hãy bỏ qua email này.</p>
+```
+
+**Giới hạn:** hộp thư mặc định của Supabase chỉ gửi được vài email mỗi giờ,
+đủ để thử. Trước khi mời cả họ phải cấu hình SMTP riêng (Gmail riêng của họ
+hoặc Resend) ở **Authentication → Emails → SMTP Settings** (giai đoạn 6).
+
+## 7. Tạo Admin đầu tiên
+
+1. Chạy app, đăng nhập bằng Google (hoặc email) của người làm Admin. App sẽ
+   hiện màn hình "Chờ duyệt": điền họ tên rồi lưu.
+2. Supabase **SQL Editor**, chạy (thay email):
+
+   ```sql
+   select public.bootstrap_admin('email-cua-admin@gmail.com');
+   ```
+
+3. Quay lại app, bấm "Kiểm tra lại": vào thẳng gia phả với quyền Admin.
+
+## Khi chạy lại schema.sql
+
+Mỗi lần chạy lại `supabase/schema.sql` (ví dụ khi lấy bản cập nhật từ repo
+gốc) phải chạy lại `supabase/migrations/100_tai_khoan_ca_nhan.sql`.

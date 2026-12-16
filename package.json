@@ -1,0 +1,32 @@
+{
+  "name": "gia-pha-tree",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Ứng dụng gia phả dòng tộc (bản chia sẻ, dữ liệu mẫu)",
+  "scripts": {
+    "dev": "vite",
+    "validate": "node scripts/validate-csv.mjs",
+    "build": "node scripts/validate-csv.mjs && tsc -b && vite build",
+    "test": "node scripts/run-tests.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.1",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@tailwindcss/vite": "^4.0.9",
+    "@types/node": "^22.13.5",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "dotenv": "^16.4.7",
+    "tailwindcss": "^4.0.9",
+    "typescript": "~5.7.2",
+    "vite": "^6.2.0"
+  }
+}

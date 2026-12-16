@@ -1,0 +1,2760 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import rawBundledCsv from '../../data/gia-pha-mau.csv?raw';
+import type { Session } from '@supabase/supabase-js';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { loginEmailFor, missingLoginEmailVar } from '../lib/loginAccounts';
+import {
+  authErrorFromUrl,
+  authRedirectUrl,
+  friendlyAuthError,
+  isMissingAccountRpc,
+  isValidEmail,
+  normalizeAccount,
+  uiRoleFromEffective,
+  uiRoleFromLegacy,
+} from '../lib/account';
+import {
+  AccountInfo,
+  AppSettings,
+  CSV_COLUMNS,
+  ChangeContext,
+  ChangeSource,
+  CsvColumnKey,
+  FieldDelta,
+  Member,
+  MemberChange,
+  MemberConfirmation,
+  MemberMedia,
+  MemberStory,
+  PendingRequest,
+  UndoAction,
+  UserRole,
+  XacNhanStatus,
+} from '../types/genealogy';
+import { parseMembersCsv } from '../utils/csv';
+import {
+  CHANGE_CONTEXT_COLUMNS,
+  isMissingChangeContextColumnError,
+  isMissingMemberChangesTableError,
+  loadEditorName,
+  makeChangeContext,
+  newBatchId,
+  saveEditorName,
+  changeContextColumns,
+} from '../utils/changeLog';
+import { reassignThuTuByAge, syncSpouseNoteName, canonicalWifeOfNote, canonicalSpouseLabelNote } from '../utils/genealogyRules';
+import { motherConfirmRows } from '../utils/motherProposal';
+import type { SelectedWritePlan } from '../utils/diffCompare';
+import { compressImage, deleteMediaFile, resolveMediaUrls, signedMediaUrl, uploadMediaFile } from '../utils/media';
+import {
+  confirmBoi,
+  disputesForMember,
+  evaluateConfirmationState,
+  LY_DO_SUA_SAU_XAC_NHAN,
+  revokeBoi,
+  untickIfEditedAfterConfirm,
+} from '../utils/confirmation';
+import {
+  GioRemindDays,
+  loadGioRemindDays,
+  loadGioSelected,
+  saveGioRemindDays,
+  saveGioSelected,
+} from '../utils/gioReminder';
+
+// Khóa localStorage của bản mẫu.
+const LS_MEMBERS_KEY = 'gia_pha_mau_members_v3';
+const LS_REQUESTS_KEY = 'gia_pha_mau_requests_v3';
+const LS_SETTINGS_KEY = 'gia_pha_mau_settings_v2';
+const LS_ROLE_KEY = 'gia_pha_mau_role_v1';
+
+const DEFAULT_SETTINGS: AppSettings = {
+  id: 'default',
+  reminder_email: '',
+  reminder_days_before: 3,
+  ten_ho: 'MẪU',
+  cau_doi_trai: 'Phúc Đức Tổ Tiên Gieo Trồng Từ Kiếp Trước',
+  cau_doi_phai: 'Nhân Tâm Con Cháu Bồi Đắp Mãi Về Sau',
+};
+
+/** Chuẩn hóa 1 hàng app_settings (từ Supabase / localStorage / realtime). */
+function normalizeSettings(row: any): AppSettings {
+  const days = Number(row?.reminder_days_before);
+  return {
+    id: 'default',
+    reminder_email: typeof row?.reminder_email === 'string' ? row.reminder_email : '',
+    reminder_days_before: Number.isFinite(days) ? Math.min(30, Math.max(0, Math.round(days))) : 3,
+    ten_ho: typeof row?.ten_ho === 'string' ? row.ten_ho : 'MẪU',
+    cau_doi_trai: typeof row?.cau_doi_trai === 'string' ? row.cau_doi_trai : 'Phúc Đức Tổ Tiên Gieo Trồng Từ Kiếp Trước',
+    cau_doi_phai: typeof row?.cau_doi_phai === 'string' ? row.cau_doi_phai : 'Nhân Tâm Con Cháu Bồi Đắp Mãi Về Sau',
+    updated_at: row?.updated_at,
+  };
+}
+
+function normalizeMediaRow(row: any): MemberMedia {
+  return {
+    id: String(row.id ?? ''),
+    member_id: String(row.member_id ?? ''),
+    kind: ['avatar', 'photo', 'audio'].includes(row.kind) ? row.kind : 'photo',
+    url: String(row.url ?? ''),
+    caption: String(row.caption ?? ''),
+    created_at: String(row.created_at ?? ''),
+  };
+}
+
+function normalizeStoryRow(row: any): MemberStory {
+  return {
+    id: String(row.id ?? ''),
+    member_id: String(row.member_id ?? ''),
+    title: String(row.title ?? ''),
+    content: String(row.content ?? ''),
+    audio_url: String(row.audio_url ?? ''),
+    created_at: String(row.created_at ?? ''),
+  };
+}
+
+function stripToDbMember(m: Member, ctx?: ChangeContext) {
+  return {
+    id: m.id,
+    ho_ten: m.ho_ten,
+    vai_tro: m.vai_tro,
+    gioi_tinh: m.gioi_tinh,
+    doi: Number(m.doi) || 1,
+    id_bo: m.id_bo ?? '',
+    id_chong: m.id_chong ?? '',
+    thu_tu: Number(m.thu_tu) || 1,
+    trang_thai: m.trang_thai,
+    nam_sinh: m.nam_sinh ?? '',
+    ngay_mat: m.ngay_mat ?? '',
+    ngay_gio_am: m.ngay_gio_am ?? '',
+    thong_tin_chong: m.thong_tin_chong ?? '',
+    nghe_nghiep: m.nghe_nghiep ?? '',
+    noi_cong_tac: m.noi_cong_tac ?? '',
+    hoc_vi: m.hoc_vi ?? '',
+    hoc_ham: m.hoc_ham ?? '',
+    giai_thuong: m.giai_thuong ?? '',
+    so_dien_thoai: m.so_dien_thoai ?? '',
+    dia_chi: m.dia_chi ?? '',
+    ghi_chu: m.ghi_chu ?? '',
+    chua_xac_minh: m.chua_xac_minh === true,
+    id_me: m.id_me ?? '',
+    // Mục 4: trạng thái xác nhận cả họ (chưa chạy migration thì đường ghi
+    // tự bỏ 3 cột này như id_me — xem upsertMemberRowsToSupabase).
+    xac_nhan: m.xac_nhan ?? 'chua',
+    xac_nhan_boi: m.xac_nhan_boi ?? '',
+    xac_nhan_luc: m.xac_nhan_luc ?? null,
+    version: Math.max(1, Number(m.version) || 1),
+    updated_at: new Date().toISOString(),
+    // Ngữ cảnh nhật ký sửa: trigger chép sang member_changes.
+    ...(ctx ? changeContextColumns(ctx) : {}),
+  };
+}
+
+export interface MemberWriteResult {
+  /** Phải bỏ id_me vì Supabase chưa có cột mẹ. */
+  droppedIdMe: boolean;
+  /** Phải bỏ 5 cột ngữ cảnh vì chưa chạy migration nhật ký sửa. */
+  droppedChangeContext: boolean;
+  /** Phải bỏ 3 cột xac_nhan vì chưa chạy migration mục 4. */
+  droppedXacNhan: boolean;
+}
+
+export const XAC_NHAN_NOT_ACTIVATED_MSG =
+  'Xác nhận cả họ chưa kích hoạt — cần chạy migration-2026-12-12-xac-nhan.sql trên Supabase (sau migration mục 2+3).';
+
+export const XAC_NHAN_COLUMNS = ['xac_nhan', 'xac_nhan_boi', 'xac_nhan_luc'] as const;
+
+/** Lỗi Supabase có phải do chưa có cột/bảng xác nhận cả họ (chưa chạy migration mục 4)? */
+export function isMissingConfirmationError(error: {
+  message?: string;
+  code?: string;
+} | null | undefined): boolean {
+  if (!error) return false;
+  const msg = error.message ?? '';
+  return (
+    /xac_nhan|member_confirmations/.test(msg) &&
+    (error.code === 'PGRST204' ||
+      error.code === 'PGRST205' ||
+      error.code === '42703' ||
+      error.code === '42P01' ||
+      /column|schema cache|does not exist|could not find/i.test(msg))
+  );
+}
+
+/** Lệch version: dữ liệu đã đổi trên máy khác kể từ lúc đọc/so sánh. */
+export class VersionConflictError extends Error {
+  conflictIds: string[];
+  constructor(conflictIds: string[]) {
+    super(
+      `Dữ liệu đã đổi trên máy khác (${conflictIds.join(', ')}). Chưa ghi các dòng này — hãy xem lại màn hình So sánh với bản mới nhất.`,
+    );
+    this.name = 'VersionConflictError';
+    this.conflictIds = conflictIds;
+  }
+}
+
+export interface ExportRecord {
+  fileName: string;
+  peopleCount: number;
+  changesCount: number;
+  exportedBy: string;
+  /** Ghi chú xuất bản cuối (lý do người chưa xác nhận) — cột exports.note, mục 4. */
+  note?: string;
+}
+
+const LS_LAST_EXPORT_KEY = 'gia_pha_last_export_at_v1';
+
+export interface MemberChangesResult {
+  /** false = chưa có bảng member_changes (chưa chạy migration) hoặc chưa nối Supabase. */
+  available: boolean;
+  rows: MemberChange[];
+}
+
+function normalizeMemberChangeRow(row: any): MemberChange {
+  return {
+    id: String(row.id ?? ''),
+    member_id: String(row.member_id ?? ''),
+    field: String(row.field ?? ''),
+    old_value: row.old_value === null || row.old_value === undefined ? null : String(row.old_value),
+    new_value: row.new_value === null || row.new_value === undefined ? null : String(row.new_value),
+    changed_by: String(row.changed_by ?? ''),
+    source: String(row.source ?? ''),
+    request_id: row.request_id ? String(row.request_id) : null,
+    confirmed_by: String(row.confirmed_by ?? ''),
+    batch_id: row.batch_id ? String(row.batch_id) : null,
+    created_at: String(row.created_at ?? ''),
+  };
+}
+
+function normalizeMemberRow(row: any): Member {
+  return {
+    id: String(row.id ?? '').trim(),
+    ho_ten: String(row.ho_ten ?? '').trim(),
+    vai_tro: ['xuat_dinh', 'vo_dau', 'con_gai'].includes(row.vai_tro) ? row.vai_tro : 'xuat_dinh',
+    gioi_tinh: row.gioi_tinh === 'Nu' ? 'Nu' : 'Nam',
+    doi: Math.max(1, Number(row.doi) || 1),
+    id_bo: String(row.id_bo ?? '').trim(),
+    id_chong: String(row.id_chong ?? '').trim(),
+    thu_tu: Math.max(1, Number(row.thu_tu) || 1),
+    trang_thai: row.trang_thai === 'da_mat' ? 'da_mat' : 'con_song',
+    nam_sinh: String(row.nam_sinh ?? '').trim(),
+    ngay_mat: String(row.ngay_mat ?? '').trim(),
+    ngay_gio_am: String(row.ngay_gio_am ?? '').trim(),
+    thong_tin_chong: String(row.thong_tin_chong ?? '').trim(),
+    nghe_nghiep: String(row.nghe_nghiep ?? '').trim(),
+    noi_cong_tac: String(row.noi_cong_tac ?? '').trim(),
+    hoc_vi: String(row.hoc_vi ?? '').trim(),
+    hoc_ham: String(row.hoc_ham ?? '').trim(),
+    giai_thuong: String(row.giai_thuong ?? '').trim(),
+    so_dien_thoai: String(row.so_dien_thoai ?? '').trim(),
+    dia_chi: String(row.dia_chi ?? '').trim(),
+    ghi_chu: String(row.ghi_chu ?? '').trim(),
+    chua_xac_minh: row.chua_xac_minh === true || row.chua_xac_minh === 1 || row.chua_xac_minh === '1',
+    id_me: String(row.id_me ?? '').trim(),
+    xac_nhan: (['chua', 'cho_duyet', 'da_xac_nhan', 'tranh_chap'].includes(row.xac_nhan)
+      ? row.xac_nhan
+      : 'chua') as XacNhanStatus,
+    xac_nhan_boi: String(row.xac_nhan_boi ?? '').trim(),
+    xac_nhan_luc: row.xac_nhan_luc ? String(row.xac_nhan_luc) : null,
+    version: Math.max(1, Number(row.version) || 1),
+    updated_at: row.updated_at,
+  };
+}
+
+function normalizeConfirmationRow(row: any): MemberConfirmation {
+  return {
+    id: String(row.id ?? ''),
+    member_id: String(row.member_id ?? ''),
+    by_name: String(row.by_name ?? ''),
+    relation: String(row.relation ?? ''),
+    verdict: row.verdict === 'sai' ? 'sai' : 'dung',
+    note: String(row.note ?? ''),
+    created_at: String(row.created_at ?? ''),
+  };
+}
+
+export type RealtimeStatus = 'connecting' | 'connected' | 'local' | 'error';
+
+export function useGenealogyStore() {
+  const bundledMembers = useMemo(() => parseMembersCsv(rawBundledCsv), []);
+
+  const [members, setMembers] = useState<Member[]>(() => {
+    if (!isSupabaseConfigured) {
+      try {
+        const saved = localStorage.getItem(LS_MEMBERS_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            // Auto-sort siblings by age on load too, so a browser that saved
+            // the old order (before the back-end formula) corrects itself.
+            return reassignThuTuByAge(parsed.map(normalizeMemberRow));
+          }
+        }
+      } catch {
+        // fallback to bundled CSV
+      }
+    }
+    return bundledMembers;
+  });
+
+  const [requests, setRequests] = useState<PendingRequest[]>(() => {
+    if (!isSupabaseConfigured) {
+      try {
+        const saved = localStorage.getItem(LS_REQUESTS_KEY);
+        if (saved) return JSON.parse(saved);
+      } catch {
+        // ignore
+      }
+    }
+    return [];
+  });
+
+  const [settings, setSettings] = useState<AppSettings>(() => {
+    if (!isSupabaseConfigured) {
+      try {
+        const saved = localStorage.getItem(LS_SETTINGS_KEY);
+        if (saved) return normalizeSettings(JSON.parse(saved));
+      } catch {
+        // ignore
+      }
+    }
+    return DEFAULT_SETTINGS;
+  });
+
+  const [role, setRoleState] = useState<UserRole>('guest');
+
+  const [editTabUnlocked, setEditTabUnlocked] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
+  const [realtimeStatus, setRealtimeStatus] = useState<RealtimeStatus>(
+    isSupabaseConfigured ? 'connecting' : 'local'
+  );
+  const [supabaseNeedsSeed, setSupabaseNeedsSeed] = useState<boolean>(false);
+  // Bản Nâng cấp: ảnh/ghi âm (member_media) + ký ức/lời kể (member_stories).
+  // `*Available` = bảng đã tồn tại trên Supabase; chưa chạy migration thì false
+  // và giao diện ẩn các mục nâng cấp, app chạy như cũ.
+  const [media, setMedia] = useState<MemberMedia[]>([]);
+  const [stories, setStories] = useState<MemberStory[]>([]);
+  // Mục 4: lượt xác nhận "Đúng" + trạng thái kích hoạt (bảng/cột đã có chưa).
+  const [confirmations, setConfirmations] = useState<MemberConfirmation[]>([]);
+  // Chạy local không Supabase: nút xác nhận ghi localStorage nên coi như đã kích hoạt.
+  const [confirmationAvailable, setConfirmationAvailable] = useState<boolean>(!isSupabaseConfigured);
+  // Nhắc giỗ cá nhân: danh sách đã chọn + nhắc trước, lưu localStorage máy này.
+  const [gioSelectedIds, setGioSelectedIds] = useState<string[]>(() => loadGioSelected());
+  const [gioRemindDays, setGioRemindDaysState] = useState<GioRemindDays>(() =>
+    loadGioRemindDays(),
+  );
+  const [mediaAvailable, setMediaAvailable] = useState<boolean>(false);
+  const [storiesAvailable, setStoriesAvailable] = useState<boolean>(false);
+  const [undoStack, setUndoStack] = useState<UndoAction[]>([]);
+  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' | 'info' } | null>(
+    null
+  );
+
+  // Nhật ký sửa: "Bạn là ai" (changed_by), lưu localStorage, sửa được trong form Admin.
+  const [editorName, setEditorNameState] = useState<string>(() => loadEditorName());
+  const setEditorName = useCallback((name: string) => {
+    setEditorNameState(name);
+    saveEditorName(name);
+  }, []);
+  // Toast nhắc chạy migration nhật ký chỉ hiện một lần mỗi phiên.
+  const changeLogToastShownRef = useRef(false);
+
+  const broadcastRef = useRef<BroadcastChannel | null>(null);
+  // Bản sao mới nhất cho các callback xác nhận (tránh closure cũ khi vừa
+  // gửi đề xuất/lượt Đúng xong phải tính lại trạng thái ngay).
+  const membersRef = useRef<Member[]>([]);
+  const requestsRef = useRef<PendingRequest[]>([]);
+  const confirmationsRef = useRef<MemberConfirmation[]>([]);
+  useEffect(() => {
+    membersRef.current = members;
+  }, [members]);
+  useEffect(() => {
+    requestsRef.current = requests;
+  }, [requests]);
+  useEffect(() => {
+    confirmationsRef.current = confirmations;
+  }, [confirmations]);
+
+  const showToast = useCallback(
+    (message: string, tone: 'success' | 'error' | 'info' = 'success') => {
+      setToast({ message, tone });
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 4200);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const setRole = useCallback((nextRole: UserRole) => {
+    setRoleState(nextRole);
+    if (nextRole !== 'admin') {
+      setEditTabUnlocked(false);
+    }
+    try {
+      sessionStorage.setItem(LS_ROLE_KEY, nextRole);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+
+  // Tài khoản cá nhân (migration 100): vai trò lấy từ RPC my_account().
+  // Project chưa chạy migration thì lùi về app_metadata.role như bản gốc
+  // (lệnh 004), nên tài khoản dùng chung kiểu cũ vẫn đăng nhập được.
+  const [account, setAccount] = useState<AccountInfo | null>(null);
+  // Chưa biết phiên đăng nhập thì chưa vẽ màn đăng nhập (tránh nháy).
+  const [authReady, setAuthReady] = useState<boolean>(!isSupabaseConfigured);
+  // Tăng mỗi khi quyền đọc dữ liệu đổi (đăng nhập, được duyệt, bị khóa,
+  // đăng xuất) để tải lại: RLS trả rỗng cho người chưa có quyền.
+  const [dataEpoch, setDataEpoch] = useState(0);
+  const accessRoleRef = useRef<UserRole>('guest');
+
+  const resolveAccess = useCallback(async (session: Session | null) => {
+    if (!supabase) return;
+    let nextRole: UserRole = 'guest';
+    let nextAccount: AccountInfo | null = null;
+    if (session?.user) {
+      const { data, error } = await supabase.rpc('my_account');
+      if (!error && data) {
+        nextAccount = normalizeAccount(data);
+        nextRole =
+          nextAccount.status === 'khong_co_tai_khoan'
+            ? uiRoleFromLegacy(session.user.app_metadata?.role)
+            : uiRoleFromEffective(nextAccount.effective_role);
+      } else {
+        if (error && !isMissingAccountRpc(error)) {
+          console.error('my_account error:', error);
+        }
+        nextRole = uiRoleFromLegacy(session.user.app_metadata?.role);
+      }
+    }
+    setAccount(nextAccount);
+    setRoleState(nextRole);
+    if (nextRole !== 'admin') setEditTabUnlocked(false);
+    if (nextRole !== accessRoleRef.current) {
+      accessRoleRef.current = nextRole;
+      setDataEpoch((n) => n + 1);
+    }
+    setAuthReady(true);
+  }, []);
+
+  const refreshAccount = useCallback(async () => {
+    if (!supabase) return;
+    const { data } = await supabase.auth.getSession();
+    await resolveAccess(data.session);
+  }, [resolveAccess]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    // Lỗi trả về trên URL sau khi chuyển hướng (vd. từ chối quyền Google,
+    // link email hết hạn): báo rồi xóa khỏi thanh địa chỉ.
+    const urlError = authErrorFromUrl(window.location.href);
+    if (urlError) {
+      showToast(`Đăng nhập không thành công: ${friendlyAuthError(urlError)}`, 'error');
+      window.history.replaceState(null, '', authRedirectUrl(window.location.href));
+    }
+    // Không gọi supabase trực tiếp trong callback (supabase-js đang giữ khóa
+    // phiên, gọi lồng có thể treo): đẩy sang lượt sau.
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'TOKEN_REFRESHED') return;
+      setTimeout(() => void resolveAccess(session), 0);
+    });
+    return () => sub.subscription.unsubscribe();
+  }, [resolveAccess, showToast]);
+
+  // Local persistence + cross-tab sync when running without Supabase .env
+  const persistLocal = useCallback(
+    (nextMembers?: Member[], nextRequests?: PendingRequest[], nextSettings?: AppSettings) => {
+      if (isSupabaseConfigured) return;
+      try {
+        if (nextMembers) localStorage.setItem(LS_MEMBERS_KEY, JSON.stringify(nextMembers));
+        if (nextRequests) localStorage.setItem(LS_REQUESTS_KEY, JSON.stringify(nextRequests));
+        if (nextSettings) localStorage.setItem(LS_SETTINGS_KEY, JSON.stringify(nextSettings));
+        broadcastRef.current?.postMessage({ type: 'SYNC_LOCAL' });
+      } catch {
+        // ignore quota errors
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (isSupabaseConfigured) return;
+    if (typeof BroadcastChannel === 'undefined') return;
+    const ch = new BroadcastChannel('gia-pha-mau-sync');
+    broadcastRef.current = ch;
+    ch.onmessage = () => {
+      try {
+        const m = localStorage.getItem(LS_MEMBERS_KEY);
+        if (m) setMembers(JSON.parse(m).map(normalizeMemberRow));
+        const r = localStorage.getItem(LS_REQUESTS_KEY);
+        if (r) setRequests(JSON.parse(r));
+        const s = localStorage.getItem(LS_SETTINGS_KEY);
+        if (s) setSettings(normalizeSettings(JSON.parse(s)));
+      } catch {
+        // ignore
+      }
+    };
+    return () => ch.close();
+  }, []);
+
+  // Supabase Initial Fetch + Real-time Subscriptions
+  // Chạy lại mỗi khi quyền đọc đổi (dataEpoch); chưa có quyền thì không tải.
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+    if (!authReady) return;
+    if (accessRoleRef.current === 'guest') {
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    let upgradeChannel: ReturnType<typeof supabase.channel> | null = null;
+
+    async function loadInitial() {
+      if (!supabase) return;
+      setLoading(true);
+      try {
+        const [membersRes, reqsRes, settingsRes] = await Promise.all([
+          supabase.from('members').select('*').order('doi', { ascending: true }).limit(5000),
+          supabase.from('pending_requests').select('*').order('ts', { ascending: true }).limit(2000),
+          supabase.from('app_settings').select('*').eq('id', 'default').maybeSingle(),
+        ]);
+        if (cancelled) return;
+
+        if (membersRes.error) {
+          console.error('Supabase members fetch error:', membersRes.error);
+          setRealtimeStatus('error');
+          showToast(
+            `Lỗi tải bảng members trên Supabase: ${membersRes.error.message}. Đang hiển thị dữ liệu CSV gốc.`,
+            'error'
+          );
+        } else if (membersRes.data && membersRes.data.length > 0) {
+          setMembers(membersRes.data.map(normalizeMemberRow));
+          setSupabaseNeedsSeed(false);
+        } else {
+          // Table exists on Supabase but hasn't been seeded yet
+          setMembers(bundledMembers);
+          setSupabaseNeedsSeed(true);
+        }
+
+        if (!reqsRes.error && reqsRes.data) {
+          setRequests(reqsRes.data as PendingRequest[]);
+        }
+
+        if (!settingsRes.error && settingsRes.data) {
+          setSettings(normalizeSettings(settingsRes.data));
+        }
+
+        // Bản Nâng cấp: tải media/stories riêng — bảng chưa tồn tại (chưa chạy
+        // migration) thì chỉ tắt tính năng nâng cấp, không báo lỗi, không chặn app.
+        const [mediaRes, storiesRes, confirmationsRes] = await Promise.all([
+          supabase.from('member_media').select('*').order('created_at', { ascending: true }).limit(5000),
+          supabase.from('member_stories').select('*').order('created_at', { ascending: true }).limit(5000),
+          // Mục 4: bảng member_confirmations — chưa chạy migration thì lỗi
+          // ở đây chỉ tắt luồng xác nhận, app chính chạy như cũ.
+          supabase.from('member_confirmations').select('*').order('created_at', { ascending: true }).limit(10000),
+        ]);
+        if (!cancelled && !confirmationsRes.error && confirmationsRes.data) {
+          setConfirmations(confirmationsRes.data.map(normalizeConfirmationRow));
+          // Kích hoạt đầy đủ cần cả cột xac_nhan trên members (kiểm tra trên
+          // hàng thật đã tải; bảng trống thì coi như đã có theo bảng lượt).
+          const firstRow: any = membersRes.data?.[0];
+          setConfirmationAvailable(!firstRow || 'xac_nhan' in firstRow);
+        }
+        if (cancelled) return;
+        if (!mediaRes.error && mediaRes.data) {
+          setMedia(await resolveMediaUrls(mediaRes.data.map(normalizeMediaRow)));
+          setMediaAvailable(true);
+        }
+        if (!storiesRes.error && storiesRes.data) {
+          setStories(await Promise.all(storiesRes.data.map(normalizeStoryRow).map(async (r) => ({ ...r, audio_url: r.audio_url ? await signedMediaUrl(r.audio_url) : r.audio_url }))));
+          setStoriesAvailable(true);
+        }
+        // Chỉ đăng ký realtime cho bảng đã tồn tại, trên kênh riêng để lỗi của
+        // kênh nâng cấp không làm kênh chính báo "mất kết nối".
+        if (
+          (!mediaRes.error && mediaRes.data) ||
+          (!storiesRes.error && storiesRes.data) ||
+          (!confirmationsRes.error && confirmationsRes.data)
+        ) {
+          const upChannel = supabase.channel('gia-pha-mau-nang-cap');
+          if (!mediaRes.error && mediaRes.data) {
+            upChannel.on(
+              'postgres_changes',
+              { event: '*', schema: 'public', table: 'member_media' },
+              (payload) => {
+                if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+                  const incoming = normalizeMediaRow(payload.new);
+                  void resolveMediaUrls([incoming]).then(([resolved]) => {
+                  setMedia((prev) => {
+                    const idx = prev.findIndex((x) => x.id === incoming.id);
+                    return idx === -1 ? [...prev, resolved] : prev.map((x, i) => (i === idx ? resolved : x));
+                  });
+                  });
+                } else if (payload.eventType === 'DELETE') {
+                  const oldId = (payload.old as any)?.id;
+                  if (oldId) setMedia((prev) => prev.filter((x) => x.id !== oldId));
+                }
+              },
+            );
+          }
+          if (!storiesRes.error && storiesRes.data) {
+            upChannel.on(
+              'postgres_changes',
+              { event: '*', schema: 'public', table: 'member_stories' },
+              (payload) => {
+                if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+                  const incoming = normalizeStoryRow(payload.new);
+                  void signedMediaUrl(incoming.audio_url).then((signed) => {
+                    const resolved = { ...incoming, audio_url: signed };
+                    setStories((prev) => {
+                      const idx = prev.findIndex((x) => x.id === incoming.id);
+                      return idx === -1 ? [...prev, resolved] : prev.map((x, i) => (i === idx ? resolved : x));
+                    });
+                  });
+                } else if (payload.eventType === 'DELETE') {
+                  const oldId = (payload.old as any)?.id;
+                  if (oldId) setStories((prev) => prev.filter((x) => x.id !== oldId));
+                }
+              },
+            );
+          }
+          if (!confirmationsRes.error && confirmationsRes.data) {
+            upChannel.on(
+              'postgres_changes',
+              { event: 'INSERT', schema: 'public', table: 'member_confirmations' },
+              (payload) => {
+                const incoming = normalizeConfirmationRow(payload.new);
+                setConfirmations((prev) =>
+                  prev.some((x) => x.id === incoming.id) ? prev : [...prev, incoming],
+                );
+              },
+            );
+          }
+          upChannel.subscribe();
+          upgradeChannel = upChannel;
+        }
+      } catch (err: any) {
+        if (!cancelled) {
+          setRealtimeStatus('error');
+          showToast(`Không kết nối được Supabase: ${err?.message || 'Lỗi mạng'}`, 'error');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    loadInitial();
+
+    const channel = supabase
+      .channel('gia-pha-mau-realtime')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'members' }, (payload) => {
+        if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+          const incoming = normalizeMemberRow(payload.new);
+          setSupabaseNeedsSeed(false);
+          setMembers((prev) => {
+            const idx = prev.findIndex((m) => m.id === incoming.id);
+            if (idx === -1) return [...prev, incoming];
+            const copy = [...prev];
+            copy[idx] = incoming;
+            return copy;
+          });
+        } else if (payload.eventType === 'DELETE') {
+          const oldId = (payload.old as any)?.id;
+          if (oldId) {
+            setMembers((prev) => prev.filter((m) => m.id !== oldId));
+          }
+        }
+      })
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'pending_requests' },
+        (payload) => {
+          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+            const incoming = payload.new as PendingRequest;
+            setRequests((prev) => {
+              const idx = prev.findIndex((r) => r.req_id === incoming.req_id);
+              const next = idx === -1 ? [...prev, incoming] : prev.map((r, i) => (i === idx ? incoming : r));
+              return next.sort((a, b) => a.ts - b.ts);
+            });
+          } else if (payload.eventType === 'DELETE') {
+            const oldId = (payload.old as any)?.req_id;
+            if (oldId) {
+              setRequests((prev) => prev.filter((r) => r.req_id !== oldId));
+            }
+          }
+        }
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, (payload) => {
+        if (payload.new && (payload.new as any).id === 'default') {
+          setSettings(normalizeSettings(payload.new));
+        }
+      })
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          setRealtimeStatus('connected');
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          setRealtimeStatus('error');
+        }
+      });
+
+    const sb = supabase;
+    return () => {
+      cancelled = true;
+      sb.removeChannel(channel);
+      if (upgradeChannel) sb.removeChannel(upgradeChannel);
+    };
+  }, [authReady, dataEpoch, bundledMembers, showToast]);
+
+  const pushUndo = useCallback((label: string, snapshot: Member[]) => {
+    setUndoStack((prev) => [
+      { label, timestamp: Date.now(), previousMembers: snapshot.map((m) => ({ ...m })) },
+      ...prev.slice(0, 29),
+    ]);
+  }, []);
+
+  // Ghi các hàng members lên Supabase kèm ngữ cảnh nhật ký sửa.
+  // Suy giảm nhẹ nhàng: chưa chạy migration id_me thì bỏ id_me; chưa chạy
+  // migration nhật ký (thiếu 5 cột last_*) thì bỏ ngữ cảnh và ghi như cũ,
+  // kèm toast nhắc chạy migration (một lần mỗi phiên).
+  // ctx có thể là hàm theo từng hàng (vd người mới source='create',
+  // người cũ source='admin_direct' trong cùng một đợt lưu).
+  const upsertMemberRowsToSupabase = useCallback(
+    async (
+      rows: Member[],
+      ctx?: ChangeContext | ((m: Member) => ChangeContext),
+    ): Promise<MemberWriteResult> => {
+      const result: MemberWriteResult = { droppedIdMe: false, droppedChangeContext: false, droppedXacNhan: false };
+      if (!supabase) return result;
+      const ctxFor = (m: Member) => (typeof ctx === 'function' ? ctx(m) : ctx);
+      const BATCH_SIZE = 100;
+      for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+        let chunk: Record<string, unknown>[] = rows
+          .slice(i, i + BATCH_SIZE)
+          .map((m) => stripToDbMember(m, ctxFor(m)));
+        // Thử ghi; thiếu cột nào thì bỏ đúng nhóm cột đó rồi ghi lại.
+        for (;;) {
+          const { error } = await supabase.from('members').upsert(chunk, { onConflict: 'id' });
+          if (!error) break;
+          const missingIdMeCol =
+            /id_me/.test(error.message) &&
+            (error.code === 'PGRST204' || error.code === '42703' || /column|schema cache/i.test(error.message));
+          if (missingIdMeCol && chunk.some((r) => 'id_me' in r)) {
+            chunk = chunk.map(({ id_me: _idMe, ...rest }) => rest);
+            result.droppedIdMe = true;
+            continue;
+          }
+          if (isMissingConfirmationError(error) && chunk.some((r) => 'xac_nhan' in r)) {
+            chunk = chunk.map((r) => {
+              const copy = { ...r };
+              for (const col of XAC_NHAN_COLUMNS) delete copy[col];
+              return copy;
+            });
+            result.droppedXacNhan = true;
+            continue;
+          }
+          if (isMissingChangeContextColumnError(error) && chunk.some((r) => 'last_changed_by' in r)) {
+            chunk = chunk.map((r) => {
+              const copy = { ...r };
+              for (const col of CHANGE_CONTEXT_COLUMNS) delete copy[col];
+              return copy;
+            });
+            result.droppedChangeContext = true;
+            continue;
+          }
+          showToast(`Lỗi lưu Supabase: ${error.message}`, 'error');
+          throw error;
+        }
+      }
+      if (result.droppedChangeContext && !changeLogToastShownRef.current) {
+        changeLogToastShownRef.current = true;
+        showToast(
+          'Đã lưu như cũ. Nhật ký sửa chưa kích hoạt — cần chạy migration-2026-12-12-nhat-ky-sua.sql trên Supabase.',
+          'info',
+        );
+      }
+      return result;
+    },
+    [showToast],
+  );
+
+  /**
+   * Ghi members kèm KHÓA THEO PHIÊN BẢN (mục 2 cải tiến 12/12/2026).
+   * expectedVersions: id -> version đã đọc khi so sánh (null = người mới).
+   * - Kiểm tra trước phía client: đọc version hiện tại trên Supabase, lệch
+   *   bất kỳ dòng nào thì chặn toàn bộ đợt ghi (không ghi dòng nào) và ném
+   *   VersionConflictError để giao diện mở lại So sánh với bản mới.
+   * - Ưu tiên RPC save_members (security definer, chỉ UPDATE khi version còn
+   *   khớp). Chưa chạy migration (chưa có RPC) thì lùi về upsert cũ sau khi
+   *   đã kiểm tra version phía client.
+   */
+  const saveRowsVersionChecked = useCallback(
+    async (
+      rows: Member[],
+      ctx: ChangeContext | ((m: Member) => ChangeContext) | undefined,
+      expectedVersions: Map<string, number | null>,
+    ): Promise<MemberWriteResult> => {
+      const result: MemberWriteResult = { droppedIdMe: false, droppedChangeContext: false, droppedXacNhan: false };
+      if (!supabase || rows.length === 0) return result;
+      const ctxFor = (m: Member) => (typeof ctx === 'function' ? ctx(m) : ctx);
+
+      // 1) Kiểm tra version hiện tại trên máy chủ trước khi ghi bất cứ dòng nào.
+      const ids = rows.map((r) => r.id);
+      const { data: currentRows, error: readError } = await supabase
+        .from('members')
+        .select('id, version')
+        .in('id', ids);
+      if (readError) {
+        showToast(`Lỗi kiểm tra phiên bản dữ liệu: ${readError.message}`, 'error');
+        throw readError;
+      }
+      const serverVersion = new Map<string, number>(
+        (currentRows ?? []).map((r: any) => [String(r.id), Math.max(1, Number(r.version) || 1)]),
+      );
+      const conflicts: string[] = [];
+      for (const row of rows) {
+        const expected = expectedVersions.get(row.id);
+        const server = serverVersion.get(row.id);
+        if (expected === null || expected === undefined) {
+          if (server !== undefined) conflicts.push(row.id); // tưởng người mới nhưng đã có
+        } else if (server === undefined || server !== expected) {
+          conflicts.push(row.id);
+        }
+      }
+      if (conflicts.length > 0) {
+        throw new VersionConflictError(conflicts);
+      }
+
+      // 2) Ghi qua RPC save_members nếu đã chạy migration mục 2.
+      const rpcRows = rows.map((m) => {
+        const { version: _v, updated_at: _u, ...rest } = stripToDbMember(m, ctxFor(m));
+        return { ...rest, expected_version: expectedVersions.get(m.id) ?? null };
+      });
+      const { data: rpcData, error: rpcError } = await supabase.rpc('save_members', {
+        rows: rpcRows,
+      });
+      if (!rpcError) {
+        const results = Array.isArray(rpcData) ? rpcData : [];
+        const failedRows = results.filter((r: any) => r && r.ok === false);
+        const ruleFailed = failedRows.filter((r: any) => r.reason === 'data_rule');
+        if (ruleFailed.length > 0) {
+          // Mục 3: máy chủ chặn R1/R2/R3/R7 — báo đúng quy tắc + lý do.
+          const detail = ruleFailed
+            .map((r: any) => `[${r.rule}] ${r.id}: ${r.message ?? 'vi phạm quy tắc dữ liệu'}`)
+            .join('; ');
+          throw new Error(`Máy chủ chặn lưu vì quy tắc dữ liệu: ${detail}`);
+        }
+        const failed = failedRows.map((r: any) => String(r.id));
+        if (failed.length > 0) {
+          // Đua ghi giữa bước kiểm tra và RPC: các dòng còn lại đã ghi xong.
+          throw new VersionConflictError(failed);
+        }
+        return result;
+      }
+      const rpcMissing =
+        rpcError.code === 'PGRST202' ||
+        /save_members/.test(rpcError.message) &&
+          /could not find|does not exist|schema cache|function/i.test(rpcError.message);
+      if (!rpcMissing) {
+        showToast(`Lỗi lưu Supabase: ${rpcError.message}`, 'error');
+        throw rpcError;
+      }
+
+      // 3) Chưa có RPC: upsert như cũ (đã kiểm tra version ở bước 1),
+      //    version ghi = version đã đọc + 1 (người mới = 1).
+      const bumped = rows.map((m) => ({
+        ...m,
+        version: (expectedVersions.get(m.id) ?? 0) + 1,
+      }));
+      return upsertMemberRowsToSupabase(bumped, ctx);
+    },
+    [showToast, upsertMemberRowsToSupabase],
+  );
+
+  // Xóa hàng members kèm ngữ cảnh: cập nhật 5 cột last_* ngay trước khi xóa
+  // để trigger DELETE chép đúng ai/nguồn/xác nhận từ dòng cũ. Chưa có cột
+  // ngữ cảnh thì bỏ qua bước cập nhật và xóa như cũ.
+  const deleteMembersWithContext = useCallback(
+    async (ids: string[], ctx: ChangeContext) => {
+      if (!supabase || ids.length === 0) return;
+      const { error: ctxError } = await supabase
+        .from('members')
+        .update(changeContextColumns(ctx))
+        .in('id', ids);
+      if (ctxError && !isMissingChangeContextColumnError(ctxError)) {
+        // Không chặn việc xóa vì lỗi ghi ngữ cảnh; trigger vẫn ghi dòng '*'
+        // với ngữ cảnh cũ/mặc định 'delete'.
+        console.warn('Không ghi được ngữ cảnh trước khi xóa:', ctxError.message);
+      }
+      const { error } = await supabase.from('members').delete().in('id', ids);
+      if (error) {
+        showToast(`Lỗi xóa trên Supabase: ${error.message}`, 'error');
+        throw error;
+      }
+    },
+    [showToast],
+  );
+
+  /** Dựng ngữ cảnh mặc định từ "Bạn là ai" + thông tin caller cung cấp. */
+  const buildContext = useCallback(
+    (partial: {
+      source: ChangeSource;
+      confirmedBy?: string;
+      changedBy?: string;
+      batchId?: string;
+      requestId?: string;
+    }): ChangeContext =>
+      makeChangeContext({
+        changedBy: partial.changedBy ?? editorName,
+        source: partial.source,
+        confirmedBy: partial.confirmedBy ?? editorName,
+        batchId: partial.batchId,
+        requestId: partial.requestId,
+      }),
+    [editorName],
+  );
+
+  /**
+   * Đồng bộ ghi chú vợ/chồng khi đổi tên: với mỗi người vừa đổi ho_ten, thay
+   * tên cũ -> tên mới (kể cả dạng Title Case) trong ghi_chu của phối ngẫu và
+   * đưa hàng phối ngẫu vào cùng lượt lưu. Chỉ đụng ghi chú của phối ngẫu.
+   */
+  const withSpouseNoteSync = useCallback(
+    (updatedRows: Member[], replaceAll = false): Member[] => {
+      const currentById = new Map(members.map((m) => [m.id, m]));
+      const result = new Map(updatedRows.map((m) => [m.id, m]));
+      const allKnown = new Map([...currentById, ...result]);
+      for (const updated of updatedRows) {
+        const current = currentById.get(updated.id);
+        if (!current) continue;
+        const spouseIds = new Set<string>();
+        for (const version of [current, updated]) {
+          if (version.vai_tro === 'xuat_dinh') {
+            for (const m of allKnown.values()) {
+              if (m.vai_tro === 'vo_dau' && m.id_chong === version.id) spouseIds.add(m.id);
+            }
+          } else if (version.vai_tro === 'vo_dau' && version.id_chong) {
+            spouseIds.add(version.id_chong);
+          }
+        }
+        // Ghi chú của chính người vừa sửa: vợ thì đoạn "vợ của …" luôn
+        // khớp tên chồng theo id_chong (kể cả khi chỉ sửa tên vợ, hoặc
+        // khôi phục tên chồng từ lịch sử — kéo theo ghi chú phối ngẫu).
+        {
+          const selfBase = result.get(updated.id) ?? updated;
+          let selfNote = selfBase.ghi_chu;
+          if (updated.vai_tro === 'vo_dau' && updated.id_chong) {
+            const husband = allKnown.get(updated.id_chong);
+            if (husband) {
+              selfNote = canonicalSpouseLabelNote(
+                canonicalWifeOfNote(selfNote, husband.ho_ten), 'Chồng', husband.ho_ten);
+            }
+          }
+          if (selfNote !== selfBase.ghi_chu) {
+            result.set(updated.id, { ...selfBase, ghi_chu: selfNote });
+          }
+        }
+        for (const spouseId of spouseIds) {
+          if (spouseId === updated.id) continue;
+          if (replaceAll && !result.has(spouseId)) continue;
+          const base = result.get(spouseId) ?? currentById.get(spouseId);
+          if (!base) continue;
+          let syncedNote = syncSpouseNoteName(base.ghi_chu, current.ho_ten, updated.ho_ten);
+          // Chuẩn hoá theo quan hệ thật: ghi chú vợ khớp tên chồng mới
+          // dù đang ghi tên trung gian sai; ghi chú chồng khớp tên vợ mới.
+          if (base.vai_tro === 'vo_dau' && base.id_chong === updated.id) {
+            syncedNote = canonicalSpouseLabelNote(
+              canonicalWifeOfNote(syncedNote, updated.ho_ten), 'Chồng', updated.ho_ten);
+          } else if (updated.vai_tro === 'vo_dau' && updated.id_chong === base.id) {
+            syncedNote = canonicalSpouseLabelNote(syncedNote, 'Vợ', updated.ho_ten);
+          }
+          if (syncedNote === base.ghi_chu) continue;
+          result.set(spouseId, {
+            ...base,
+            ghi_chu: syncedNote,
+            version: result.has(spouseId) ? base.version : (base.version || 1) + 1,
+          });
+        }
+      }
+      return [...result.values()];
+    },
+    [members],
+  );
+
+  /** Đọc lại toàn bộ members mới nhất từ Supabase (sau lệch version). */
+  const fetchFreshMembers = useCallback(async (): Promise<Member[]> => {
+    if (!isSupabaseConfigured || !supabase) return members;
+    const { data, error } = await supabase
+      .from('members')
+      .select('*')
+      .order('doi', { ascending: true })
+      .limit(5000);
+    if (error || !data) return members;
+    const fresh = data.map(normalizeMemberRow);
+    setMembers(fresh);
+    return fresh;
+  }, [members]);
+
+  // ===== Mục 4: xác nhận cả họ =====
+  // Ghi trạng thái xac_nhan qua đường ghi members thường (UPDATE từng
+  // phần + khóa version + ngữ cảnh nhật ký source='xac_nhan'), không qua
+  // RPC save_members để bản RPC cũ (chưa có cột xac_nhan) không nuốt mất
+  // thay đổi. Chưa chạy migration mục 4: báo cần kích hoạt, không ghi.
+  const writeConfirmationState = useCallback(
+    async (
+      memberId: string,
+      next: XacNhanStatus,
+      opts: {
+        changedBy: string;
+        confirmedBy: string;
+        boi?: string;
+        luc?: string | null;
+        retryFresh?: boolean;
+      },
+    ): Promise<boolean> => {
+      const member = membersRef.current.find((m) => m.id === memberId);
+      if (!member) return false;
+      const boi = opts.boi ?? member.xac_nhan_boi ?? '';
+      const luc = opts.luc !== undefined ? opts.luc : (member.xac_nhan_luc ?? null);
+      if (member.xac_nhan === next && boi === (member.xac_nhan_boi ?? '') && luc === (member.xac_nhan_luc ?? null)) {
+        return true;
+      }
+      const applyLocal = (version: number, lucOverride?: string | null) => {
+        const updated = { ...member, xac_nhan: next, xac_nhan_boi: boi, xac_nhan_luc: lucOverride !== undefined ? lucOverride : luc, version };
+        membersRef.current = membersRef.current.map((m) => (m.id === memberId ? updated : m));
+        setMembers((prev) => prev.map((m) => (m.id === memberId ? updated : m)));
+      };
+      if (!isSupabaseConfigured || !supabase) {
+        applyLocal((member.version || 1) + 1);
+        persistLocal(membersRef.current);
+        return true;
+      }
+      // Lệnh 016 + Auth 004: RLS chỉ Admin ghi trực tiếp bảng members nên
+      // Thành viên xác nhận qua RPC confirm_member (security definer, chỉ
+      // đổi 3 cột xac_nhan + version/updated_at + ngữ cảnh nhật ký, kiểm
+      // vai trò member/admin; gỡ 'chua' chỉ Admin). Chưa có RPC (schema cũ)
+      // thì fallback UPDATE trực tiếp ở dưới (Admin vẫn ghi được).
+      const { data: rpcData, error: rpcError } = await supabase.rpc('confirm_member', {
+        p_id: memberId,
+        p_xac_nhan: next,
+        p_boi: boi,
+        p_version: member.version || 1,
+        p_changed_by: opts.changedBy,
+        p_confirmed_by: opts.confirmedBy,
+      });
+      if (!rpcError) {
+        const row = Array.isArray(rpcData) ? rpcData[0] : rpcData;
+        if (row && typeof row.version === 'number') {
+          // Giờ xác nhận lấy giờ máy chủ RPC trả về, không lấy giờ máy khách.
+          applyLocal(row.version, row.xac_nhan_luc ? String(row.xac_nhan_luc) : luc);
+          return true;
+        }
+        // RPC không trả hàng = lệch version: đọc bản mới, thử lại 1 lần.
+        if (!opts.retryFresh) {
+          const fresh = await fetchFreshMembers();
+          membersRef.current = fresh;
+          return writeConfirmationState(memberId, next, { ...opts, retryFresh: true });
+        }
+        showToast('Dữ liệu vừa đổi trên máy khác — hãy tải lại trang rồi thử lại.', 'error');
+        return false;
+      }
+      const rpcMissing =
+        rpcError.code === 'PGRST202' ||
+        rpcError.code === '42883' ||
+        /confirm_member/.test(rpcError.message ?? '');
+      if (rpcMissing && role !== 'admin') {
+        // Schema cũ chưa có RPC: Thành viên ghi thẳng bị RLS chặn (0 dòng),
+        // báo đúng việc cần làm thay vì "dữ liệu vừa đổi trên máy khác".
+        showToast('Cần chạy lại supabase/schema.sql để bật nút Xác nhận.', 'error');
+        return false;
+      }
+      if (!rpcMissing && role !== 'admin') {
+        if (isMissingConfirmationError(rpcError)) {
+          setConfirmationAvailable(false);
+          showToast(XAC_NHAN_NOT_ACTIVATED_MSG, 'info');
+          return false;
+        }
+        showToast(`Không ghi được trạng thái xác nhận: ${rpcError.message}`, 'error');
+        return false;
+      }
+      // Fallback UPDATE trực tiếp (chưa chạy RPC mới, hoặc Admin).
+      const ctx = buildContext({
+        source: 'xac_nhan',
+        changedBy: opts.changedBy,
+        confirmedBy: opts.confirmedBy,
+      });
+      const { data, error } = await supabase
+        .from('members')
+        .update({
+          xac_nhan: next,
+          xac_nhan_boi: boi,
+          xac_nhan_luc: luc,
+          version: (member.version || 1) + 1,
+          updated_at: new Date().toISOString(),
+          ...changeContextColumns(ctx),
+        })
+        .eq('id', memberId)
+        .eq('version', member.version || 1)
+        .select('id, version');
+      if (error) {
+        if (isMissingConfirmationError(error)) {
+          setConfirmationAvailable(false);
+          showToast(XAC_NHAN_NOT_ACTIVATED_MSG, 'info');
+          return false;
+        }
+        if (isMissingChangeContextColumnError(error)) {
+          // Chưa có cột ngữ cảnh (mục 1 chưa chạy): ghi không kèm ngữ cảnh.
+          const retry = await supabase
+            .from('members')
+            .update({
+              xac_nhan: next,
+              xac_nhan_boi: boi,
+              xac_nhan_luc: luc,
+              version: (member.version || 1) + 1,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', memberId)
+            .eq('version', member.version || 1)
+            .select('id, version');
+          if (!retry.error && retry.data && retry.data.length > 0) {
+            applyLocal((member.version || 1) + 1);
+            return true;
+          }
+        }
+        showToast(`Không ghi được trạng thái xác nhận: ${error.message}`, 'error');
+        return false;
+      }
+      if (!data || data.length === 0) {
+        // Lệch version: đọc bản mới rồi thử lại một lần với trạng thái tính lại.
+        if (!opts.retryFresh) {
+          const fresh = await fetchFreshMembers();
+          membersRef.current = fresh;
+          return writeConfirmationState(memberId, next, { ...opts, retryFresh: true });
+        }
+        showToast('Dữ liệu vừa đổi trên máy khác — hãy tải lại trang rồi thử lại.', 'error');
+        return false;
+      }
+      applyLocal((member.version || 1) + 1);
+      return true;
+    },
+    [buildContext, fetchFreshMembers, persistLocal, role, showToast],
+  );
+
+  /** Tính lại trạng thái một người từ lượt Đúng + đề xuất chờ, ghi nếu đổi. */
+  const reevaluateConfirmation = useCallback(
+    async (
+      memberId: string,
+      opts: {
+        changedBy: string;
+        confirmedBy: string;
+        confirmations?: MemberConfirmation[];
+        requests?: PendingRequest[];
+      },
+    ): Promise<XacNhanStatus | null> => {
+      const member = membersRef.current.find((m) => m.id === memberId);
+      if (!member) return null;
+      const next = evaluateConfirmationState({
+        current: member.xac_nhan ?? 'chua',
+        confirmations: opts.confirmations ?? confirmationsRef.current,
+        pendingRequests: opts.requests ?? requestsRef.current,
+        memberId,
+      });
+      if (next !== member.xac_nhan) {
+        await writeConfirmationState(memberId, next, {
+          changedBy: opts.changedBy,
+          confirmedBy: opts.confirmedBy,
+        });
+      }
+      return next;
+    },
+    [writeConfirmationState],
+  );
+
+  /**
+   * Bấm "Đúng" ở trang xác nhận theo chi: lưu 1 lượt member_confirmations
+   * (tên + quan hệ TỰ KHAI), rồi tính lại trạng thái (đủ 2 người khác
+   * nhau + không đề xuất chờ -> cho_duyet).
+   */
+  const submitDungConfirmation = useCallback(
+    async (member: Member, byName: string, relation: string, note = '') => {
+      const cleanName = byName.trim();
+      const cleanRelation = relation.trim();
+      if (!cleanName) throw new Error('Vui lòng nhập họ tên của bạn (người xác nhận).');
+      if (!cleanRelation) throw new Error('Vui lòng nhập quan hệ của bạn với người được xác nhận.');
+      if (!isSupabaseConfigured || !supabase) {
+        throw new Error('Chưa nối Supabase nên luồng xác nhận cả họ chưa dùng được.');
+      }
+      const { data, error } = await supabase
+        .from('member_confirmations')
+        .insert({
+          member_id: member.id,
+          by_name: cleanName,
+          relation: cleanRelation,
+          verdict: 'dung',
+          note: note.trim(),
+        })
+        .select('*')
+        .single();
+      if (error) {
+        if (isMissingConfirmationError(error)) {
+          setConfirmationAvailable(false);
+          throw new Error(XAC_NHAN_NOT_ACTIVATED_MSG);
+        }
+        throw new Error(`Không lưu được lượt xác nhận: ${error.message}`);
+      }
+      const saved = normalizeConfirmationRow(data);
+      const nextConfirmations = [...confirmationsRef.current, saved];
+      confirmationsRef.current = nextConfirmations;
+      setConfirmations(nextConfirmations);
+      const state = await reevaluateConfirmation(member.id, {
+        changedBy: cleanName,
+        confirmedBy: `${cleanName} (${cleanRelation}) bấm "Đúng" — tên tự khai, là gợi ý không phải bằng chứng`,
+        confirmations: nextConfirmations,
+      });
+      showToast(
+        state === 'cho_duyet'
+          ? `Đã ghi lượt "Đúng" cho ${member.ho_ten}. Đủ 2 người xác nhận — chuyển Chờ Admin duyệt.`
+          : `Đã ghi lượt "Đúng" cho ${member.ho_ten}. Cảm ơn bạn đã kiểm tra giúp họ.`,
+        'success',
+      );
+      return saved;
+    },
+    [reevaluateConfirmation, showToast],
+  );
+
+  /** Chỉ Admin: duyệt da_xac_nhan (kèm người duyệt + thời điểm, ghi nhật ký). */
+  const adminApproveConfirmation = useCallback(
+    async (member: Member, adminName: string) => {
+      const clean = adminName.trim();
+      if (!clean) throw new Error('Cần điền "Bạn là ai" (tên Admin) trước khi duyệt xác nhận.');
+      const ok = await writeConfirmationState(member.id, 'da_xac_nhan', {
+        changedBy: clean,
+        confirmedBy: `Admin ${clean} duyệt "Đã xác nhận" (lượt Đúng là tên tự khai — gợi ý, không phải bằng chứng)`,
+        boi: clean,
+        luc: new Date().toISOString(),
+      });
+      if (ok) showToast(`Đã duyệt xác nhận cho ${member.ho_ten}.`, 'success');
+      return ok;
+    },
+    [showToast, writeConfirmationState],
+  );
+
+  /**
+   * Lệnh 016: nút "Xác nhận thông tin đúng" trong hồ sơ. Thành viên hoặc
+   * Admin gõ tên -> chuyển ngay da_xac_nhan (tích xanh), không cần Admin
+   * duyệt. App tự ghi người + giờ (xac_nhan_boi/luc + nhật ký). Kèm 1 lượt
+   * "Đúng" trong member_confirmations (lỗi bảng này không chặn xác nhận).
+   */
+  const confirmMember = useCallback(
+    async (member: Member, byName: string) => {
+      const clean = byName.trim().replace(/\s+/g, ' ');
+      if (!clean) throw new Error('Vui lòng gõ tên của bạn (người xác nhận).');
+      const asRole: 'member' | 'admin' = role === 'admin' ? 'admin' : 'member';
+      const boi = confirmBoi(asRole, clean);
+      const ok = await writeConfirmationState(member.id, 'da_xac_nhan', {
+        changedBy: clean,
+        confirmedBy: boi,
+        boi,
+        luc: new Date().toISOString(),
+      });
+      if (!ok) return false;
+      if (isSupabaseConfigured && supabase) {
+        const { data, error } = await supabase
+          .from('member_confirmations')
+          .insert({ member_id: member.id, by_name: clean, relation: '', verdict: 'dung', note: boi })
+          .select('*')
+          .single();
+        if (!error && data) {
+          const next = [...confirmationsRef.current, normalizeConfirmationRow(data)];
+          confirmationsRef.current = next;
+          setConfirmations(next);
+        }
+      }
+      showToast(`Đã xác nhận thông tin ${member.ho_ten} — ${clean}.`, 'success');
+      return true;
+    },
+    [role, showToast, writeConfirmationState],
+  );
+
+  /** Lệnh 016: chỉ Admin gỡ xác nhận (ghi người gỡ + giờ). */
+  const adminRevokeConfirmation = useCallback(
+    async (member: Member, adminName: string) => {
+      const clean = adminName.trim().replace(/\s+/g, ' ');
+      if (role !== 'admin') throw new Error('Chỉ Admin được gỡ xác nhận.');
+      if (!clean) throw new Error('Vui lòng gõ tên Admin trước khi gỡ xác nhận.');
+      const boi = revokeBoi(clean);
+      const ok = await writeConfirmationState(member.id, 'chua', {
+        changedBy: clean,
+        confirmedBy: `${boi} (trước đó: ${member.xac_nhan_boi || 'Admin xác nhận'})`,
+        boi,
+        luc: new Date().toISOString(),
+      });
+      if (ok) showToast(`Đã gỡ xác nhận của ${member.ho_ten}.`, 'success');
+      return ok;
+    },
+    [role, showToast, writeConfirmationState],
+  );
+
+  /**
+   * Xuất bản cuối: ghi lý do cho từng người chưa da_xac_nhan vào nhật ký
+   * (ghi chú ngữ cảnh source='xac_nhan', tiền tố [Xuất bản cuối] — trigger
+   * mục 4 ghi 1 dòng member_changes cho mỗi người) và trả về để caller
+   * ghi thêm vào bảng exports (cột note).
+   */
+  const logFinalExportReasons = useCallback(
+    async (
+      items: { memberId: string; hoTen: string; reason: string }[],
+      exportedBy: string,
+    ): Promise<number> => {
+      if (!isSupabaseConfigured || !supabase || items.length === 0) return 0;
+      const batchId = newBatchId();
+      let logged = 0;
+      for (const item of items) {
+        const ctx = buildContext({
+          source: 'xac_nhan',
+          changedBy: exportedBy.trim(),
+          confirmedBy: `[Xuất bản cuối] ${item.hoTen} chưa xác nhận — lý do Admin ghi: ${item.reason.trim()}`,
+          batchId,
+        });
+        const { error } = await supabase
+          .from('members')
+          .update(changeContextColumns(ctx))
+          .eq('id', item.memberId);
+        if (!error) logged += 1;
+        else console.warn('Không ghi được lý do xuất bản cuối:', error.message);
+      }
+      return logged;
+    },
+    [buildContext],
+  );
+
+  // ===== Nhắc giỗ cá nhân (localStorage trên máy này) =====
+  const toggleGioSelected = useCallback((memberId: string, selected: boolean) => {
+    setGioSelectedIds((prev) => {
+      const next = selected
+        ? [...new Set([...prev, memberId])]
+        : prev.filter((id) => id !== memberId);
+      saveGioSelected(next);
+      return next;
+    });
+  }, []);
+  const clearGioSelected = useCallback(() => {
+    saveGioSelected([]);
+    setGioSelectedIds([]);
+  }, []);
+  const setGioRemindDays = useCallback((days: GioRemindDays) => {
+    saveGioRemindDays(days);
+    setGioRemindDaysState(days);
+  }, []);
+
+  // Upsert batch of members to Supabase or LocalStorage, kèm ngữ cảnh nhật ký.
+  const upsertMembersBatch = useCallback(
+    async (
+      updatedRows: Member[],
+      replaceAll = false,
+      ctx?: ChangeContext | ((m: Member) => ChangeContext),
+      expectedVersions?: Map<string, number | null>,
+    ): Promise<MemberWriteResult> => {
+      // Lệnh 016: sửa thông tin người đã xác nhận (tích xanh) -> tự bỏ
+      // tích, lý do "đã sửa sau xác nhận" (xac_nhan_boi + nhật ký). Chỉ
+      // đổi thu_tu/version thì giữ tích. replaceAll (nạp/nhập toàn bộ)
+      // giữ nguyên trạng thái trong dữ liệu nhập.
+      if (!replaceAll) {
+        const prevById = new Map(membersRef.current.map((m) => [m.id, m]));
+        const untickedIds = new Set<string>();
+        const untickAt = new Date().toISOString();
+        updatedRows = updatedRows.map((row) => {
+          const unticked = untickIfEditedAfterConfirm(prevById.get(row.id), row, untickAt);
+          if (!unticked) return row;
+          untickedIds.add(row.id);
+          return unticked;
+        });
+        if (untickedIds.size > 0) {
+          const baseCtx = ctx;
+          ctx = (m: Member): ChangeContext => {
+            const base =
+              typeof baseCtx === 'function'
+                ? baseCtx(m)
+                : (baseCtx ?? buildContext({ source: 'admin_direct' }));
+            if (!untickedIds.has(m.id)) return base;
+            const reason = `Bỏ tích xanh: ${LY_DO_SUA_SAU_XAC_NHAN}`;
+            return { ...base, confirmedBy: base.confirmedBy ? `${base.confirmedBy} — ${reason}` : reason };
+          };
+        }
+      }
+      const updatedMap = new Map(updatedRows.map((m) => [m.id, m]));
+      // Bản trước khi ghi của các hàng sắp đổi: ghi lỗi thì trả màn hình về.
+      const beforeById = new Map(
+        membersRef.current.filter((m) => updatedMap.has(m.id)).map((m) => [m.id, m]),
+      );
+      let nextAll: Member[] = [];
+
+      setMembers((prev) => {
+        if (replaceAll) {
+          nextAll = updatedRows;
+        } else {
+          const existingIds = new Set(prev.map((m) => m.id));
+          nextAll = prev.map((m) => updatedMap.get(m.id) ?? m);
+          for (const m of updatedRows) {
+            if (!existingIds.has(m.id)) nextAll.push(m);
+          }
+        }
+        // Back-end formula: every write re-sorts siblings by age (oldest
+        // first), so editing a birth year / adding a child / approving a
+        // proposal can never leave the children's order wrong.
+        nextAll = reassignThuTuByAge(nextAll);
+        return nextAll;
+      });
+
+      if (isSupabaseConfigured && supabase) {
+        try {
+          const writeResult = expectedVersions
+            ? await saveRowsVersionChecked(updatedRows, ctx, expectedVersions)
+            : await upsertMemberRowsToSupabase(updatedRows, ctx);
+          setSupabaseNeedsSeed(false);
+          return writeResult;
+        } catch (err) {
+          // Lệch version: trạng thái local vừa cập nhật lạc quan không còn
+          // đúng — đọc lại bản mới nhất từ máy chủ rồi mới báo lỗi lên trên.
+          if (err instanceof VersionConflictError) {
+            await fetchFreshMembers();
+            showToast(err.message, 'error');
+          } else if (!replaceAll) {
+            // Lỗi khác (không có quyền, mất mạng...): bỏ phần cập nhật lạc
+            // quan, đưa các hàng vừa đổi về như trước rồi đọc lại máy chủ.
+            setMembers((prev) =>
+              reassignThuTuByAge(
+                prev
+                  .filter((m) => beforeById.has(m.id) || !updatedMap.has(m.id))
+                  .map((m) => beforeById.get(m.id) ?? m),
+              ),
+            );
+            await fetchFreshMembers().catch(() => undefined);
+          }
+          throw err;
+        }
+      }
+      persistLocal(nextAll);
+      return { droppedIdMe: false, droppedChangeContext: false, droppedXacNhan: false };
+    },
+    [buildContext, fetchFreshMembers, persistLocal, saveRowsVersionChecked, showToast, upsertMemberRowsToSupabase]
+  );
+
+  // Nạp dữ liệu mẫu kèm theo lên Supabase từ giao diện Admin
+  const seedBundledCsvToSupabase = useCallback(async () => {
+    await upsertMembersBatch(
+      bundledMembers,
+      true,
+      buildContext({ source: 'import_csv', confirmedBy: 'CSV gốc đóng gói trong app' }),
+    );
+    showToast(`Đã nạp thành công ${bundledMembers.length} thành viên lên Supabase!`, 'success');
+  }, [buildContext, bundledMembers, showToast, upsertMembersBatch]);
+
+  // Lệnh 004: đăng nhập thật qua Supabase Auth, email ẩn theo vai trò
+  // (lệnh 021: email lấy từ VITE_ADMIN_EMAIL / VITE_MEMBER_EMAIL).
+  const loginWithPassword = useCallback(
+    async (password: string, asAdmin = false): Promise<UserRole | null> => {
+      if (!supabase) return null;
+      const email = loginEmailFor(asAdmin);
+      if (!email) {
+        showToast(
+          `Chưa cấu hình ${missingLoginEmailVar(asAdmin)} (email tài khoản ${asAdmin ? 'Admin' : 'Thành viên'}) trong biến môi trường. Xem README bước 5.`,
+          'error',
+        );
+        return null;
+      }
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password: password.trim(),
+      });
+      if (error || !data.user) return null;
+      const r = data.user.app_metadata?.role;
+      const role: UserRole | null = r === 'admin' || r === 'member' ? r : null;
+      if (!role || (asAdmin && role !== 'admin')) {
+        await supabase.auth.signOut();
+        return null;
+      }
+      setRole(role);
+      showToast(
+        role === 'admin'
+          ? 'Đã đăng nhập quyền Quản trị viên (Admin).'
+          : 'Đã đăng nhập quyền Thành viên dòng họ.',
+        'success',
+      );
+      return role;
+    },
+    [setRole, showToast],
+  );
+
+  const verifyAdminForEditTab = useCallback(
+    (_password?: string): boolean => {
+      if (role === 'admin') {
+        setEditTabUnlocked(true);
+        return true;
+      }
+      return false;
+    },
+    [role],
+  );
+
+  /** Admin đã đăng nhập thì đủ quyền; không so mật khẩu nữa (lệnh 004). */
+  const verifyAdminPassword = useCallback(
+    (_password?: string): boolean => role === 'admin',
+    [role],
+  );
+
+  const logout = useCallback(async () => {
+    if (supabase) await supabase.auth.signOut();
+    setRole('guest');
+    showToast('Đã đăng xuất, phả đồ đã khóa lại.', 'info');
+  }, [setRole, showToast]);
+
+  // Đăng nhập Google: chuyển sang trang Google rồi quay lại đúng trang này.
+  const loginWithGoogle = useCallback(async () => {
+    if (!supabase) return;
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo: authRedirectUrl(window.location.href),
+        queryParams: { prompt: 'select_account' },
+      },
+    });
+    if (error) showToast(friendlyAuthError(error.message), 'error');
+  }, [showToast]);
+
+  // Đăng nhập email: gửi email có cả link lẫn mã số (mẫu email xem
+  // docs/CAI-DAT-SUPABASE.md mục 6). Lần đầu thì tự tạo tài khoản chờ duyệt.
+  const sendEmailLogin = useCallback(
+    async (email: string): Promise<boolean> => {
+      if (!supabase) return false;
+      const clean = email.trim().toLowerCase();
+      if (!isValidEmail(clean)) {
+        showToast('Email chưa đúng định dạng.', 'error');
+        return false;
+      }
+      const { error } = await supabase.auth.signInWithOtp({
+        email: clean,
+        options: { emailRedirectTo: authRedirectUrl(window.location.href), shouldCreateUser: true },
+      });
+      if (error) {
+        showToast(friendlyAuthError(error.message), 'error');
+        return false;
+      }
+      return true;
+    },
+    [showToast],
+  );
+
+  // Gõ mã số trong email (mở email ở điện thoại, đăng nhập ở máy tính).
+  const verifyEmailCode = useCallback(
+    async (email: string, code: string): Promise<boolean> => {
+      if (!supabase) return false;
+      const token = code.replace(/\s/g, '');
+      if (!/^\d{6,10}$/.test(token)) {
+        showToast('Mã gồm các chữ số trong email (thường 6 số).', 'error');
+        return false;
+      }
+      const { error } = await supabase.auth.verifyOtp({
+        email: email.trim().toLowerCase(),
+        token,
+        type: 'email',
+      });
+      if (error) {
+        showToast(friendlyAuthError(error.message), 'error');
+        return false;
+      }
+      return true;
+    },
+    [showToast],
+  );
+
+  // Người chờ duyệt tự điền lời giới thiệu (họ tên chỉ đổi được khi còn chờ).
+  const updateMyIntro = useCallback(
+    async (hoTen: string, gioiThieu: string, soDienThoai: string) => {
+      if (!supabase) throw new Error('Chưa kết nối Supabase.');
+      const { error } = await supabase.rpc('update_my_intro', {
+        p_ho_ten: hoTen.trim(),
+        p_gioi_thieu: gioiThieu.trim(),
+        p_so_dien_thoai: soDienThoai.trim(),
+      });
+      if (error) throw new Error(friendlyAuthError(error.message));
+      await refreshAccount();
+      showToast('Đã lưu lời giới thiệu.', 'success');
+    },
+    [refreshAccount, showToast],
+  );
+
+  // Lưu app_settings lên Supabase (hoặc local). Nếu cột nhắc giỗ chưa có
+  // (chưa chạy migration nâng cấp) thì tự lưu lại không kèm 2 cột đó.
+  // Không ghi cột mật khẩu nào (lệnh 004: đăng nhập dùng Supabase Auth).
+  const saveSettings = useCallback(
+    async (next: AppSettings) => {
+      setSettings(next);
+      if (isSupabaseConfigured && supabase) {
+        const settingsRow = next;
+        const { error } = await supabase.from('app_settings').upsert(settingsRow, { onConflict: 'id' });
+        if (error) {
+          const missingReminderCol =
+            /reminder_(email|days_before)/.test(error.message) ||
+            error.code === 'PGRST204' ||
+            error.code === '42703';
+          if (!missingReminderCol) {
+            showToast(`Lỗi lưu cài đặt lên Supabase: ${error.message}`, 'error');
+            throw error;
+          }
+          const { reminder_email: _e, reminder_days_before: _d, ten_ho: _t, cau_doi_trai: _ct, cau_doi_phai: _cp, ...legacy } = settingsRow;
+          const retry = await supabase.from('app_settings').upsert(legacy, { onConflict: 'id' });
+          if (retry.error) {
+            showToast(`Lỗi lưu cài đặt lên Supabase: ${retry.error.message}`, 'error');
+            throw retry.error;
+          }
+          showToast(
+            'Đã lưu cài đặt. Riêng email nhắc giỗ cần chạy lại supabase/schema.sql mới đồng bộ được.',
+            'info',
+          );
+        }
+      } else {
+        persistLocal(undefined, undefined, next);
+      }
+    },
+    [persistLocal, showToast],
+  );
+
+  // Admin: đổi mật khẩu tài khoản Admin qua Supabase Auth (lệnh 004).
+  const updatePasswords = useCallback(
+    async (newAdminPass: string) => {
+      if (role !== 'admin' || !supabase) throw new Error('Chỉ Admin đã đăng nhập mới đổi được mật khẩu.');
+      const pass = newAdminPass.trim();
+      if (pass.length < 6) throw new Error('Mật khẩu mới tối thiểu 6 ký tự.');
+      const { error } = await supabase.auth.updateUser({ password: pass });
+      if (error) throw new Error(`Không đổi được mật khẩu: ${error.message}`);
+      showToast('Đã đổi mật khẩu Admin thành công!', 'success');
+    },
+    [role, showToast],
+  );
+
+  // Admin: Cài đặt nhắc giỗ qua email (bản Nâng cấp)
+  const updateReminderSettings = useCallback(
+    async (email: string, daysBefore: number, printText?: { ten_ho: string; cau_doi_trai: string; cau_doi_phai: string }) => {
+      const cleanEmail = email.trim();
+      if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        throw new Error('Địa chỉ email nhận nhắc giỗ chưa đúng định dạng.');
+      }
+      const days = Math.min(30, Math.max(0, Math.round(Number(daysBefore) || 0)));
+      await saveSettings({
+        ...settings,
+        id: 'default',
+        reminder_email: cleanEmail,
+        reminder_days_before: days,
+        ...(printText ? { ten_ho: printText.ten_ho.trim(), cau_doi_trai: printText.cau_doi_trai.trim(), cau_doi_phai: printText.cau_doi_phai.trim() } : {}),
+        updated_at: new Date().toISOString(),
+      });
+      showToast(
+        cleanEmail
+          ? `Đã lưu nhắc giỗ: gửi email tới ${cleanEmail} trước ngày giỗ ${days} ngày.`
+          : 'Đã tắt nhắc giỗ qua email (vẫn nhắc trong app).',
+        'success',
+      );
+    },
+    [saveSettings, settings, showToast],
+  );
+
+  // Member / Admin: Submit pending request to FIFO queue
+  const submitPendingRequest = useCallback(
+    async (params: {
+      targetId: string;
+      baseVersion: number;
+      type: string;
+      note: string;
+      by: string;
+      changes: Record<string, FieldDelta>;
+    }) => {
+      if (!params.by.trim()) throw new Error('Vui lòng nhập Họ tên người gửi.');
+      if (!params.note.trim()) throw new Error('Vui lòng nhập Ghi chú (Note) giải thích lý do cập nhật.');
+      if (Object.keys(params.changes).length === 0) {
+        throw new Error('Chưa có trường thông tin nào thay đổi so với dữ liệu hiện tại.');
+      }
+
+      const ts = Date.now();
+      const req: PendingRequest = {
+        req_id: `REQ_${ts}_${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
+        ts,
+        target_id: params.targetId,
+        base_version: params.baseVersion,
+        type: params.type,
+        note: params.note.trim(),
+        by: params.by.trim(),
+        changes: params.changes,
+        status: 'PENDING',
+        created_at: new Date(ts).toISOString(),
+      };
+
+      const nextReqs = [...requests, req].sort((a, b) => a.ts - b.ts);
+      setRequests(nextReqs);
+
+      if (isSupabaseConfigured && supabase) {
+        const { error } = await supabase.from('pending_requests').insert({
+          req_id: req.req_id,
+          ts: req.ts,
+          target_id: req.target_id,
+          base_version: req.base_version,
+          type: req.type,
+          note: req.note,
+          by: req.by,
+          changes: req.changes,
+          status: req.status,
+        });
+        if (error) {
+          showToast(`Lỗi gửi đề xuất lên Supabase: ${error.message}`, 'error');
+          throw error;
+        }
+      } else {
+        persistLocal(undefined, nextReqs);
+      }
+
+      requestsRef.current = nextReqs;
+      // Mục 4: đề xuất mới có thể tạo tranh chấp (2 giá trị khác nhau cùng
+      // một ô) — tính lại trạng thái xác nhận của người đó ngay.
+      await reevaluateConfirmation(params.targetId, {
+        changedBy: params.by.trim(),
+        confirmedBy: `Đề xuất sửa của ${params.by.trim()} — ${params.note.trim()}`,
+        requests: nextReqs,
+      });
+
+      showToast('Đã gửi đề xuất vào hàng chờ Admin phê duyệt!', 'success');
+      return req;
+    },
+    [persistLocal, reevaluateConfirmation, requests, showToast]
+  );
+
+  // Admin: Approve FIFO request with Field-Level Delta Merge + Conflict Resolutions
+  const approvePendingRequest = useCallback(
+    async (
+      req: PendingRequest,
+      conflictResolutions: Record<string, 'keep_current' | 'use_new'> = {},
+      opts: { disputeReason?: string } = {},
+    ) => {
+      // Mục 4: người đang tranh chấp (2 đề xuất khác giá trị cùng một ô)
+      // thì Admin phải chọn giá trị (duyệt đề xuất mang giá trị đó) và
+      // BẮT BUỘC ghi lý do — lý do vào ghi chú ngữ cảnh nhật ký.
+      const disputeCells = disputesForMember(requests, req.target_id);
+      if (disputeCells.length > 0 && !opts.disputeReason?.trim()) {
+        throw new Error(
+          'Người này đang tranh chấp thông tin: cần chọn một giá trị và ghi lý do phân xử trước khi duyệt.',
+        );
+      }
+      // Enforce Sequential Lock per target_id (FIFO)
+      const earlierForSameTarget = requests.find(
+        (r) => r.status === 'PENDING' && r.target_id === req.target_id && r.ts < req.ts
+      );
+      if (earlierForSameTarget) {
+        throw new Error(
+          `Cần xử lý đề xuất gửi trước cho cùng thành viên trước.`
+        );
+      }
+
+      pushUndo(`Duyệt đề xuất $`, members);
+
+      const existing = members.find((m) => m.id === req.target_id);
+      const isCreateNew = req.changes._action?.new === 'CREATE_MEMBER' || !existing;
+
+      let updatedMember: Member;
+      if (isCreateNew && !existing) {
+        const draft: any = {
+          id: req.target_id,
+          ho_ten: 'THÀNH VIÊN MỚI',
+          vai_tro: 'xuat_dinh',
+          gioi_tinh: 'Nam',
+          doi: 1,
+          id_bo: '',
+          id_chong: '',
+          thu_tu: 1,
+          trang_thai: 'con_song',
+          nam_sinh: '',
+          ngay_mat: '',
+          ngay_gio_am: '',
+          thong_tin_chong: '',
+          nghe_nghiep: '',
+          noi_cong_tac: '',
+          hoc_vi: '',
+          hoc_ham: '',
+          giai_thuong: '',
+          so_dien_thoai: '',
+          dia_chi: '',
+          ghi_chu: '',
+          chua_xac_minh: false,
+          id_me: '',
+          version: 1,
+        };
+        for (const col of CSV_COLUMNS) {
+          if (req.changes[col] !== undefined) {
+            draft[col] = req.changes[col].new;
+          }
+        }
+        updatedMember = normalizeMemberRow(draft);
+      } else if (existing) {
+        const merged: any = { ...existing };
+        for (const [field, delta] of Object.entries(req.changes)) {
+          if (field === '_action') continue;
+          if (!CSV_COLUMNS.includes(field as CsvColumnKey)) continue;
+
+          const currentVal = String((existing as any)[field] ?? '');
+          const oldVal = String(delta.old ?? '');
+          const isConflict = currentVal !== oldVal;
+
+          if (isConflict && conflictResolutions[field] === 'keep_current') {
+            continue;
+          }
+          merged[field] = delta.new;
+        }
+        merged.version = (existing.version || 1) + 1;
+        updatedMember = normalizeMemberRow(merged);
+      } else {
+        throw new Error('Không tìm thấy thành viên mục tiêu.');
+      }
+
+      const approveCtx = buildContext({
+        source: 'approve_request',
+        // Người xác nhận = người gửi đề xuất kèm ghi chú của họ.
+        confirmedBy:
+          (req.note ? `${req.by} — ${req.note}` : req.by) +
+          (opts.disputeReason?.trim()
+            ? ` [Phân xử tranh chấp: ${opts.disputeReason.trim()}]`
+            : ''),
+        requestId: req.req_id,
+      });
+      const approveRows = withSpouseNoteSync([updatedMember]);
+      const approveExpected = new Map<string, number | null>(
+        approveRows.map((row) => {
+          const cur = members.find((m) => m.id === row.id);
+          return [row.id, cur ? cur.version : null];
+        }),
+      );
+      const { droppedIdMe } = await upsertMembersBatch(
+        approveRows,
+        false,
+        approveCtx,
+        approveExpected,
+      );
+
+      const nextReqs = requests.map((r) =>
+        r.req_id === req.req_id ? { ...r, status: 'APPROVED' as const } : r
+      );
+      setRequests(nextReqs);
+
+      if (isSupabaseConfigured && supabase) {
+        const { error } = await supabase
+          .from('pending_requests')
+          .update({ status: 'APPROVED' })
+          .eq('req_id', req.req_id);
+        if (error) {
+          showToast(`Lỗi cập nhật trạng thái yêu cầu: ${error.message}`, 'error');
+          throw error;
+        }
+      } else {
+        persistLocal(undefined, nextReqs);
+      }
+
+      // Mục 4: duyệt xong tính lại trạng thái xác nhận (hết tranh chấp /
+      // đủ điều kiện chờ duyệt) với danh sách đề xuất mới nhất.
+      requestsRef.current = nextReqs;
+      // Giữ 3 cột xac_nhan vừa ghi (lệnh 016: sửa sau xác nhận đã bỏ tích).
+      membersRef.current = membersRef.current.map((m) => {
+        const r = approveRows.find((x) => x.id === m.id);
+        return r ? { ...r, xac_nhan: m.xac_nhan, xac_nhan_boi: m.xac_nhan_boi, xac_nhan_luc: m.xac_nhan_luc } : m;
+      });
+      if (!approveRows.some((r) => r.id === updatedMember.id)) {
+        membersRef.current = [...membersRef.current, updatedMember];
+      }
+      await reevaluateConfirmation(req.target_id, {
+        changedBy: editorName.trim() || 'Admin',
+        confirmedBy: `Sau khi duyệt đề xuất $ của ${req.by}${
+          opts.disputeReason?.trim() ? ` [Phân xử tranh chấp: ${opts.disputeReason.trim()}]` : ''
+        }`,
+        requests: nextReqs,
+      });
+
+      showToast(
+        droppedIdMe
+          ? `Đã phê duyệt đề xuất cho ${updatedMember.ho_ten}. Riêng thông tin mẹ cần chạy migration id_me mới đồng bộ được.`
+          : `Đã phê duyệt đề xuất cho ${updatedMember.ho_ten} (v${updatedMember.version}).`,
+        droppedIdMe ? 'info' : 'success'
+      );
+    },
+    [buildContext, editorName, members, persistLocal, pushUndo, reevaluateConfirmation, requests, showToast, upsertMembersBatch, withSpouseNoteSync]
+  );
+
+  // Admin: Reject pending request
+  const rejectPendingRequest = useCallback(
+    async (req: PendingRequest) => {
+      const earlierForSameTarget = requests.find(
+        (r) => r.status === 'PENDING' && r.target_id === req.target_id && r.ts < req.ts
+      );
+      if (earlierForSameTarget) {
+        throw new Error(
+          `Cần xử lý đề xuất gửi trước cho cùng thành viên trước.`
+        );
+      }
+
+      const nextReqs = requests.map((r) =>
+        r.req_id === req.req_id ? { ...r, status: 'REJECTED' as const } : r
+      );
+      setRequests(nextReqs);
+
+      if (isSupabaseConfigured && supabase) {
+        const { error } = await supabase
+          .from('pending_requests')
+          .update({ status: 'REJECTED' })
+          .eq('req_id', req.req_id);
+        if (error) {
+          showToast(`Lỗi từ chối yêu cầu: ${error.message}`, 'error');
+          throw error;
+        }
+      } else {
+        persistLocal(undefined, nextReqs);
+      }
+
+      requestsRef.current = nextReqs;
+      await reevaluateConfirmation(req.target_id, {
+        changedBy: editorName.trim() || 'Admin',
+        confirmedBy: `Sau khi từ chối đề xuất $ của ${req.by}`,
+        requests: nextReqs,
+      });
+      showToast(`Đã từ chối đề xuất $.`, 'info');
+    },
+    [editorName, persistLocal, reevaluateConfirmation, requests, showToast]
+  );
+
+  // Admin: Direct update 1 or many members (with Undo tracking).
+  // ctxPartial: caller khai báo nguồn/người xác nhận; mặc định sửa trực tiếp
+  // (người chưa có trong dữ liệu thì source='create', cùng một batch_id).
+  const adminUpdateMembers = useCallback(
+    async (
+      updatedList: Member[],
+      actionLabel: string,
+      replaceAll = false,
+      ctxPartial?: {
+        source?: ChangeSource;
+        confirmedBy?: string;
+        changedBy?: string;
+        requestId?: string;
+      },
+    ) => {
+      pushUndo(actionLabel, members);
+      const bumped = updatedList.map((m) => ({
+        ...normalizeMemberRow(m),
+        version: (m.version || 1) + 1,
+      }));
+      const existingIds = new Set(members.map((m) => m.id));
+      const batchId = newBatchId();
+      const baseSource: ChangeSource = ctxPartial?.source ?? 'admin_direct';
+      const ctxFor = (m: Member): ChangeContext =>
+        buildContext({
+          // Thêm người mới qua form Admin ghi source='create'; nhập CSV /
+          // duyệt đề xuất giữ nguyên nguồn caller đã khai báo.
+          source:
+            baseSource === 'admin_direct' && !existingIds.has(m.id) ? 'create' : baseSource,
+          confirmedBy: ctxPartial?.confirmedBy,
+          changedBy: ctxPartial?.changedBy,
+          batchId,
+          requestId: ctxPartial?.requestId,
+        });
+      const rowsToWrite = withSpouseNoteSync(bumped, replaceAll);
+      // Khóa theo phiên bản: version đã đọc của từng hàng (người mới = null).
+      // Hàng phối ngẫu do đồng bộ ghi chú thêm vào lấy version hiện tại.
+      const currentById = new Map(members.map((m) => [m.id, m]));
+      const readVersionById = new Map(updatedList.map((m) => [m.id, m.version || 1]));
+      const expectedVersions = new Map<string, number | null>(
+        rowsToWrite.map((row) => [
+          row.id,
+          currentById.has(row.id)
+            ? (readVersionById.get(row.id) ?? currentById.get(row.id)!.version)
+            : null,
+        ]),
+      );
+      const { droppedIdMe } = await upsertMembersBatch(
+        rowsToWrite,
+        replaceAll,
+        ctxFor,
+        expectedVersions,
+      );
+      showToast(
+        droppedIdMe
+          ? `Đã lưu: ${actionLabel}. Riêng thông tin mẹ cần chạy migration id_me mới đồng bộ được.`
+          : `Đã lưu: ${actionLabel}`,
+        droppedIdMe ? 'info' : 'success',
+      );
+    },
+    [buildContext, members, pushUndo, showToast, upsertMembersBatch, withSpouseNoteSync]
+  );
+
+  /**
+   * Lệnh 021 lần 3: Thành viên tích chọn con của một người vợ rồi xác nhận
+   * (áp dụng ngay). RLS và save_members chỉ cho Admin ghi members, nên
+   * Thành viên ghi qua RPC set_child_mother (security definer, chỉ đổi
+   * id_me, kiểm con đúng của chồng mẹ này, khóa version, ghi tên người xác
+   * nhận vào nhật ký). Không cập nhật lạc quan: chỉ đổi màn hình theo các
+   * hàng máy chủ trả về, lỗi thì màn hình giữ nguyên như trước khi bấm.
+   */
+  const memberSetChildMother = useCallback(
+    async (
+      mother: Member,
+      changes: { child: Member; motherId: string }[],
+      byName: string,
+      note: string,
+    ) => {
+      const clean = byName.trim().replace(/\s+/g, ' ');
+      if (!clean) throw new Error('Vui lòng gõ họ tên người xác nhận trước khi xác nhận.');
+      if (!changes.length) return;
+      if (!isSupabaseConfigured || !supabase) {
+        // Chế độ chạy thử không có máy chủ: ghi local như Admin.
+        await adminUpdateMembers(motherConfirmRows(changes), note, false, {
+          source: 'member_confirm',
+          changedBy: clean,
+          confirmedBy: note,
+        });
+        return;
+      }
+      const payload = changes.map(({ child, motherId }) => ({
+        id: child.id,
+        assign: motherId === mother.id,
+        version: child.version || 1,
+      }));
+      const { data, error } = await supabase.rpc('set_child_mother', {
+        p_mother_id: mother.id,
+        p_changes: payload,
+        p_ten: clean,
+        p_note: note,
+        p_batch_id: newBatchId(),
+      });
+      if (error) {
+        const msg = error.message ?? '';
+        if (error.code === 'PGRST202' || error.code === '42883' || /set_child_mother/.test(msg)) {
+          throw new Error('Cần chạy lại supabase/schema.sql để bật nút gán con cho Thành viên.');
+        }
+        if (/vua doi/i.test(msg)) {
+          await fetchFreshMembers();
+          throw new Error('Dữ liệu vừa đổi trên máy khác. Đã tải bản mới, hãy xem lại rồi bấm xác nhận lại.');
+        }
+        throw new Error(`Không áp dụng được gán con: ${msg}`);
+      }
+      type Row = {
+        id: string;
+        version: number;
+        id_me: string | null;
+        xac_nhan: XacNhanStatus | null;
+        xac_nhan_boi: string | null;
+        xac_nhan_luc: string | null;
+      };
+      const rows: Row[] = Array.isArray(data) ? (data as Row[]) : data ? [data as Row] : [];
+      const byId = new Map(rows.map((r) => [String(r.id), r]));
+      const apply = (m: Member): Member => {
+        const r = byId.get(m.id);
+        if (!r) return m;
+        return {
+          ...m,
+          id_me: r.id_me ?? '',
+          version: typeof r.version === 'number' ? r.version : (m.version || 1) + 1,
+          xac_nhan: r.xac_nhan ?? m.xac_nhan,
+          xac_nhan_boi: r.xac_nhan_boi ?? m.xac_nhan_boi,
+          xac_nhan_luc: r.xac_nhan_luc ? String(r.xac_nhan_luc) : (m.xac_nhan_luc ?? null),
+        };
+      };
+      membersRef.current = membersRef.current.map(apply);
+      setMembers((prev) => prev.map(apply));
+      showToast(`Đã áp dụng ${rows.length} thay đổi gán con cho ${mother.ho_ten} — ${clean}.`, 'success');
+    },
+    [adminUpdateMembers, fetchFreshMembers, showToast],
+  );
+
+  // Admin: Delete a member (optional safeguard with Undo)
+  const adminDeleteMember = useCallback(
+    async (
+      memberId: string,
+      ctxPartial?: { confirmedBy?: string; changedBy?: string },
+    ) => {
+      const target = members.find((m) => m.id === memberId);
+      if (!target) return;
+      pushUndo(`Xóa thẻ ${target.ho_ten}`, members);
+
+      const next = reassignThuTuByAge(members.filter((m) => m.id !== memberId));
+      setMembers(next);
+
+      if (isSupabaseConfigured && supabase) {
+        await deleteMembersWithContext(
+          [memberId],
+          buildContext({
+            source: 'delete',
+            confirmedBy: ctxPartial?.confirmedBy,
+            changedBy: ctxPartial?.changedBy,
+          }),
+        );
+      } else {
+        persistLocal(next);
+      }
+      showToast(`Đã xóa thẻ ${target.ho_ten}. Có thể bấm Hoàn tác nếu nhầm.`, 'info');
+    },
+    [buildContext, deleteMembersWithContext, members, persistLocal, pushUndo, showToast]
+  );
+
+  // Admin: Undo last action (nhật ký ghi source='undo', cùng một batch_id)
+  const undoLastAction = useCallback(async () => {
+    if (undoStack.length === 0) return;
+    const [latest, ...rest] = undoStack;
+    setUndoStack(rest);
+
+    const prevMap = new Map(latest.previousMembers.map((m) => [m.id, m]));
+    const currMap = new Map(members.map((m) => [m.id, m]));
+
+    // Find rows that changed or were removed
+    const toUpsert: Member[] = [];
+    for (const pm of latest.previousMembers) {
+      const cm = currMap.get(pm.id);
+      if (!cm || JSON.stringify(cm) !== JSON.stringify(pm)) {
+        toUpsert.push({ ...pm, version: (cm?.version ?? pm.version) + 1 });
+      }
+    }
+
+    // Find rows that were newly added after snapshot and should be deleted
+    const addedIds: string[] = [];
+    for (const cm of members) {
+      if (!prevMap.has(cm.id)) addedIds.push(cm.id);
+    }
+
+    setMembers(latest.previousMembers);
+
+    if (isSupabaseConfigured && supabase) {
+      const undoCtx = buildContext({
+        source: 'undo',
+        confirmedBy: `Hoàn tác: ${latest.label}`,
+      });
+      if (toUpsert.length > 0) {
+        const undoExpected = new Map<string, number | null>(
+          toUpsert.map((row) => {
+            const cur = currMap.get(row.id);
+            return [row.id, cur ? cur.version : null];
+          }),
+        );
+        await saveRowsVersionChecked(toUpsert, undoCtx, undoExpected);
+      }
+      if (addedIds.length > 0) {
+        await deleteMembersWithContext(addedIds, undoCtx);
+      }
+    } else {
+      persistLocal(latest.previousMembers);
+    }
+
+    showToast(`↩ Đã hoàn tác: ${latest.label}`, 'info');
+  }, [buildContext, deleteMembersWithContext, members, persistLocal, saveRowsVersionChecked, showToast, undoStack]);
+
+  // ===== Nhật ký sửa: đọc member_changes (chỉ đọc) =====
+  // Chưa có bảng (chưa chạy migration) thì available=false để giao diện hiện
+  // thông báo kích hoạt, app chạy như cũ — không ném lỗi.
+
+  /** Lịch sử của một người, mới nhất trước. */
+  const fetchMemberChanges = useCallback(
+    async (memberId: string, limit = 200): Promise<MemberChangesResult> => {
+      if (!isSupabaseConfigured || !supabase) return { available: false, rows: [] };
+      const { data, error } = await supabase
+        .from('member_changes')
+        .select('*')
+        .eq('member_id', memberId)
+        .order('created_at', { ascending: false })
+        .limit(limit);
+      if (error) {
+        if (!isMissingMemberChangesTableError(error)) {
+          console.warn('Không đọc được nhật ký sửa:', error.message);
+        }
+        return { available: false, rows: [] };
+      }
+      return { available: true, rows: (data ?? []).map(normalizeMemberChangeRow) };
+    },
+    [],
+  );
+
+  /** Lịch sử tổng cho modal Admin: lọc ngày / người sửa / nguồn, tối đa 200 dòng mới nhất. */
+  const fetchChangeHistory = useCallback(
+    async (filters: {
+      fromDate?: string;
+      toDate?: string;
+      changedBy?: string;
+      source?: string;
+      limit?: number;
+    } = {}): Promise<MemberChangesResult> => {
+      if (!isSupabaseConfigured || !supabase) return { available: false, rows: [] };
+      let query = supabase
+        .from('member_changes')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(filters.limit ?? 200);
+      if (filters.fromDate) query = query.gte('created_at', `${filters.fromDate}T00:00:00`);
+      if (filters.toDate) query = query.lte('created_at', `${filters.toDate}T23:59:59.999`);
+      if (filters.changedBy?.trim()) query = query.ilike('changed_by', `%${filters.changedBy.trim()}%`);
+      if (filters.source) query = query.eq('source', filters.source);
+      const { data, error } = await query;
+      if (error) {
+        if (!isMissingMemberChangesTableError(error)) {
+          console.warn('Không đọc được nhật ký sửa:', error.message);
+        }
+        return { available: false, rows: [] };
+      }
+      return { available: true, rows: (data ?? []).map(normalizeMemberChangeRow) };
+    },
+    [],
+  );
+
+  /** Toàn bộ nhật ký để xuất kèm CSV (đọc theo trang 1000 dòng). */
+  const fetchAllMemberChanges = useCallback(async (): Promise<MemberChangesResult> => {
+    if (!isSupabaseConfigured || !supabase) return { available: false, rows: [] };
+    const rows: MemberChange[] = [];
+    const PAGE = 1000;
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from('member_changes')
+        .select('*')
+        .order('created_at', { ascending: true })
+        .range(from, from + PAGE - 1);
+      if (error) {
+        if (!isMissingMemberChangesTableError(error)) {
+          console.warn('Không đọc được nhật ký sửa:', error.message);
+        }
+        return { available: false, rows: [] };
+      }
+      const page = (data ?? []).map(normalizeMemberChangeRow);
+      rows.push(...page);
+      if (page.length < PAGE) break;
+    }
+    return { available: true, rows };
+  }, []);
+
+  /** Lịch sử của nhiều người cùng lúc (gắn cờ Lùi phiên bản ở màn hình So sánh). */
+  const fetchChangesForMembers = useCallback(
+    async (memberIds: string[]): Promise<MemberChangesResult> => {
+      if (!isSupabaseConfigured || !supabase || memberIds.length === 0) {
+        return { available: isSupabaseConfigured, rows: [] };
+      }
+      const rows: MemberChange[] = [];
+      const CHUNK = 100;
+      for (let i = 0; i < memberIds.length; i += CHUNK) {
+        const { data, error } = await supabase
+          .from('member_changes')
+          .select('*')
+          .in('member_id', memberIds.slice(i, i + CHUNK))
+          .order('created_at', { ascending: false })
+          .limit(5000);
+        if (error) {
+          if (!isMissingMemberChangesTableError(error)) {
+            console.warn('Không đọc được nhật ký sửa:', error.message);
+          }
+          return { available: false, rows: [] };
+        }
+        rows.push(...(data ?? []).map(normalizeMemberChangeRow));
+      }
+      return { available: true, rows };
+    },
+    [],
+  );
+
+  /** Thay đổi kể từ một mốc thời gian (xuất kèm thay-doi-tu-ban-truoc.csv). */
+  const fetchChangesSince = useCallback(
+    async (sinceIso: string | null): Promise<MemberChangesResult> => {
+      if (!isSupabaseConfigured || !supabase) return { available: false, rows: [] };
+      let query = supabase
+        .from('member_changes')
+        .select('*')
+        .order('created_at', { ascending: true })
+        .limit(5000);
+      if (sinceIso) query = query.gt('created_at', sinceIso);
+      const { data, error } = await query;
+      if (error) {
+        if (!isMissingMemberChangesTableError(error)) {
+          console.warn('Không đọc được nhật ký sửa:', error.message);
+        }
+        return { available: false, rows: [] };
+      }
+      return { available: true, rows: (data ?? []).map(normalizeMemberChangeRow) };
+    },
+    [],
+  );
+
+  /**
+   * Mốc lần xuất CSV gần nhất: ưu tiên bảng exports trên Supabase (mọi máy
+   * cùng thấy), chưa có bảng thì dùng localStorage của máy này.
+   */
+  const getLastExportAt = useCallback(async (): Promise<string | null> => {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase
+        .from('exports')
+        .select('created_at')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (!error && data?.created_at) return String(data.created_at);
+    }
+    try {
+      return localStorage.getItem(LS_LAST_EXPORT_KEY);
+    } catch {
+      return null;
+    }
+  }, []);
+
+  /** Ghi một dòng vào bảng exports mỗi lần xuất (chưa có bảng thì lưu local). */
+  const recordExport = useCallback(async (record: ExportRecord): Promise<void> => {
+    try {
+      localStorage.setItem(LS_LAST_EXPORT_KEY, new Date().toISOString());
+    } catch {
+      // ignore storage errors
+    }
+    if (!isSupabaseConfigured || !supabase) return;
+    const row: Record<string, unknown> = {
+      file_name: record.fileName,
+      people_count: record.peopleCount,
+      changes_count: record.changesCount,
+      exported_by: record.exportedBy,
+    };
+    if (record.note?.trim()) row.note = record.note.trim();
+    let { error } = await supabase.from('exports').insert(row);
+    if (error && 'note' in row && /note/.test(error.message)) {
+      // Chưa chạy migration mục 4 (exports chưa có cột note): ghi không kèm
+      // ghi chú; lý do bản cuối vẫn nằm trong nhật ký member_changes.
+      const { note: _note, ...withoutNote } = row;
+      ({ error } = await supabase.from('exports').insert(withoutNote));
+    }
+    if (error) {
+      // Chưa chạy migration mục 2 (chưa có bảng exports): mốc xuất đã lưu
+      // localStorage ở trên, không chặn việc xuất file.
+      console.warn('Chưa ghi được dòng exports:', error.message);
+    }
+  }, []);
+
+  /**
+   * Chuẩn bị dữ liệu sắp ghi trước khi So sánh: đồng bộ ghi chú phối ngẫu
+   * khi đổi tên để thay đổi ghi chú cũng hiện trên màn hình So sánh.
+   */
+  const prepareProposedWithSpouseSync = useCallback(
+    (proposed: Member[], replaceAll = false): Member[] => withSpouseNoteSync(proposed, replaceAll),
+    [withSpouseNoteSync],
+  );
+
+  /**
+   * Ghi theo kế hoạch đã xác nhận ở màn hình So sánh (nhập CSV, bảng Excel,
+   * nối/ngắt nhánh, hoàn tác). Ghi database trước (khóa version), thành công
+   * mới cập nhật trạng thái local; lệch version thì đọc lại bản mới và ném
+   * VersionConflictError để giao diện mở lại So sánh.
+   */
+  const commitComparedChanges = useCallback(
+    async (params: {
+      plan: SelectedWritePlan;
+      label: string;
+      source: ChangeSource;
+      confirmedBy: string;
+      changedBy?: string;
+      /** Hoàn tác: lấy thao tác khỏi ngăn xếp hoàn tác sau khi ghi xong. */
+      consumeUndo?: boolean;
+    }): Promise<void> => {
+      const { plan, label } = params;
+      if (plan.rowsToWrite.length === 0 && plan.deleteIds.length === 0) return;
+      if (!params.consumeUndo) pushUndo(label, members);
+      const ctx = buildContext({
+        source: params.source,
+        confirmedBy: plan.bypassNote
+          ? `${plan.bypassNote} ${params.confirmedBy}`
+          : params.confirmedBy,
+        changedBy: params.changedBy,
+      });
+      // Người mới trong đợt nhập/sửa ghi source='create' như đường cũ,
+      // trừ nhập CSV/hoàn tác giữ nguyên nguồn đã khai báo.
+      const existingIds = new Set(members.map((m) => m.id));
+      const ctxFor = (m: Member): ChangeContext =>
+        params.source === 'admin_direct' && !existingIds.has(m.id)
+          ? { ...ctx, source: 'create' }
+          : ctx;
+
+      if (isSupabaseConfigured && supabase) {
+        try {
+          if (plan.rowsToWrite.length > 0) {
+            await saveRowsVersionChecked(plan.rowsToWrite, ctxFor, plan.expectedVersions);
+          }
+          if (plan.deleteIds.length > 0) {
+            await deleteMembersWithContext(plan.deleteIds, ctx);
+          }
+        } catch (err) {
+          if (err instanceof VersionConflictError) {
+            await fetchFreshMembers();
+            showToast(err.message, 'error');
+          }
+          throw err;
+        }
+      }
+
+      const writtenById = new Map(
+        plan.rowsToWrite.map((row) => [
+          row.id,
+          { ...row, version: (plan.expectedVersions.get(row.id) ?? 0) + 1 },
+        ]),
+      );
+      const deleteSet = new Set(plan.deleteIds);
+      setMembers((prev) => {
+        const next = prev
+          .filter((m) => !deleteSet.has(m.id))
+          .map((m) => writtenById.get(m.id) ?? m);
+        for (const row of writtenById.values()) {
+          if (!prev.some((m) => m.id === row.id)) next.push(row);
+        }
+        return reassignThuTuByAge(next);
+      });
+      if (params.consumeUndo) {
+        setUndoStack((prev) => prev.slice(1));
+      }
+      if (!isSupabaseConfigured) {
+        // Local: lưu trạng thái mới nhất sau khi setMembers (tính lại từ members).
+        const next = members
+          .filter((m) => !deleteSet.has(m.id))
+          .map((m) => writtenById.get(m.id) ?? m);
+        for (const row of writtenById.values()) {
+          if (!members.some((m) => m.id === row.id)) next.push(row);
+        }
+        persistLocal(reassignThuTuByAge(next));
+      }
+      showToast(`Đã lưu: ${label}`, 'success');
+    },
+    [
+      buildContext,
+      deleteMembersWithContext,
+      fetchFreshMembers,
+      members,
+      persistLocal,
+      pushUndo,
+      saveRowsVersionChecked,
+      showToast,
+    ],
+  );
+
+  // Generate clean next ID when adding a new member
+  const generateNextMemberId = useCallback(
+    (doi: number, vaiTro: Member['vai_tro'], husbandId?: string) => {
+      const existingIds = new Set(members.map((m) => m.id));
+      if (vaiTro === 'vo_dau' && husbandId) {
+        let idx = 1;
+        while (existingIds.has(`${husbandId}_V${idx}`)) idx++;
+        return `${husbandId}_V${idx}`;
+      }
+      let num = 1;
+      const prefix = `D${doi}_`;
+      for (const m of members) {
+        if (m.id.startsWith(prefix) && !m.id.includes('_V')) {
+          const parsed = parseInt(m.id.slice(prefix.length), 10);
+          if (!Number.isNaN(parsed) && parsed >= num) num = parsed + 1;
+        }
+      }
+      while (existingIds.has(`${prefix}${String(num).padStart(3, '0')}`)) num++;
+      return `${prefix}${String(num).padStart(3, '0')}`;
+    },
+    [members]
+  );
+
+  // ===== Bản Nâng cấp: ảnh đại diện / kho ảnh / ký ức & lời kể =====
+  // Chỉ Admin gọi các hàm ghi này (giao diện đã chặn theo role); Thành viên
+  // chỉ xem/nghe. Bảng/bucket chưa có thì hàm ném lỗi tiếng Việt rõ ràng.
+
+  /** Map member_id → URL ảnh đại diện (mới nhất) cho ô cây + bản in. */
+  const avatarUrls = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of media) {
+      if (item.kind === 'avatar' && item.url) map.set(item.member_id, item.url);
+    }
+    return map;
+  }, [media]);
+
+  const requireMediaTables = useCallback(() => {
+    if (!isSupabaseConfigured || !supabase) {
+      throw new Error('Chưa nối Supabase nên tính năng ảnh/ký ức chưa dùng được.');
+    }
+    if (!mediaAvailable) {
+      throw new Error('Chưa bật ảnh và ghi âm trên Supabase: Admin chạy lại supabase/schema.sql (tạo bảng member_media và kho ảnh gia-pha-media).');
+    }
+    return supabase;
+  }, [mediaAvailable]);
+
+  /** Admin: tải/thay ảnh đại diện (nén 1024px để xem lớn rõ mặt). Ảnh cũ bị xóa khỏi kho. */
+  const uploadAvatar = useCallback(
+    async (memberId: string, file: File) => {
+      const sb = requireMediaTables();
+      const blob = await compressImage(file, 1024);
+      const url = await uploadMediaFile(memberId, 'avatar', blob);
+      if (role === 'member') {
+        // Lệnh 004: Thành viên qua RPC, bắt buộc tên người tải, ghi lịch sử.
+        let ten = editorName.trim();
+        if (!ten) {
+          ten = (window.prompt('Bạn là ai? Nhập họ tên người tải ảnh đại diện:') ?? '').trim();
+          if (!ten) {
+            await deleteMediaFile(url);
+            throw new Error('Phải điền tên người tải ảnh đại diện.');
+          }
+          setEditorName(ten);
+        }
+        const { error: rpcError } = await sb.rpc('set_member_avatar', {
+          p_member_id: memberId,
+          p_avatar_url: url,
+          p_ten_nguoi_tai: ten,
+        });
+        if (rpcError) {
+          await deleteMediaFile(url);
+          throw new Error(`Không lưu được ảnh đại diện: ${rpcError.message}`);
+        }
+        const signedAvatar = await signedMediaUrl(url);
+        setMedia((prev) => [
+          ...prev.filter((x) => !(x.member_id === memberId && x.kind === 'avatar')),
+          normalizeMediaRow({ id: `avatar-${memberId}-${Date.now()}`, member_id: memberId, kind: 'avatar', url: signedAvatar, caption: '', created_at: new Date().toISOString() }),
+        ]);
+        showToast('Đã cập nhật ảnh đại diện.', 'success');
+        return;
+      }
+      const { data, error } = await sb
+        .from('member_media')
+        .insert({ member_id: memberId, kind: 'avatar', url, caption: '' })
+        .select('*')
+        .single();
+      if (error) {
+        await deleteMediaFile(url);
+        throw new Error(`Không lưu được ảnh đại diện: ${error.message}`);
+      }
+      const oldAvatars = media.filter((x) => x.member_id === memberId && x.kind === 'avatar');
+      setMedia((prev) => [
+        ...prev.filter((x) => !(x.member_id === memberId && x.kind === 'avatar')),
+        normalizeMediaRow(data),
+      ]);
+      for (const old of oldAvatars) {
+        await sb.from('member_media').delete().eq('id', old.id);
+        await deleteMediaFile(old.url);
+      }
+      showToast('Đã cập nhật ảnh đại diện.', 'success');
+    },
+    [editorName, media, requireMediaTables, role, setEditorName, showToast],
+  );
+
+  /** Admin: gỡ ảnh đại diện. */
+  const removeAvatar = useCallback(
+    async (memberId: string) => {
+      const sb = requireMediaTables();
+      const olds = media.filter((x) => x.member_id === memberId && x.kind === 'avatar');
+      setMedia((prev) => prev.filter((x) => !(x.member_id === memberId && x.kind === 'avatar')));
+      for (const old of olds) {
+        await sb.from('member_media').delete().eq('id', old.id);
+        await deleteMediaFile(old.url);
+      }
+      showToast('Đã gỡ ảnh đại diện.', 'info');
+    },
+    [media, requireMediaTables, showToast],
+  );
+
+  /** Admin: tải nhiều ảnh tư liệu (nén 1600px), chú thích chung cho đợt tải. */
+  const addPhotos = useCallback(
+    async (memberId: string, files: File[], caption: string) => {
+      const sb = requireMediaTables();
+      const added: MemberMedia[] = [];
+      for (const file of files) {
+        const blob = await compressImage(file, 1600);
+        const url = await uploadMediaFile(memberId, 'photo', blob);
+        const { data, error } = await sb
+          .from('member_media')
+          .insert({ member_id: memberId, kind: 'photo', url, caption: caption.trim() })
+          .select('*')
+          .single();
+        if (error) {
+          await deleteMediaFile(url);
+          throw new Error(`Không lưu được ảnh tư liệu: ${error.message}`);
+        }
+        added.push(normalizeMediaRow(data));
+      }
+      const resolvedAdded = await resolveMediaUrls(added);
+      setMedia((prev) => [...prev, ...resolvedAdded]);
+      showToast(`Đã thêm ${added.length} ảnh tư liệu.`, 'success');
+    },
+    [requireMediaTables, showToast],
+  );
+
+  /** Admin: sửa chú thích 1 ảnh. */
+  const updateMediaCaption = useCallback(
+    async (mediaId: string, caption: string) => {
+      const sb = requireMediaTables();
+      const { error } = await sb
+        .from('member_media')
+        .update({ caption: caption.trim() })
+        .eq('id', mediaId);
+      if (error) throw new Error(`Không lưu được chú thích: ${error.message}`);
+      setMedia((prev) => prev.map((x) => (x.id === mediaId ? { ...x, caption: caption.trim() } : x)));
+    },
+    [requireMediaTables],
+  );
+
+  /** Admin: xóa 1 ảnh/ghi âm khỏi kho + bảng. */
+  const deleteMedia = useCallback(
+    async (item: MemberMedia) => {
+      const sb = requireMediaTables();
+      const { error } = await sb.from('member_media').delete().eq('id', item.id);
+      if (error) throw new Error(`Không xóa được: ${error.message}`);
+      setMedia((prev) => prev.filter((x) => x.id !== item.id));
+      await deleteMediaFile(item.url);
+      showToast('Đã xóa ảnh.', 'info');
+    },
+    [requireMediaTables, showToast],
+  );
+
+  /**
+   * Admin: thêm/sửa bài ký ức & lời kể. `audioBlob` (ghi âm mới hoặc file
+   * tải lên) được tải lên kho trước; `removeAudio` gỡ ghi âm hiện có.
+   */
+  const saveStory = useCallback(
+    async (params: {
+      id?: string;
+      memberId: string;
+      title: string;
+      content: string;
+      audioBlob?: Blob | null;
+      removeAudio?: boolean;
+    }) => {
+      if (!isSupabaseConfigured || !supabase) {
+        throw new Error('Chưa nối Supabase nên tính năng ký ức & lời kể chưa dùng được.');
+      }
+      if (!storiesAvailable) {
+        throw new Error('Chưa bật ký ức và lời kể trên Supabase: Admin chạy lại supabase/schema.sql (tạo bảng member_stories).');
+      }
+      const sb = supabase;
+      const existing = params.id ? stories.find((s) => s.id === params.id) : undefined;
+      let audioUrl = existing?.audio_url ?? '';
+      if (params.audioBlob) {
+        audioUrl = await uploadMediaFile(params.memberId, 'audio', params.audioBlob);
+      } else if (params.removeAudio) {
+        audioUrl = '';
+      }
+      const row = {
+        member_id: params.memberId,
+        title: params.title.trim(),
+        content: params.content.trim(),
+        audio_url: audioUrl,
+      };
+      const query = existing
+        ? sb.from('member_stories').update(row).eq('id', existing.id).select('*').single()
+        : sb.from('member_stories').insert(row).select('*').single();
+      const { data, error } = await query;
+      if (error) {
+        if (params.audioBlob) await deleteMediaFile(audioUrl);
+        throw new Error(`Không lưu được bài kể: ${error.message}`);
+      }
+      const savedRaw = normalizeStoryRow(data);
+      const saved = { ...savedRaw, audio_url: savedRaw.audio_url ? await signedMediaUrl(savedRaw.audio_url) : savedRaw.audio_url };
+      setStories((prev) =>
+        existing ? prev.map((s) => (s.id === saved.id ? saved : s)) : [...prev, saved],
+      );
+      // Dọn file ghi âm cũ khi thay/gỡ.
+      if (existing?.audio_url && existing.audio_url !== audioUrl) {
+        await deleteMediaFile(existing.audio_url);
+      }
+      showToast(existing ? 'Đã cập nhật bài kể.' : 'Đã thêm bài ký ức & lời kể.', 'success');
+    },
+    [showToast, stories, storiesAvailable],
+  );
+
+  /** Admin: xóa bài kể (+ file ghi âm kèm theo). */
+  const deleteStory = useCallback(
+    async (story: MemberStory) => {
+      if (!isSupabaseConfigured || !supabase) {
+        throw new Error('Chưa nối Supabase nên tính năng ký ức & lời kể chưa dùng được.');
+      }
+      const { error } = await supabase.from('member_stories').delete().eq('id', story.id);
+      if (error) throw new Error(`Không xóa được bài kể: ${error.message}`);
+      setStories((prev) => prev.filter((s) => s.id !== story.id));
+      if (story.audio_url) await deleteMediaFile(story.audio_url);
+      showToast('Đã xóa bài kể.', 'info');
+    },
+    [showToast],
+  );
+
+  const pendingOnly = useMemo(
+    () => requests.filter((r) => r.status === 'PENDING').sort((a, b) => a.ts - b.ts),
+    [requests]
+  );
+
+  return {
+    members,
+    requests,
+    pendingOnly,
+    settings,
+    role,
+    editTabUnlocked,
+    setEditTabUnlocked,
+    loading,
+    realtimeStatus,
+    isSupabaseConfigured,
+    supabaseNeedsSeed,
+    undoStack,
+    toast,
+    showToast,
+    account,
+    authReady,
+    refreshAccount,
+    loginWithGoogle,
+    sendEmailLogin,
+    verifyEmailCode,
+    updateMyIntro,
+    loginWithPassword,
+    verifyAdminForEditTab,
+    verifyAdminPassword,
+    logout,
+    updatePasswords,
+    updateReminderSettings,
+    // Bản Nâng cấp
+    media,
+    stories,
+    mediaAvailable,
+    storiesAvailable,
+    avatarUrls,
+    uploadAvatar,
+    removeAvatar,
+    addPhotos,
+    updateMediaCaption,
+    deleteMedia,
+    saveStory,
+    deleteStory,
+    editorName,
+    setEditorName,
+    // Mục 4: xác nhận cả họ + nhắc giỗ cá nhân
+    confirmations,
+    confirmationAvailable,
+    submitDungConfirmation,
+    adminApproveConfirmation,
+    confirmMember,
+    adminRevokeConfirmation,
+    memberSetChildMother,
+    reevaluateConfirmation,
+    logFinalExportReasons,
+    gioSelectedIds,
+    toggleGioSelected,
+    clearGioSelected,
+    gioRemindDays,
+    setGioRemindDays,
+    fetchMemberChanges,
+    fetchChangeHistory,
+    fetchAllMemberChanges,
+    fetchChangesForMembers,
+    fetchChangesSince,
+    fetchFreshMembers,
+    getLastExportAt,
+    recordExport,
+    prepareProposedWithSpouseSync,
+    commitComparedChanges,
+    submitPendingRequest,
+    approvePendingRequest,
+    rejectPendingRequest,
+    adminUpdateMembers,
+    adminDeleteMember,
+    undoLastAction,
+    seedBundledCsvToSupabase,
+    generateNextMemberId,
+  };
+}

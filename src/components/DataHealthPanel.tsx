@@ -1,0 +1,103 @@
+import React, { useMemo, useState } from 'react';
+import { Activity, CheckCircle2 } from 'lucide-react';
+import type { Member } from '../types/genealogy';
+import {
+  DATA_RULES,
+  checkDataRules,
+  type DataRuleCode,
+} from '../utils/dataRules.mjs';
+
+/**
+ * Bảng Sức khỏe dữ liệu (mục 3): đếm theo từng quy tắc R1–R8, bấm vào
+ * một quy tắc ra danh sách người + nút mở thẻ. R4 hiện gợi ý mẹ theo năm
+ * sinh chỉ để hỏi, không tự điền.
+ */
+export const DataHealthPanel: React.FC<{
+  members: Member[];
+  onOpenMember: (member: Member) => void;
+}> = ({ members, onOpenMember }) => {
+  const [openRule, setOpenRule] = useState<DataRuleCode | null>(null);
+  const result = useMemo(() => checkDataRules(members), [members]);
+  const byId = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
+  const openIssues = openRule
+    ? result.issues.filter((i) => i.rule === openRule)
+    : [];
+
+  return (
+    <div className="px-3 sm:px-5 py-2.5 bg-white border-b border-stone-200 text-xs shrink-0">
+      <p className="font-bold text-stone-900 inline-flex items-center gap-1.5 mb-2">
+        <Activity className="w-4 h-4 text-red-800" /> Sức khỏe dữ liệu
+        <span className="font-normal text-stone-500">
+          ({result.stats.total} người • còn sống {result.stats.alive} • đã mất {result.stats.dead})
+        </span>
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {DATA_RULES.map((rule) => {
+          const n = result.counts[rule.code] ?? 0;
+          const isOpen = openRule === rule.code;
+          const cls =
+            n === 0
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : rule.level === 'block'
+                ? 'bg-red-50 border-red-300 text-red-900'
+                : 'bg-amber-50 border-amber-300 text-amber-900';
+          return (
+            <button
+              key={rule.code}
+              type="button"
+              title={rule.label}
+              onClick={() => setOpenRule(isOpen ? null : rule.code)}
+              className={`px-2.5 py-1 rounded-lg border font-bold inline-flex items-center gap-1 cursor-pointer ${cls} ${isOpen ? 'ring-2 ring-red-800/40' : ''}`}
+            >
+              {n === 0 && <CheckCircle2 className="w-3.5 h-3.5" />}
+              {rule.code}: {n}
+              <span className="font-normal">
+                {rule.level === 'block' ? '(Chặn)' : '(Cảnh báo)'}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {openRule && (
+        <div className="mt-2 max-h-56 overflow-y-auto space-y-1.5">
+          <p className="font-semibold text-stone-700">
+            {DATA_RULES.find((r) => r.code === openRule)?.label} — {openIssues.length} trường hợp
+          </p>
+          {openIssues.length === 0 ? (
+            <p className="text-emerald-800 font-semibold">Không có trường hợp nào. ✅</p>
+          ) : (
+            openIssues.map((issue, idx) => {
+              const member = byId.get(issue.memberId);
+              return (
+                <div
+                  key={`${issue.memberId}-${idx}`}
+                  className="bg-[#fdfaf3] rounded-lg border border-stone-200 px-2.5 py-1.5 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold truncate">
+                      {member ? `[Đời ${member.doi}] ` : ''}
+                      {issue.memberName} ({issue.memberId})
+                    </div>
+                    <div className="text-[11px] text-stone-600">{issue.message}</div>
+                    {issue.suggestion && (
+                      <div className="text-[11px] text-amber-800">{issue.suggestion}</div>
+                    )}
+                  </div>
+                  {member && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenMember(member)}
+                      className="px-2 py-0.5 rounded bg-stone-200 hover:bg-stone-300 text-stone-800 font-semibold text-[11px] cursor-pointer shrink-0"
+                    >
+                      Mở thẻ
+                    </button>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
