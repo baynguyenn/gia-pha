@@ -290,7 +290,7 @@ export interface MemberConfirmation {
   created_at: string;
 }
 
-/** Tài khoản cá nhân (migration 100): trạng thái do trưởng chi/Admin duyệt. */
+/** Tài khoản cá nhân: trạng thái do trưởng chi/Admin duyệt. */
 export type AccountStatus = 'cho_duyet' | 'hoat_dong' | 'khoa' | 'khong_co_tai_khoan';
 export type AccountRole = 'member' | 'truong_chi' | 'admin';
 /** Vai trò thật đang có hiệu lực; rỗng = chưa duyệt hoặc bị khóa. */
@@ -309,6 +309,11 @@ export interface AccountInfo {
   branch_roots: string[];
   status: AccountStatus;
   effective_role: EffectiveRole;
+  /**
+   * Tài khoản dùng chung: nhiều người đăng nhập bằng một mật khẩu, chỉ xem
+   * cây và gửi đề xuất (không sửa, không xác nhận, không xem SĐT/địa chỉ).
+   */
+  dung_chung: boolean;
 }
 
 /** Một dòng trong màn quản lý tài khoản (bảng accounts). */
@@ -324,4 +329,5 @@ export interface AccountListItem {
   status: Exclude<AccountStatus, 'khong_co_tai_khoan'>;
   approved_at: string;
   created_at: string;
+  dung_chung: boolean;
 }

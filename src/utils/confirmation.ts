@@ -44,8 +44,36 @@ export interface DisputeCell {
 }
 
 /**
+ * Đề xuất THÊM NGƯỜI MỚI (không phải sửa người đã có). Mã người trong đề
+ * xuất loại này chỉ là mã tạm do máy người gửi đặt: hai người gửi cùng lúc
+ * có thể trùng mã tạm dù là hai người khác nhau.
+ */
+export function isCreateRequest(req: Pick<PendingRequest, 'changes'>): boolean {
+  return req.changes?._action?.new === 'CREATE_MEMBER';
+}
+
+/**
+ * Còn đề xuất SỬA nào gửi sớm hơn cho cùng người đang chờ không (phải xử lý
+ * theo thứ tự gửi). Đề xuất thêm người mới không bị ràng buộc này.
+ */
+export function hasEarlierPendingRequest(
+  pendingRequests: PendingRequest[],
+  req: PendingRequest,
+): boolean {
+  if (isCreateRequest(req)) return false;
+  return pendingRequests.some(
+    (r) =>
+      r.status === 'PENDING' &&
+      r.req_id !== req.req_id &&
+      r.target_id === req.target_id &&
+      r.ts < req.ts &&
+      !isCreateRequest(r),
+  );
+}
+
+/**
  * Tranh chấp của một người: các ô có từ 2 đề xuất đang chờ với giá trị
- * new khác nhau. Đề xuất thêm người mới (_action) không tính.
+ * new khác nhau. Đề xuất thêm người mới không tính.
  */
 export function disputesForMember(
   pendingRequests: PendingRequest[],
@@ -54,6 +82,7 @@ export function disputesForMember(
   const byField = new Map<string, { reqId: string; by: string; value: string }[]>();
   for (const req of pendingRequests) {
     if (req.status !== 'PENDING' || req.target_id !== memberId) continue;
+    if (isCreateRequest(req)) continue;
     for (const [field, delta] of Object.entries(req.changes ?? {})) {
       if (field === '_action') continue;
       const value = String(delta?.new ?? '').trim();
@@ -75,7 +104,9 @@ export function allDisputes(
   pendingRequests: PendingRequest[],
 ): Map<string, DisputeCell[]> {
   const memberIds = new Set(
-    pendingRequests.filter((r) => r.status === 'PENDING').map((r) => r.target_id),
+    pendingRequests
+      .filter((r) => r.status === 'PENDING' && !isCreateRequest(r))
+      .map((r) => r.target_id),
   );
   const out = new Map<string, DisputeCell[]>();
   for (const id of memberIds) {
@@ -100,7 +131,7 @@ export function evaluateConfirmationState(params: {
   if (disputesForMember(pendingRequests, memberId).length > 0) return 'tranh_chap';
   if (current === 'da_xac_nhan') return 'da_xac_nhan';
   const hasPending = pendingRequests.some(
-    (r) => r.status === 'PENDING' && r.target_id === memberId,
+    (r) => r.status === 'PENDING' && r.target_id === memberId && !isCreateRequest(r),
   );
   if (!hasPending && distinctDungNames(confirmations, memberId).length >= 2) {
     return 'cho_duyet';
