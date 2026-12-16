@@ -1,5 +1,12 @@
 # Thiết kế mở rộng gia-pha-tree cho dòng họ (~15 đời)
 
+> Tài liệu này ghi lại thiết kế và các quyết định lúc mở rộng, để tra cứu.
+> Một số chi tiết đã đổi sau đó: nay chỉ còn **một** tệp SQL
+> (`supabase/schema.sql`, chạy lại được, không còn thư mục `migrations`), và
+> tài khoản dùng chung được bật ngay trong app. Cách cài và dùng hiện hành:
+> `README.md`, `docs/CAI-DAT-SUPABASE.md`, `docs/TRIEN-KHAI.md`,
+> `docs/TAI-KHOAN-DUNG-CHUNG.md`.
+
 Bản fork từ `vnvanhan90/gia-pha-tree` (remote `upstream`). Mục tiêu: mỗi người
 trong họ có tài khoản riêng, tự gửi cập nhật; mọi sửa đổi qua duyệt; trưởng chi
 duyệt trong chi của mình để Admin không phải làm một mình.
@@ -235,7 +242,7 @@ Test thêm: `scripts/test-pham-vi-chi.ts` (31 kiểm tra), `scripts/test-in-pham
 
 1. **Khung:** Admin nhập đời 1 đến đầu các chi bằng file CSV 23 cột
    (`data/gia-pha-mau.csv` làm mẫu), kiểm bằng `npm run validate -- <file>`, rồi
-   nhập qua màn hình So sánh. Claude có thể chép từ ảnh chụp trang phả sang CSV;
+   nhập qua màn hình So sánh. Người hỗ trợ kỹ thuật có thể chép từ ảnh chụp trang phả sang CSV;
    phả chữ Hán Nôm thì cần người đọc được đối chiếu lại.
 2. **Nhánh:** phân trưởng chi, mỗi trưởng chi nhập tiếp nhánh mình ngay trên app.
 3. **Bổ sung:** mời con cháu đăng nhập, gửi đề xuất (năm sinh, nghề, ngày giỗ,
