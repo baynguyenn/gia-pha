@@ -10,11 +10,14 @@ import {
   downloadCanvasPng,
   filterMembersForScope,
   findNameMatches,
+  getScopeLabel,
   hardPrintPlanInfo,
+  listGenerations,
   posterPlanInfo,
   renderHardPrintCanvas,
   renderPosterCanvas,
-  renderPrintCanvas,
+  scopedExportFileName,
+  searchBranchRoots,
   type PrintScope,
   type PrintScopeKind,
 } from '../utils/printExport';
@@ -31,6 +34,8 @@ interface Props {
   editorName?: string;
   onEditorNameChange?: (name: string) => void;
   onLogFinalExport?: (reasons: FinalExportReason[], fileName: string) => Promise<void>;
+  /** Trưởng chi: khi mở hộp in thì chọn sẵn "Theo chi" với gốc chi này. */
+  defaultBranchRootId?: string;
 }
 
 interface PrintEdition {
@@ -60,6 +65,12 @@ const PRINT_CHOICES: { id: PrintChoice; title: string; desc: string; fileName: s
   },
 ];
 
+const SCOPE_CHOICES: { kind: PrintScopeKind; title: string }[] = [
+  { kind: 'poster', title: 'Cả cây' },
+  { kind: 'branch', title: 'Theo chi' },
+  { kind: 'oneGen', title: 'Một đời' },
+];
+
 function formatEditionDate(iso: string): string {
   const d = new Date(iso);
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(
@@ -70,8 +81,9 @@ function formatEditionDate(iso: string): string {
   ).padStart(2, '0')}`;
 }
 
-export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdmin, editorName = '', onEditorNameChange, onLogFinalExport }: Props) {
-  const [scopeKind] = useState<PrintScopeKind>('poster');
+export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdmin, editorName = '', onEditorNameChange, onLogFinalExport, defaultBranchRootId }: Props) {
+  const [scopeKind, setScopeKind] = useState<PrintScopeKind>('poster');
+  const [branchQuery, setBranchQuery] = useState('');
   const [printChoice, setPrintChoice] = useState<PrintChoice>('hard');
   const [branchRootId, setBranchRootId] = useState<string>('');
   const [oneGenDoi, setOneGenDoi] = useState<number>(6);
@@ -103,29 +115,68 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
     [scopeKind, branchRootId, oneGenDoi],
   );
 
-  // Các tổ có thể làm gốc chi: người có con (không phải vợ), xếp theo đời rồi thứ tự.
-  const branchRoots = useMemo(() => {
-    const hasKids = new Set(members.filter((m) => m.id_bo).map((m) => m.id_bo));
-    return members
-      .filter((m) => m.vai_tro !== 'vo_dau' && hasKids.has(m.id))
-      .sort((a, b) => a.doi - b.doi || a.thu_tu - b.thu_tu);
-  }, [members]);
+  // Các tổ có thể làm gốc chi (có con, không phải vợ), xếp theo đời rồi thứ tự.
+  const branchRoots = useMemo(() => searchBranchRoots(members, '', Number.MAX_SAFE_INTEGER), [members]);
+  const branchResults = useMemo(
+    () => (open && scopeKind === 'branch' ? searchBranchRoots(members, branchQuery, 30) : []),
+    [open, scopeKind, members, branchQuery],
+  );
+  const generations = useMemo(() => listGenerations(members), [members]);
+  const selectedRoot = useMemo(
+    () => members.find((m) => m.id === branchRootId),
+    [members, branchRootId],
+  );
+  const selectedRootFather = useMemo(
+    () => (selectedRoot?.id_bo ? members.find((m) => m.id === selectedRoot.id_bo)?.ho_ten ?? '' : ''),
+    [members, selectedRoot],
+  );
 
+  // Trưởng chi mở hộp in: chọn sẵn "Theo chi" với gốc chi của mình.
+  useEffect(() => {
+    if (open && defaultBranchRootId && members.some((m) => m.id === defaultBranchRootId)) {
+      setScopeKind('branch');
+      setBranchRootId(defaultBranchRootId);
+    }
+    // Chỉ áp khi mở hộp in (hoặc đổi người), không ghi đè lựa chọn sau đó của người dùng.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, defaultBranchRootId]);
+
+  // Chọn "Theo chi" mà chưa có gốc: lấy người đầu tiên từ đời thứ 2 (đời 1 = cả cây).
   useEffect(() => {
     if (!open) return;
     if (scopeKind === 'branch' && !branchRootId && branchRoots.length > 0) {
-      setBranchRootId(branchRoots[0].id);
+      const first = branchRoots.find((r) => r.member.doi > branchRoots[0].member.doi) ?? branchRoots[0];
+      setBranchRootId(first.member.id);
     }
   }, [open, scopeKind, branchRootId, branchRoots]);
+
+  // Chọn "Một đời": đời đang chọn phải nằm trong dữ liệu.
+  useEffect(() => {
+    if (!open || scopeKind !== 'oneGen' || generations.length === 0) return;
+    if (!generations.some((g) => g.doi === oneGenDoi)) setOneGenDoi(generations[0].doi);
+  }, [open, scopeKind, oneGenDoi, generations]);
 
   const scopeCount = useMemo(
     () => (open ? countScopeMembers(members, scope) : 0),
     [open, members, scope],
   );
-  const planInfo = useMemo(
-    () => (open ? (printChoice === 'hard' ? hardPrintPlanInfo(members) : posterPlanInfo(members)) : ''),
-    [open, printChoice, members],
+  const scopeMembers = useMemo(
+    () => (open ? filterMembersForScope(members, scope) : []),
+    [open, members, scope],
   );
+  const scopeReady = scopeMembers.length > 0 && !(scopeKind === 'branch' && !branchRootId);
+  const scopeLabel = useMemo(
+    () => (scopeKind === 'poster' || members.length === 0 ? 'Cả cây' : getScopeLabel(scope, members)),
+    [scopeKind, scope, members],
+  );
+  const planInfo = useMemo(() => {
+    if (!open || !scopeReady) return '';
+    try {
+      return printChoice === 'hard' ? hardPrintPlanInfo(scopeMembers) : posterPlanInfo(scopeMembers);
+    } catch {
+      return '';
+    }
+  }, [open, printChoice, scopeMembers, scopeReady]);
   const choiceInfo = PRINT_CHOICES.find((c) => c.id === printChoice)!;
 
   const loadEditions = useCallback(async () => {
@@ -153,7 +204,11 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
   // Vẽ ảnh xem trước (tỉ lệ nhỏ) mỗi khi phạm vi đổi.
   useEffect(() => {
     if (!open) return;
-    if (scopeKind === 'branch' && !branchRootId) return;
+    if (!scopeReady) {
+      renderToken.current++;
+      setPreviewState({ kind: 'idle' });
+      return;
+    }
     const token = ++renderToken.current;
     setPreviewState({ kind: 'loading' });
     let cancelled = false;
@@ -187,7 +242,7 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
     return () => {
       cancelled = true;
     };
-  }, [open, scope, scopeKind, branchRootId, members, avatarUrls, calligraphyLeft, calligraphyRight, printChoice]);
+  }, [open, scope, scopeReady, members, avatarUrls, calligraphyLeft, calligraphyRight, printChoice]);
 
   const handleDownload = async () => {
     // Lệnh 011 bước 2: canvas 9600×4800 điện thoại không tạo được.
@@ -203,7 +258,10 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
     setDownloadMsg('');
     try {
       // R8: số liệu sắp in phải khớp members tại lúc in; lệch thì chặn in.
-      const scopeMembers = filterMembersForScope(members, scope);
+      if (!scopeReady) {
+        setDownloadMsg('Phạm vi in đang trống: hãy chọn lại chi hoặc đời.');
+        return;
+      }
       const scopeStats = computeDataStats(scopeMembers);
       const r8Issues = checkStatsConsistency(
         members,
@@ -221,8 +279,8 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
         { calligraphyLeft, calligraphyRight , ten_ho: settings?.ten_ho, cau_doi_trai: settings?.cau_doi_trai, cau_doi_phai: settings?.cau_doi_phai },
       ).then((r) => ({
         canvas: r.canvas,
-        fileName: choiceInfo.fileName,
-        label: r.label,
+        fileName: scopedExportFileName(choiceInfo.fileName, scope, members),
+        label: scopeKind === 'poster' ? r.label : `${scopeLabel} — ${choiceInfo.title}`,
         width: r.canvas.width,
         height: r.canvas.height,
         peopleCount: scopeMembers.length,
@@ -338,8 +396,9 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
               <ImageIcon className="w-4 h-4 text-red-800" /> 1. Xuất ảnh PNG khổ 120×240
             </h3>
             <p className="text-sm text-stone-600 mb-3">
-              Ảnh khổ 120×240 đủ đời, nền rồng + chiếu thư, chồng đỏ, vợ đen,
-              con gái xanh. Chọn một trong hai bản dưới đây để mang ra tiệm in khổ lớn.
+              Ảnh khổ 120×240, nền rồng + chiếu thư, chồng đỏ, vợ đen,
+              con gái xanh. Chọn phạm vi in (cả cây, một chi hoặc một đời), rồi chọn một
+              trong hai bản dưới đây để mang ra tiệm in khổ lớn.
             </p>
             {onMobile && (
               <div
@@ -349,6 +408,99 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
                 <b>Lưu ý khi xuất trên điện thoại:</b> {MOBILE_EXPORT_WARNING}
               </div>
             )}
+            <div className="mb-3">
+              <div className="font-bold text-sm text-stone-800 mb-1">Phạm vi in</div>
+              <div className="grid grid-cols-3 gap-2">
+                {SCOPE_CHOICES.map((opt) => (
+                  <button
+                    key={opt.kind}
+                    type="button"
+                    onClick={() => setScopeKind(opt.kind)}
+                    className={`rounded-xl border-2 px-3 py-2 text-base font-bold cursor-pointer transition ${
+                      scopeKind === opt.kind
+                        ? 'border-red-700 bg-red-50 text-red-900'
+                        : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
+                    }`}
+                  >
+                    {opt.title}
+                  </button>
+                ))}
+              </div>
+              {scopeKind === 'branch' && (
+                <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3">
+                  <label className="block text-sm font-semibold text-stone-800 mb-1" htmlFor="print-branch-search">
+                    Tìm người gốc chi (gõ tên, không cần dấu)
+                  </label>
+                  <input
+                    id="print-branch-search"
+                    value={branchQuery}
+                    onChange={(e) => setBranchQuery(e.target.value)}
+                    placeholder="Ví dụ: duc, nguyen van an…"
+                    className="w-full rounded-xl border border-stone-300 px-3 py-2 text-base bg-white"
+                  />
+                  <div className="mt-2 max-h-48 overflow-y-auto rounded-xl border border-stone-200 bg-white divide-y divide-stone-100">
+                    {branchResults.length === 0 ? (
+                      <div className="px-3 py-2 text-sm text-stone-500">Không có người nào khớp.</div>
+                    ) : (
+                      branchResults.map(({ member, fatherName }) => (
+                        <button
+                          key={member.id}
+                          type="button"
+                          onClick={() => setBranchRootId(member.id)}
+                          className={`w-full text-left px-3 py-2 text-base cursor-pointer hover:bg-amber-100 ${
+                            member.id === branchRootId ? 'bg-red-50 font-bold text-red-900' : 'text-stone-800'
+                          }`}
+                        >
+                          {member.ho_ten} — Đời {member.doi}
+                          {fatherName && <span className="text-stone-600"> (con ông/bà {fatherName})</span>}
+                        </button>
+                      ))
+                    )}
+                  </div>
+                  {branchResults.length >= 30 && (
+                    <div className="text-xs text-stone-500 mt-1">Chỉ hiện 30 người đầu — gõ thêm tên để thu hẹp.</div>
+                  )}
+                  <div className="text-sm text-stone-800 mt-2">
+                    Đang chọn:{' '}
+                    {selectedRoot ? (
+                      <b>
+                        Chi {selectedRoot.ho_ten} (Đời {selectedRoot.doi}
+                        {selectedRootFather ? `, con ${selectedRootFather}` : ''})
+                      </b>
+                    ) : (
+                      <span className="text-stone-500">chưa chọn</span>
+                    )}
+                  </div>
+                </div>
+              )}
+              {scopeKind === 'oneGen' && (
+                <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3">
+                  <label className="block text-sm font-semibold text-stone-800 mb-1" htmlFor="print-one-gen">
+                    Chọn đời cần in
+                  </label>
+                  <select
+                    id="print-one-gen"
+                    value={oneGenDoi}
+                    onChange={(e) => setOneGenDoi(Number(e.target.value))}
+                    className="w-full rounded-xl border border-stone-300 px-3 py-2 text-base bg-white"
+                  >
+                    {generations.map((g) => (
+                      <option key={g.doi} value={g.doi}>
+                        Đời {g.doi} ({g.count} người)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div className="text-base text-stone-800 mt-2">
+                Phạm vi: <b>{scopeLabel}</b> — <b>{scopeCount} người</b>
+              </div>
+              {scopeKind !== 'poster' && !scopeReady && (
+                <div className="text-sm text-red-700 mt-1">
+                  {scopeKind === 'branch' ? 'Hãy chọn người gốc chi.' : 'Đời này chưa có ai để in.'}
+                </div>
+              )}
+            </div>
             <div className="grid grid-cols-2 gap-2 mb-3">
               {PRINT_CHOICES.map((opt) => (
                 <button
@@ -368,7 +520,7 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
               ))}
             </div>
             <div className="text-sm text-stone-700 mb-2">
-              Đang chọn: <b>{choiceInfo.title}</b> — khổ 120×240 đủ đời — <b>{scopeCount} người</b>
+              Đang chọn: <b>{choiceInfo.title}</b> — khổ 120×240{scopeKind === 'poster' ? ' đủ đời' : ` — ${scopeLabel}`} — <b>{scopeCount} người</b>
             </div>
             <div className="text-xs text-stone-500 mb-2">{planInfo}</div>
             <div className="rounded-xl border border-stone-200 bg-[#f7ead0] overflow-auto max-h-[46vh]">
@@ -394,11 +546,11 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
             <button
               type="button"
               onClick={handleDownload}
-              disabled={downloading || previewState.kind === 'loading'}
+              disabled={downloading || previewState.kind === 'loading' || !scopeReady}
               className="mt-3 px-4 py-2 rounded-xl bg-red-800 hover:bg-red-900 disabled:opacity-50 text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer"
             >
               <Download className="w-4 h-4" />
-              {downloading ? 'Đang vẽ ảnh…' : `Tải ảnh PNG — ${choiceInfo.fileName}`}
+              {downloading ? 'Đang vẽ ảnh…' : `Tải ảnh PNG — ${scopedExportFileName(choiceInfo.fileName, scope, members)}`}
             </button>
             {downloadMsg && (
               <div className="text-sm text-stone-700 mt-2">{downloadMsg}</div>

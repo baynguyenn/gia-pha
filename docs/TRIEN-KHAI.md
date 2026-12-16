@@ -1,0 +1,308 @@
+# Đưa web gia phả lên mạng (Vercel) và sao lưu
+
+Làm sau khi đã cài Supabase và thử được trên máy (xem `docs/CAI-DAT-SUPABASE.md`).
+Thứ tự: A (Vercel) → B (Supabase) → C (Google) → D (email) → E (nhắc giỗ) →
+F (keep-alive) → G (sao lưu) → H (kiểm tra).
+
+Quy tắc chung: **khóa bí mật chỉ dán vào Vercel, Supabase, GitHub Secrets.
+Không gửi cho ai, không dán vào chat, không ghi vào file trong repo.**
+
+---
+
+## A. Đưa app lên Vercel
+
+1. Vào https://vercel.com, đăng nhập bằng GitHub.
+2. Bấm **Add New… → Project**.
+3. Ở danh sách repo, chọn repo gia phả (riêng tư). Nếu không thấy, bấm
+   **Adjust GitHub App Permissions** và cho Vercel truy cập repo đó.
+4. Bấm **Import**.
+5. Ở mục **Framework Preset**, chọn **Vite** (thường tự nhận). Giữ nguyên
+   Build Command `npm run build` và Output Directory `dist`.
+6. Mở mục **Environment Variables**, thêm từng biến theo bảng dưới. Chọn môi
+   trường **Production** (nên chọn thêm Preview nếu muốn thử bản nháp).
+7. Bấm **Deploy**, chờ khoảng 1-2 phút.
+8. Xong, Vercel hiện địa chỉ dạng `https://<ten>.vercel.app`. Ghi lại địa chỉ
+   này, các bước B và C cần dùng. Đổi tên ở **Settings → Domains** nếu muốn.
+
+### Bảng biến môi trường (theo code thật)
+
+| Biến | Bí mật? | Dùng để | Bắt buộc? |
+|---|---|---|---|
+| `VITE_SUPABASE_URL` | Không (công khai trong trang web) | Địa chỉ project Supabase | Có |
+| `VITE_SUPABASE_ANON_KEY` | Không (khóa anon/publishable, công khai) | Khóa công khai cho trình duyệt | Có |
+| `VITE_ADMIN_EMAIL` | Không | Email tài khoản Admin dùng chung kiểu cũ | **Không**: bỏ trống thì màn đăng nhập ẩn lối mật khẩu dùng chung |
+| `VITE_MEMBER_EMAIL` | Không | Email tài khoản Thành viên dùng chung kiểu cũ | **Không** (như trên) |
+| `SUPABASE_URL` | Không, nhưng chỉ phía server | Cron đọc database | Có nếu dùng nhắc giỗ; nên đặt |
+| `SUPABASE_SERVICE_ROLE_KEY` | **CÓ, rất nhạy** | Khóa toàn quyền database cho cron | Có nếu dùng nhắc giỗ; nên đặt |
+| `RESEND_API_KEY` | **CÓ** | Gửi email nhắc giỗ qua Resend | Chỉ khi dùng nhắc giỗ |
+| `REMINDER_FROM_EMAIL` | Không | Địa chỉ gửi nhắc giỗ | Chỉ khi dùng nhắc giỗ |
+| `CRON_SECRET` | **CÓ** | Chặn người lạ gọi `/api/...` | Nên đặt (chuỗi ngẫu nhiên dài) |
+
+Ghi chú:
+
+- Biến có tiền tố `VITE_` bị đóng gói vào trang web, ai cũng xem được. Vì vậy
+  **không bao giờ** đặt khóa bí mật với tiền tố `VITE_`.
+- `SUPABASE_SERVICE_ROLE_KEY` lấy ở Supabase → **Project Settings → API Keys**
+  (mục service_role / secret). Khóa này qua mặt mọi quy tắc bảo mật.
+  Chỉ đặt trên Vercel.
+- `CRON_SECRET`: tự nghĩ một chuỗi ngẫu nhiên khoảng 32 ký tự. Khi đã đặt,
+  Vercel tự gửi kèm khi chạy cron.
+- Thêm hay sửa biến xong phải **Redeploy** (Deployments → dấu ba chấm →
+  Redeploy) thì mới có hiệu lực.
+- Mỗi lần đẩy code lên nhánh chính trên GitHub, Vercel tự triển khai lại.
+
+---
+
+## B. Cập nhật Supabase sau khi có địa chỉ Vercel
+
+1. Vào Supabase → project → **Authentication → URL Configuration**.
+2. **Site URL**: đổi thành `https://<ten>.vercel.app`.
+3. **Redirect URLs**: bấm **Add URL**, thêm `https://<ten>.vercel.app/**`.
+   **Giữ nguyên** `http://localhost:5173/**` để còn thử trên máy.
+4. Bấm **Save changes**.
+
+Nếu dùng link đăng nhập trong email, kiểm tra lại **mẫu email** ở
+Authentication → Emails đã đúng như `docs/CAI-DAT-SUPABASE.md`.
+
+## C. Google Cloud: thêm địa chỉ Vercel
+
+1. Vào https://console.cloud.google.com → chọn đúng project.
+2. **APIs & Services → Credentials** → bấm vào OAuth client đã tạo (Web).
+3. Ở **Authorized JavaScript origins**, bấm **Add URI**, dán
+   `https://<ten>.vercel.app` (không có dấu `/` ở cuối).
+4. **Authorized redirect URIs** giữ nguyên:
+   `https://<project-ref>.supabase.co/auth/v1/callback`.
+5. Bấm **Save**. Google có thể mất vài phút để áp dụng.
+
+---
+
+## D. Email riêng bằng Gmail của dòng họ (SMTP)
+
+Email mặc định của Supabase chỉ gửi được rất ít thư mỗi giờ, không đủ khi mời
+cả họ. Cần SMTP riêng.
+
+### D1. Chuẩn bị Gmail
+
+Dùng **một Gmail riêng của dòng họ**, không dùng Gmail cá nhân.
+
+1. Đăng nhập Gmail đó, vào https://myaccount.google.com/security.
+2. Bật **Xác minh 2 bước** (2-Step Verification), làm theo hướng dẫn.
+3. Vào https://myaccount.google.com/apppasswords (hoặc tìm "Mật khẩu ứng
+   dụng" ở ô tìm kiếm của trang tài khoản).
+4. Đặt tên ứng dụng, ví dụ "Gia pha", bấm **Tạo**.
+5. Google hiện **mật khẩu 16 ký tự**. Chép lại ngay (chỉ hiện một lần).
+
+**Mật khẩu ứng dụng chỉ dán vào Supabase ở bước D2.** Không gửi cho ai,
+không ghi vào file, không đặt trên Vercel.
+
+### D2. Nhập vào Supabase
+
+1. Supabase → **Authentication → Emails → SMTP Settings** (có thể nằm ở mục
+   Settings tùy phiên bản giao diện).
+2. Bật **Enable Custom SMTP**.
+3. Điền:
+   - **Sender email**: địa chỉ Gmail đó.
+   - **Sender name**: `Gia phả họ ...` (điền tên họ của bạn).
+   - **Host**: `smtp.gmail.com`
+   - **Port**: `465` (hoặc `587` nếu 465 không chạy)
+   - **Username**: địa chỉ Gmail đó.
+   - **Password**: mật khẩu ứng dụng 16 ký tự (bỏ dấu cách nếu có).
+4. Bấm **Save**.
+
+### D3. Nâng giới hạn gửi email
+
+1. Supabase → **Authentication → Rate Limits**.
+2. Tăng **Rate limit for sending emails** lên mức phù hợp, ví dụ 30-60 thư mỗi
+   giờ (mặc định rất thấp). Lưu lại.
+
+### D4. Giới hạn cần biết
+
+- Gmail thường cho gửi khoảng **500 thư mỗi ngày** với Gmail thường (Google có
+  thể đổi, hãy kiểm tra lại). Vượt mức, Gmail tạm khóa gửi khoảng 24 giờ.
+  Một họ vài trăm người đăng nhập rải rác thường đủ.
+- Thư từ Gmail có thể vào mục **Spam** lần đầu. Nhắc người dùng kiểm tra.
+- Phương án lớn hơn: **Resend** (https://resend.com) kèm **tên miền riêng**
+  (mua tên miền, thêm bản ghi DNS theo hướng dẫn của Resend). Gửi ổn định hơn,
+  ít vào spam. Resend cũng dùng được làm SMTP cho Supabase, và cho nhắc giỗ
+  (mục E).
+
+---
+
+## E. Nhắc giỗ qua email (tùy chọn)
+
+Nhắc giỗ trong giao diện luôn chạy. Email nhắc giỗ do `api/remind-gio.ts` gửi
+mỗi ngày lúc 01:00 UTC (8 giờ sáng Việt Nam), **qua Resend** (không dùng Gmail).
+Chưa cấu hình thì hàm chỉ trả `skipped`, không báo lỗi.
+
+1. Tạo tài khoản Resend, vào **API Keys → Create API Key**, chép khóa.
+2. Trên Vercel, đặt các biến: `RESEND_API_KEY`, `SUPABASE_URL`,
+   `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, và `REMINDER_FROM_EMAIL`
+   (xem bảng ở mục A).
+3. Chưa có tên miền riêng: bỏ trống `REMINDER_FROM_EMAIL`. Khi đó Resend chỉ
+   gửi tới **chính email chủ tài khoản Resend**. Có tên miền riêng thì xác
+   thực tên miền trên Resend rồi đặt, ví dụ
+   `Gia phả dòng tộc <nhac@ten-mien-cua-ban>`.
+4. Redeploy.
+5. Đăng nhập Admin trong app, vào **Phê duyệt → cài đặt nhắc giỗ**: nhập email
+   nhận và số ngày báo trước.
+6. Thử: Vercel → **Settings → Cron Jobs** → bấm **Run** ở `/api/remind-gio`,
+   hoặc xem **Logs**.
+
+## F. Giữ Supabase Free không bị tạm dừng
+
+`vercel.json` có sẵn cron `/api/keep-alive` chạy hằng ngày lúc 00:00 UTC, đọc
+nhẹ một dòng database. Không cần làm gì thêm. Nên đặt `SUPABASE_URL` và
+`SUPABASE_SERVICE_ROLE_KEY` (mục A); chưa đặt thì dùng hai biến `VITE_` vẫn
+đủ để giữ project hoạt động.
+
+Kiểm tra: Vercel → **Settings → Cron Jobs** phải thấy 2 lịch. Bấm **Run** ở
+`/api/keep-alive`, kết quả mong đợi là `ok: true`.
+
+Lưu ý: gói Vercel Hobby chỉ cho cron chạy mỗi ngày một lần. Lịch hiện tại
+đã đúng giới hạn đó.
+
+---
+
+## G. Sao lưu
+
+Có hai lớp sao lưu.
+
+### G1. Tự động hằng tuần bằng GitHub Actions
+
+File `.github/workflows/sao-luu.yml` mỗi tuần (đêm Chủ nhật, giờ Việt Nam là
+sáng thứ Hai) chạy `pg_dump`, nén gzip, và lưu thành file tải về, **giữ 90
+ngày**. Mỗi lần ra hai file:
+
+- `gia-pha-<ngày>-day-du.sql.gz`: cấu trúc + dữ liệu schema `public`.
+- `gia-pha-<ngày>-chi-du-lieu.sql.gz`: chỉ dữ liệu (trừ bảng tài khoản), để
+  nạp vào project mới.
+
+Vì sao chỉ sao lưu schema `public`: toàn bộ dữ liệu gia phả và danh sách tài
+khoản/vai trò của app nằm ở đó. Schema `auth` của Supabase chứa mật khẩu đã
+băm và mã đăng nhập, nhạy cảm, không nên để trong file sao lưu; người dùng
+đăng nhập lại (Google/email) là tạo lại được.
+
+**Ảnh và ghi âm trong Supabase Storage (bucket `gia-pha-media`) KHÔNG nằm
+trong `pg_dump`.** Bản sao lưu này chỉ có dòng tham chiếu tới ảnh, không có
+file ảnh. Cách xử lý: ảnh gốc vẫn nên giữ trên máy/điện thoại; hoặc tải thủ
+công từ Supabase → **Storage → gia-pha-media**. Đây là giới hạn hiện tại.
+
+#### Bước 1. Lấy chuỗi kết nối
+
+1. Supabase → project → bấm nút **Connect** ở thanh trên.
+2. Chọn thẻ **Connection string** (loại **URI**), mục **Session pooler**
+   (cổng **5432**). Chọn Session pooler vì máy chủ GitHub thường không có
+   IPv6, kết nối trực tiếp sẽ lỗi.
+3. Chép chuỗi, dạng
+   `postgresql://postgres.<project-ref>:[YOUR-PASSWORD]@<vùng>.pooler.supabase.com:5432/postgres`.
+4. Thay `[YOUR-PASSWORD]` bằng **mật khẩu database**. Quên mật khẩu thì vào
+   **Project Settings → Database → Reset database password**. Nếu mật khẩu có
+   ký tự đặc biệt (`@ : / ? #`), phải mã hóa dạng `%40`, `%3A`...; cách dễ là
+   đặt lại mật khẩu chỉ gồm chữ và số.
+
+#### Bước 2. Đặt secret trong GitHub
+
+1. Vào repo trên GitHub → **Settings → Secrets and variables → Actions**.
+2. Bấm **New repository secret**.
+3. **Name**: `SUPABASE_DB_URL`. **Secret**: dán chuỗi kết nối đầy đủ.
+4. Bấm **Add secret**.
+
+Chuỗi này chứa mật khẩu database: chỉ dán vào đây. File sao lưu chạy không in
+chuỗi ra nhật ký.
+
+#### Bước 3. Chạy thử
+
+1. Repo → thẻ **Actions** → bên trái chọn **Sao lưu database hằng tuần**.
+2. Bấm **Run workflow → Run workflow**.
+3. Chờ 1-3 phút, thấy dấu tích xanh là thành công.
+4. Chưa đặt secret thì job báo đỏ với dòng "Chưa có secret SUPABASE_DB_URL".
+5. Job đỏ vì bất kỳ lý do nào thì GitHub gửi email cho chủ repo.
+   (Nếu không thấy email, kiểm tra Settings → Notifications trong tài khoản
+   GitHub.)
+6. Repo công khai không có hoạt động 60 ngày thì GitHub tự tắt lịch chạy
+   (repo riêng tư không bị). Nếu thấy lịch bị tắt, vào thẻ Actions bấm
+   **Enable workflow**.
+
+#### Bước 4. Tải bản sao lưu
+
+1. Actions → bấm vào lần chạy muốn lấy.
+2. Cuộn xuống mục **Artifacts**, bấm `sao-luu-gia-pha` để tải file zip.
+3. Giải nén, cất file `.sql.gz` ở nơi an toàn (ổ cá nhân, không để chung nơi
+   công khai). File chứa dữ liệu cá nhân của dòng họ.
+
+#### Bước 5. Khôi phục (cách an toàn)
+
+Không bao giờ khôi phục thẳng đè lên project đang chạy nếu chưa thử trước.
+
+Cách khuyên dùng: **khôi phục vào một project Supabase mới**.
+
+1. Tạo project Supabase mới.
+2. Trong **SQL Editor** chạy `supabase/schema.sql`, rồi
+   `supabase/migrations/100_tai_khoan_ca_nhan.sql` (như cài mới).
+3. Cài `psql` trên máy (bản 15 trở lên), lấy chuỗi kết nối Session pooler của
+   project **mới**.
+4. Giải nén file `...-chi-du-lieu.sql.gz` thành `.sql`, rồi chạy (một lệnh,
+   một dòng):
+   `psql "<chuoi-ket-noi-project-moi>" --single-transaction -v ON_ERROR_STOP=1 -c "SET session_replication_role = replica" -f gia-pha-<ngay>-chi-du-lieu.sql`
+   - `session_replication_role = replica` tạm tắt trigger (nhật ký sửa,
+     cổng phạm vi chi, khóa ngoại) trong lúc nạp, để dữ liệu vào nguyên
+     trạng.
+   - `--single-transaction` + `ON_ERROR_STOP`: lỗi giữa chừng thì không nạp
+     gì, project mới vẫn sạch để thử lại.
+5. Mở app trỏ vào project mới, kiểm tra số người, ảnh tham chiếu, v.v.
+6. Cập nhật 2 biến `VITE_SUPABASE_*` trên Vercel, các bước B-C (Redirect URL,
+   Google) cho project mới.
+
+Lưu ý về tài khoản: bảng tài khoản gắn với người dùng trong `auth` của
+project cũ, nên bản "chỉ dữ liệu" không chứa bảng này. Ở project mới:
+
+1. Người làm Admin đăng nhập một lần, chạy lại
+   `select public.bootstrap_admin('email-cua-admin');` trong SQL Editor.
+2. Mọi người đăng nhập lại (Google/email), Admin hoặc trưởng chi duyệt lại.
+   Vai trò cũ (ai là trưởng chi, gốc chi nào) xem trong file `...-day-du.sql.gz`
+   (tìm đoạn `COPY public.accounts`).
+
+Phần khôi phục chưa thử trên Supabase thật: nên thử một lần vào project
+thử nghiệm khi chưa có sự cố.
+
+File `...-day-du.sql.gz` dùng khi cần xem lại cấu trúc hoặc nạp vào một
+database Postgres trống (không phải Supabase).
+
+### G2. Lớp thứ hai: nút xuất trong app
+
+Admin đăng nhập, mở cửa sổ **Đăng nhập / Sao lưu** (AuthAndBackupModal), dùng
+nút **Xuất CSV 23 cột (Excel)** hoặc **Xuất JSON Sao lưu** (bản sao lưu đầy
+đủ, nhập lại được). Nên xuất một lần mỗi quý và trước mỗi lần chỉnh sửa lớn,
+cất vào ổ cá nhân. File này dễ đọc cho người không chuyên kỹ thuật, nhưng
+không gồm ảnh.
+
+---
+
+## H. Danh sách kiểm tra sau khi triển khai
+
+Thử trên bản `https://<ten>.vercel.app`:
+
+1. Mở trang bằng **điện thoại**, thấy màn hình đăng nhập, không lỗi trắng trang.
+2. **Đăng nhập Google** trên điện thoại thành công.
+3. **Đăng nhập bằng email**: nhận được thư (kiểm tra Spam), bấm link vào được
+   và cũng thử nhập **mã số** trong thư.
+4. Thư gửi đúng tên người gửi "Gia phả họ ...", từ Gmail riêng của dòng họ.
+5. Dùng một tài khoản **người lạ**: chỉ thấy màn hình **chờ duyệt**, không
+   thấy cây gia phả.
+6. Admin duyệt tài khoản đó, người ấy vào được với vai trò Thành viên.
+7. Thành viên đề xuất sửa, Admin/Trưởng chi thấy ở hàng chờ duyệt.
+8. Tải lại một đường dẫn sâu (F5) vẫn vào được app (không lỗi 404).
+9. Vercel → Settings → Cron Jobs: `/api/keep-alive` chạy được (Run → ok).
+10. Actions → chạy tay **Sao lưu database hằng tuần**, thấy xanh, tải được file.
+11. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
+    dụng Gmail, chuỗi kết nối database) không có trong repo, chat, hay ảnh chụp
+    màn hình đã gửi người khác.
+
+## Gặp lỗi thường gặp
+
+- **Đăng nhập Google báo `redirect_uri_mismatch`**: kiểm tra lại mục C.
+- **Sau đăng nhập quay về localhost**: Site URL ở mục B chưa đổi.
+- **Không nhận email**: kiểm tra Spam, mục D, mật khẩu ứng dụng, Rate Limits.
+- **Cron lỗi 500 "Thiếu biến môi trường"**: thiếu biến ở mục A; Redeploy.
+- **Cron lỗi 401**: `CRON_SECRET` đã đặt nhưng gọi tay không kèm khóa; chạy
+  bằng nút Run của Vercel.

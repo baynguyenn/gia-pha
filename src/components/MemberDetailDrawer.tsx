@@ -46,6 +46,8 @@ interface Props {
   onFocusSubtree: (id: string) => void;
   onOpenProposalModal: (member: Member, mode?: 'edit' | 'add_child' | 'add_spouse') => void;
   onOpenDirectAdminEdit: (member: Member) => void;
+  /** Được sửa trực tiếp người này (Admin, hoặc trưởng chi với người trong chi). */
+  canDirectEdit?: boolean;
   onOpenKinshipFromMember: (member: Member) => void;
   /** Nhật ký sửa: đọc lịch sử của người này + Admin khôi phục giá trị cũ. */
   fetchMemberChanges?: (memberId: string) => Promise<MemberChangesResult>;
@@ -86,6 +88,7 @@ export function MemberDetailDrawer({
   onFocusSubtree,
   onOpenProposalModal,
   onOpenDirectAdminEdit,
+  canDirectEdit,
   onOpenKinshipFromMember,
   fetchMemberChanges,
   onRestoreChange,
@@ -203,7 +206,11 @@ export function MemberDetailDrawer({
       localStorage.setItem('gia_pha_xac_nhan_name_v1', byName);
       await onConfirmChildMother(member, motherDraftChanges.map((child) => ({ child, motherId: motherDraft[child.id] ? member.id : '' })), byName);
       setMotherDraft({});
-      setProposeMotherDone(`Đã xác nhận và áp dụng ngay ${motherDraftChanges.length} thay đổi gán con. Nhật ký đã ghi người xác nhận: ${byName}.`);
+      setProposeMotherDone(
+        canDirectEdit
+          ? `Đã xác nhận và áp dụng ngay ${motherDraftChanges.length} thay đổi gán con. Nhật ký đã ghi người xác nhận: ${byName}.`
+          : `Đã gửi ${motherDraftChanges.length} đề xuất gán con. Trưởng chi hoặc Admin duyệt rồi mới áp dụng.`,
+      );
     } catch (err) {
       setAssignMotherError(err instanceof Error ? err.message : 'Không áp dụng được gán con, anh thử lại giúp em.');
     } finally { setProposingMother(false); }
@@ -535,11 +542,19 @@ export function MemberDetailDrawer({
               <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3">
                 <p className="font-bold text-stone-900">
                   Các con của mẹ này
-                  {role === 'admin' ? ' (Admin tích để gán/gỡ ngay)' : role === 'member' ? ' (tích chọn rồi xác nhận thông tin, áp dụng ngay)' : ''}
+                  {role === 'admin'
+                    ? ' (Admin tích để gán/gỡ ngay)'
+                    : role === 'member'
+                      ? canDirectEdit
+                        ? ' (tích chọn rồi xác nhận, áp dụng ngay)'
+                        : ' (tích chọn rồi gửi đề xuất, trưởng chi hoặc Admin duyệt)'
+                      : ''}
                 </p>
                 {role === 'member' && (
                   <p className="mt-1 text-base text-amber-800">
-                    Thành viên tích chọn các con của mẹ này, gõ họ tên rồi bấm xác nhận thông tin. Gán con áp dụng ngay, nhật ký ghi người xác nhận.
+                    {canDirectEdit
+                      ? 'Tích chọn các con của mẹ này rồi bấm xác nhận. Gán con áp dụng ngay, nhật ký ghi người xác nhận.'
+                      : 'Tích chọn các con của mẹ này rồi bấm gửi. Mỗi thay đổi thành một đề xuất, trưởng chi hoặc Admin duyệt rồi mới áp dụng.'}
                   </p>
                 )}
                 {role === 'guest' && (
@@ -601,7 +616,13 @@ export function MemberDetailDrawer({
                   <div className="mt-3 space-y-2">
                     <input value={confirmName} onChange={(e) => setConfirmName(e.target.value)} placeholder="Họ tên người xác nhận" aria-label="Họ tên người xác nhận gán con" className="w-full px-3 py-2.5 rounded-lg border-2 border-amber-400 bg-white text-base" />
                     <button type="button" disabled={!motherDraftChanges.length || proposingMother} onClick={() => void handleProposeMother()} className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-red-800 text-white font-bold disabled:opacity-40 cursor-pointer">
-                      {proposingMother ? 'Đang áp dụng…' : `Xác nhận thông tin gán con (${motherDraftChanges.length}) — áp dụng ngay`}
+                      {proposingMother
+                        ? canDirectEdit
+                          ? 'Đang áp dụng…'
+                          : 'Đang gửi…'
+                        : canDirectEdit
+                          ? `Xác nhận thông tin gán con (${motherDraftChanges.length}) — áp dụng ngay`
+                          : `Gửi đề xuất gán con (${motherDraftChanges.length})`}
                     </button>
                   </div>
                 )}
@@ -796,20 +817,22 @@ export function MemberDetailDrawer({
             >
               <GitBranch className="w-3.5 h-3.5" /> Xem riêng nhánh
             </button>
-            {role === 'admin' && (
+            {(canDirectEdit ?? role === 'admin') && (
               <button
                 type="button"
                 className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-base font-bold flex items-center gap-1 cursor-pointer"
                 onClick={() => onOpenDirectAdminEdit(member)}
               >
-                <Pencil className="w-3.5 h-3.5" /> Sửa trực tiếp (Admin)
+                <Pencil className="w-3.5 h-3.5" /> Sửa trực tiếp {role === 'admin' ? '(Admin)' : '(Trưởng chi)'}
               </button>
             )}
           </div>
 
           <p className="flex items-start gap-1.5 text-base text-stone-500 pb-4">
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" /> Mọi thay đổi đều tạo đề xuất
-            và cần Admin phê duyệt trước khi áp dụng.
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            {(canDirectEdit ?? role === 'admin')
+              ? 'Bạn được lưu thẳng thay đổi cho người này (vẫn ghi nhật ký). Người khác gửi đề xuất để bạn hoặc Admin duyệt.'
+              : 'Mọi thay đổi đều tạo đề xuất, trưởng chi hoặc Admin duyệt rồi mới áp dụng.'}
           </p>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Lock, Send, X } from 'lucide-react';
 import { PasswordInput } from './PasswordInput';
 import {
@@ -41,6 +41,17 @@ interface ProposalModalProps {
   initialSenderName?: string;
   /** Ghi chú điền sẵn (vd quan hệ tự khai ở trang xác nhận). */
   initialNote?: string;
+  /** Tên người gửi theo tài khoản đăng nhập (không sửa được). */
+  lockedSenderName?: string;
+  /** Admin / trưởng chi trong chi: lưu thẳng thay vì gửi vào hàng chờ. */
+  onApplyDirect?: (params: {
+    targetId: string;
+    baseVersion: number;
+    type: string;
+    note: string;
+    by: string;
+    changes: Record<string, FieldDelta>;
+  }) => Promise<unknown>;
 }
 
 const EDITABLE_PROFILE_FIELDS: CsvColumnKey[] = [
@@ -76,6 +87,8 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
   editOnly = false,
   initialSenderName,
   initialNote,
+  lockedSenderName,
+  onApplyDirect,
 }) => {
   const [passwordInput, setPasswordInput] = useState('');
   const [authError, setAuthError] = useState('');
@@ -90,6 +103,8 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
     }
   });
   const [note, setNote] = useState('');
+  // Nút nào đã bấm: gửi vào hàng chờ hay lưu ngay (Admin / trưởng chi).
+  const submitAsRef = useRef<'queue' | 'direct'>('queue');
   const [draft, setDraft] = useState<Record<string, string | number>>({});
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -99,7 +114,8 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
     setMode(editOnly ? 'edit' : initialMode);
     setErrorMsg('');
     setNote(initialNote?.trim() ?? '');
-    if (initialSenderName?.trim()) setSenderName(initialSenderName.trim());
+    if (lockedSenderName?.trim()) setSenderName(lockedSenderName.trim());
+    else if (initialSenderName?.trim()) setSenderName(initialSenderName.trim());
 
     if (initialMode === 'add_child') {
       setReqType('THEM_NGUOI');
@@ -340,14 +356,19 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
           ? String(draft.id)
           : targetMember.id;
 
-      await onSubmitProposal({
+      const payload = {
         targetId: finalTargetId,
         baseVersion: mode === 'edit' ? targetMember.version : 0,
         type: requestTypeOverride ?? reqType,
         note: note.trim(),
         by: senderName.trim(),
         changes: computedChanges,
-      });
+      };
+      if (submitAsRef.current === 'direct' && onApplyDirect) {
+        await onApplyDirect(payload);
+      } else {
+        await onSubmitProposal(payload);
+      }
       onClose();
     } catch (err: any) {
       setErrorMsg(err?.message || 'Không thể gửi đề xuất.');
@@ -492,9 +513,13 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
                     type="text"
                     required
                     value={senderName}
+                    readOnly={Boolean(lockedSenderName)}
+                    title={lockedSenderName ? 'Theo tài khoản đang đăng nhập' : undefined}
                     onChange={(e) => setSenderName(e.target.value)}
                     placeholder="VD: Mẫu Văn An (chi 2, Đời 7)"
-                    className="w-full px-3 py-1.5 border border-stone-300 rounded-lg bg-white"
+                    className={`w-full px-3 py-1.5 border border-stone-300 rounded-lg ${
+                      lockedSenderName ? 'bg-stone-100 text-stone-700' : 'bg-white'
+                    }`}
                   />
                 </div>
                 <div>
@@ -671,12 +696,14 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
               </div>
             )}
 
-            <div className="flex items-center justify-between pt-2 border-t border-stone-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-200">
               <span className="text-[11px] text-stone-500 flex items-center gap-1">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                Đề xuất sẽ vào hàng chờ FIFO để Admin xét duyệt, không ghi đè trực tiếp.
+                {onApplyDirect
+                  ? 'Bạn quản lý người này: "Lưu ngay" ghi thẳng vào gia phả (có nhật ký).'
+                  : 'Đề xuất vào hàng chờ, trưởng chi hoặc Admin duyệt rồi mới áp dụng.'}
               </span>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 ml-auto">
                 <button
                   type="button"
                   onClick={onClose}
@@ -687,11 +714,31 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-4 py-2 rounded-xl bg-red-800 hover:bg-red-900 disabled:opacity-50 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  onClick={() => {
+                    submitAsRef.current = 'queue';
+                  }}
+                  className={`px-4 py-2 rounded-xl disabled:opacity-50 font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                    onApplyDirect
+                      ? 'border border-stone-300 text-stone-700 hover:bg-stone-100'
+                      : 'bg-red-800 hover:bg-red-900 text-white'
+                  }`}
                 >
                   <Send className="w-3.5 h-3.5" />
                   {submitting ? 'Đang gửi...' : 'Gửi vào hàng chờ'}
                 </button>
+                {onApplyDirect && (
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    onClick={() => {
+                      submitAsRef.current = 'direct';
+                    }}
+                    className="px-4 py-2 rounded-xl bg-red-800 hover:bg-red-900 disabled:opacity-50 text-white font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    {submitting ? 'Đang lưu...' : 'Lưu ngay'}
+                  </button>
+                )}
               </div>
             </div>
           </form>

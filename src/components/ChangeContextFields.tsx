@@ -1,5 +1,6 @@
 import React from 'react';
 import { changeContextLockReason } from '../utils/changeLog';
+import { useEditorIdentity } from '../lib/editorIdentity';
 
 interface Props {
   /** "Bạn là ai" — tên người sửa, lưu localStorage để lần sau khỏi nhập lại. */
@@ -23,6 +24,7 @@ export const ChangeContextFields: React.FC<Props> = ({
   compact = false,
 }) => {
   const lockReason = changeContextLockReason(editorName, confirmedBy);
+  const { locked: nameLocked } = useEditorIdentity();
   return (
     <div
       className={`rounded-xl border border-amber-300 bg-amber-50/80 ${
@@ -40,9 +42,13 @@ export const ChangeContextFields: React.FC<Props> = ({
           <input
             type="text"
             value={editorName}
+            readOnly={nameLocked}
+            title={nameLocked ? 'Theo tài khoản đang đăng nhập' : undefined}
             onChange={(e) => onEditorNameChange(e.target.value)}
             placeholder="Họ tên người đang sửa (lưu lại cho lần sau)"
-            className="w-full px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white"
+            className={`w-full px-2.5 py-1.5 border border-stone-300 rounded-lg ${
+              nameLocked ? 'bg-stone-100 text-stone-700' : 'bg-white'
+            }`}
           />
         </div>
         <div>

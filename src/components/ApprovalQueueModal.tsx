@@ -24,6 +24,8 @@ interface ApprovalQueueModalProps {
   members: Member[];
   requests: PendingRequest[];
   settings: AppSettings;
+  /** false = trưởng chi: chỉ duyệt đề xuất, ẩn phần cài đặt của Admin. */
+  isAdmin?: boolean;
   onApprove: (
     req: PendingRequest,
     conflictResolutions: Record<string, 'keep_current' | 'use_new'>,
@@ -41,6 +43,7 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
   members,
   requests,
   settings,
+  isAdmin = true,
   onApprove,
   onReject,
   onUpdatePasswords,
@@ -170,6 +173,7 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
           >
             📜 Lịch sử đã xử lý ({historyList.length})
           </button>
+          {isAdmin && (
           <button
             type="button"
             onClick={() => {
@@ -186,6 +190,7 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
           >
             <KeyRound className="w-3.5 h-3.5" /> Đổi mật khẩu
           </button>
+          )}
         </div>
 
         {/* Content */}
@@ -211,6 +216,20 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
 
                   const entries = Object.entries(req.changes).filter(([k]) => k !== '_action');
                   const reqResolutions = resolutions[req.req_id] ?? {};
+                  // Ô xung đột (hồ sơ đã đổi sau lúc đề xuất) phải được chọn giữ /
+                  // ghi đè rõ ràng, không mặc định ghi đè.
+                  const showVal = (field: string, v: string) =>
+                    ['id_me', 'id_bo', 'id_chong'].includes(field) && v
+                      ? `${byId.get(v)?.ho_ten ?? 'Người thân'}`
+                      : v;
+                  const unresolvedConflicts =
+                    isCreateNew || !target
+                      ? []
+                      : entries.filter(
+                          ([field, delta]) =>
+                            showVal(field, String((target as any)[field] ?? '')) !==
+                              showVal(field, String(delta.old ?? '')) && !reqResolutions[field],
+                        );
                   const disputeCells = disputesForMember(pendingList, req.target_id);
                   const isDisputed = disputeCells.length > 0;
                   const disputeReason = disputeReasons[req.target_id] ?? '';
@@ -257,6 +276,14 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
                             <span>•</span>
                             <span>Base v{req.base_version}</span>
                             {target && <span>→ Hiện tại v{target.version}</span>}
+                            {target && req.base_version > 0 && target.version > req.base_version && (
+                              <span
+                                className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold"
+                                title="Hồ sơ đã được sửa sau lúc gửi đề xuất: xem kỹ các ô báo xung đột bên dưới"
+                              >
+                                Hồ sơ đã sửa sau khi đề xuất
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -365,7 +392,7 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
                             const newVal = displayVal(String(delta.new ?? ''));
 
                             const isConflict = !isCreateNew && target && currentVal !== oldVal;
-                            const chosen = reqResolutions[field] ?? 'use_new';
+                            const chosen = reqResolutions[field];
 
                             return (
                               <div
@@ -455,6 +482,11 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
                         </div>
 
                         {/* Action Buttons */}
+                        {unresolvedConflicts.length > 0 && (
+                          <p className="pt-3 text-xs font-semibold text-amber-900 text-right">
+                            Còn {unresolvedConflicts.length} ô xung đột chưa chọn: bấm "Giữ giá trị hiện tại" hoặc "Ghi đè" ở từng ô.
+                          </p>
+                        )}
                         <div className="pt-3 flex justify-end gap-2">
                           <button
                             type="button"
@@ -477,12 +509,15 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
                             disabled={
                               isLockedByEarlierSameTarget ||
                               processingId === req.req_id ||
+                              unresolvedConflicts.length > 0 ||
                               (isDisputed && (!disputeReason.trim() || disputeChoiceMismatch))
                             }
                             title={
-                              isDisputed && !disputeReason.trim()
-                                ? 'Tranh chấp: cần ghi lý do phân xử trước khi duyệt'
-                                : undefined
+                              unresolvedConflicts.length > 0
+                                ? `Còn ${unresolvedConflicts.length} ô xung đột: chọn giữ giá trị hiện tại hay ghi đè`
+                                : isDisputed && !disputeReason.trim()
+                                  ? 'Tranh chấp: cần ghi lý do phân xử trước khi duyệt'
+                                  : undefined
                             }
                             onClick={async () => {
                               setProcessingId(req.req_id);

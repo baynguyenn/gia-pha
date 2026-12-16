@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Download } from 'lucide-react';
 import type { Member } from '../types/genealogy';
+import { useEditorIdentity } from '../lib/editorIdentity';
 
 export interface FinalExportReason {
   memberId: string;
@@ -31,6 +32,7 @@ export function FinalExportSection({
   onProceed,
 }: Props) {
   const [open, setOpen] = useState(false);
+  const { locked: nameLocked } = useEditorIdentity();
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -86,6 +88,7 @@ export function FinalExportSection({
             <span className="font-bold text-stone-700">Bạn là ai? (Admin xuất bản cuối)</span>
             <input
               value={editorName}
+              readOnly={nameLocked}
               onChange={(e) => onEditorNameChange(e.target.value)}
               placeholder="Họ tên Admin (ghi vào nhật ký + lịch sử xuất)"
               className="mt-1 w-full px-3 py-2 rounded-lg border border-stone-300 bg-white text-sm"

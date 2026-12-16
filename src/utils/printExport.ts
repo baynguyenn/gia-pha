@@ -153,6 +153,45 @@ export function countScopeMembers(members: Member[], scope: PrintScope): number 
   return filterMembersForScope(members, scope).length;
 }
 
+/** Người có thể làm gốc chi (có con, không phải vợ) kèm tên bố để phân biệt người trùng tên. */
+export interface BranchRootOption {
+  member: Member;
+  fatherName: string;
+}
+
+/** Danh sách gốc chi, xếp theo đời rồi thứ tự; lọc theo tên không dấu (rỗng = không lọc). */
+export function searchBranchRoots(members: Member[], query: string, limit = 30): BranchRootOption[] {
+  const hasKids = new Set<string>();
+  const byId = new Map<string, Member>();
+  for (const m of members) {
+    byId.set(m.id, m);
+    if (m.id_bo) hasKids.add(m.id_bo);
+  }
+  const q = stripDiacritics(query.trim());
+  return members
+    .filter((m) => m.vai_tro !== 'vo_dau' && hasKids.has(m.id))
+    .filter((m) => !q || stripDiacritics(m.ho_ten || '').includes(q))
+    .sort((a, b) => a.doi - b.doi || a.thu_tu - b.thu_tu)
+    .slice(0, limit)
+    .map((m) => ({ member: m, fatherName: (m.id_bo && byId.get(m.id_bo)?.ho_ten) || '' }));
+}
+
+/** Các đời có người trong dữ liệu (tăng dần) kèm số người, dùng cho ô chọn "Một đời". */
+export function listGenerations(members: Member[]): { doi: number; count: number }[] {
+  const counts = new Map<number, number>();
+  for (const m of members) counts.set(m.doi, (counts.get(m.doi) ?? 0) + 1);
+  return [...counts.entries()].map(([doi, count]) => ({ doi, count })).sort((a, b) => a.doi - b.doi);
+}
+
+/** Tên file xuất: cả cây giữ tên gốc; theo chi / một đời thêm nhãn phạm vi vào tên. */
+export function scopedExportFileName(baseFileName: string, scope: PrintScope, members: Member[]): string {
+  if (scope.kind === 'poster' || scope.kind === 'all') return baseFileName;
+  const slug = stripDiacritics(getScopeLabel(scope, members))
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  return baseFileName.replace(/\.png$/i, `-${slug}.png`);
+}
+
 export function isMartyr(m: Member): boolean {
   return (m.ghi_chu || '').includes('LIỆT SỸ');
 }

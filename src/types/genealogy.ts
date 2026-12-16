@@ -310,3 +310,18 @@ export interface AccountInfo {
   status: AccountStatus;
   effective_role: EffectiveRole;
 }
+
+/** Một dòng trong màn quản lý tài khoản (bảng accounts). */
+export interface AccountListItem {
+  user_id: string;
+  email: string;
+  ho_ten: string;
+  gioi_thieu: string;
+  so_dien_thoai: string;
+  member_id: string;
+  role: AccountRole;
+  branch_roots: string[];
+  status: Exclude<AccountStatus, 'khong_co_tai_khoan'>;
+  approved_at: string;
+  created_at: string;
+}

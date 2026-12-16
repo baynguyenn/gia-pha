@@ -134,8 +134,8 @@ cây; Thành viên không lưu trực tiếp; giả mạo người gửi đề x
 chi chỉ duyệt đề xuất trong chi và không sửa được nội dung đề xuất; khóa/mở
 khóa; không hạ hoặc khóa Admin cuối cùng.
 
-**Chưa làm (giai đoạn 4):** khi duyệt, so với `base_version` lúc đề xuất (hồ
-sơ đã đổi sau đó thì hiện màn hình so sánh thay vì ghi đè).
+**Giai đoạn 4 đã làm:** khi duyệt, ô nào hồ sơ đã đổi so với lúc đề xuất thì
+báo xung đột và bắt chọn giữ / ghi đè (xem mục 4c).
 
 **Chưa kiểm trên Supabase thật.** PGlite giả lập `auth.jwt()`, `auth.uid()`,
 `auth.users`; Supabase thật cần chạy thử khi có project (giai đoạn 2).
@@ -174,6 +174,50 @@ nguyên, không đưa vào `npm test`.
   nhập) khi còn đặt `VITE_ADMIN_EMAIL` / `VITE_MEMBER_EMAIL`.
 - Hướng dẫn cài Supabase + Google OAuth + mẫu email: `docs/CAI-DAT-SUPABASE.md`.
 - Test: `scripts/test-account-client.ts` (25 kiểm tra phần xử lý tài khoản).
+
+## 4c. Giai đoạn 3–6 (đã làm, chưa chạy với Supabase thật)
+
+**Giai đoạn 3 — quản lý tài khoản** (`src/components/AccountsModal.tsx`, nút
+"Tài khoản" trên thanh đỏ, có số người chờ):
+
+- Ba thẻ: Chờ duyệt / Đang hoạt động / Đã khóa, ô tìm tên/email.
+- Duyệt: đọc lời giới thiệu, tìm người trên cây (không dấu, hiện đời + tên bố
+  để phân biệt trùng tên, báo người đã gắn tài khoản khác), bấm duyệt.
+  Admin duyệt được mà chưa gắn người; trưởng chi bắt buộc gắn người trong chi.
+- Admin đặt vai trò, chọn một hoặc nhiều người gốc chi cho trưởng chi; khóa,
+  mở khóa. Trưởng chi khóa được Thành viên trong chi. Không tự khóa mình.
+- Bảng `accounts` theo dõi realtime: người chờ duyệt vào thẳng khi được duyệt,
+  vai trò đổi thì giao diện đổi theo, người quản lý thấy ngay người mới xin vào.
+
+**Giai đoạn 4 — trưởng chi và danh tính:**
+
+- Store tính phạm vi chi ở trình duyệt (`src/utils/branchScope.ts`, cùng quy
+  tắc với `branch_member_ids()` ở database) để ẩn/hiện nút: `canEditMember`,
+  `canReviewRequests`, `reviewRequests`.
+- Hàng chờ duyệt mở cho trưởng chi, chỉ hiện đề xuất trong chi; phần cài đặt
+  (mật khẩu, nhắc giỗ) vẫn chỉ Admin. Đề xuất mà hồ sơ đã bị sửa sau lúc gửi
+  có nhãn "Hồ sơ đã sửa sau khi đề xuất"; các ô lệch phải chọn giữ / ghi đè
+  rõ ràng mới duyệt được (bản gốc mặc định ghi đè). Đây là phần so `base_version`.
+- Người trong chi: nút "Sửa trực tiếp (Trưởng chi)"; form Thêm con / Thêm vợ /
+  Đề xuất sửa có thêm nút **Lưu ngay** (Admin cũng có). Xóa người vẫn chỉ Admin.
+- Thành viên gán mẹ cho con: thành đề xuất (mỗi con một đề xuất `id_me`).
+- Tên người gửi / người sửa lấy theo tài khoản, ô nhập bị khóa
+  (`src/lib/editorIdentity.ts`); database cũng ghi đè theo tài khoản.
+- Lỗi phân quyền từ database hiện bằng tiếng Việt (`friendlyPermissionError`).
+- Chưa mở cho trưởng chi: tab "Sửa thông tin & Nối nhánh" (bảng tính cả cây),
+  kho ảnh / lời kể, lịch sử thay đổi tổng. Vẫn chỉ Admin.
+
+**Giai đoạn 5 — in theo phạm vi** (`PrintModal.tsx`): chọn Cả cây / Theo chi
+(tìm người gốc không dấu) / Một đời; tên file và lịch sử xuất ghi phạm vi.
+Trưởng chi mở hộp in thì chọn sẵn chi của mình. Bản cuối vẫn là cả cây. Một
+chi hoặc một đời quá đông vẫn có thể không vừa khổ 120×240 (app báo lỗi).
+
+**Giai đoạn 6 — triển khai:** `docs/TRIEN-KHAI.md` (Vercel, URL Supabase,
+Google OAuth, SMTP Gmail, nhắc giỗ qua Resend, keep-alive, sao lưu, kiểm tra
+sau triển khai), `.github/workflows/sao-luu.yml` (pg_dump hằng tuần, giữ 90
+ngày, cần secret `SUPABASE_DB_URL`), `docs/HUONG-DAN-TRUONG-CHI.md`.
+
+Test thêm: `scripts/test-pham-vi-chi.ts` (31 kiểm tra), `scripts/test-in-pham-vi.ts`.
 
 ## 5. Thay đổi giao diện
 
@@ -220,10 +264,10 @@ GitHub).
 | 0 (xong) | Fork vào máy, chạy build/test bản gốc | |
 | 1 (xong, chưa chạy trên Supabase thật) | Database: bảng tài khoản, vai trò, phạm vi chi, test PGlite | |
 | 2 (code xong, chờ chạy với Supabase thật) | Đăng nhập Google/email, màn chờ duyệt, store đọc vai trò từ tài khoản | Project Supabase, OAuth Google |
-| 3 | Quản lý tài khoản, phân trưởng chi | |
-| 4 | Duyệt theo chi, danh tính người gửi, sửa theo phạm vi | |
-| 5 | In theo chi / theo đời | |
-| 6 | Triển khai Vercel, SMTP, sao lưu, hướng dẫn trưởng chi | Tài khoản Vercel, Gmail riêng |
+| 3 (code xong, chờ chạy với Supabase thật) | Quản lý tài khoản, phân trưởng chi | |
+| 4 (code xong, chờ chạy với Supabase thật) | Duyệt theo chi, danh tính người gửi, sửa theo phạm vi | |
+| 5 (xong) | In theo chi / theo đời | |
+| 6 (tài liệu, sao lưu, hướng dẫn xong; chờ bạn triển khai: [TRIEN-KHAI.md](TRIEN-KHAI.md)) | Triển khai Vercel, SMTP, sao lưu, hướng dẫn trưởng chi ([HUONG-DAN-TRUONG-CHI.md](HUONG-DAN-TRUONG-CHI.md)) | Tài khoản Vercel, Gmail riêng |
 | Song song | Nhập dữ liệu từ phả giấy | Ảnh chụp/scan sổ phả |
 
 ## 9. Bạn cần chuẩn bị (tài khoản do bạn tự tạo)

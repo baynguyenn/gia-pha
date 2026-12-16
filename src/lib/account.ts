@@ -3,6 +3,7 @@
 // diện, và dịch lỗi đăng nhập sang tiếng Việt. Không gọi mạng ở đây.
 import type {
   AccountInfo,
+  AccountListItem,
   AccountRole,
   AccountStatus,
   EffectiveRole,
@@ -39,9 +40,60 @@ export function normalizeAccount(raw: unknown): AccountInfo {
   };
 }
 
+/** Một dòng bảng accounts cho màn quản lý tài khoản. */
+export function normalizeAccountRow(raw: unknown): AccountListItem {
+  const a = normalizeAccount(raw);
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const status: AccountListItem['status'] =
+    a.status === 'khong_co_tai_khoan' ? 'cho_duyet' : a.status;
+  return {
+    user_id: a.user_id,
+    email: a.email,
+    ho_ten: a.ho_ten,
+    gioi_thieu: a.gioi_thieu,
+    so_dien_thoai: a.so_dien_thoai,
+    member_id: a.member_id,
+    role: a.role,
+    branch_roots: a.branch_roots,
+    status,
+    approved_at: str(r.approved_at),
+    created_at: str(r.created_at),
+  };
+}
+
 /**
- * Vai trò giao diện. Trưởng chi tạm dùng giao diện Thành viên; quyền sửa và
- * duyệt trong chi do server kiểm (giao diện riêng ở giai đoạn 4).
+ * Lỗi phân quyền từ database (migration 100 viết không dấu) sang câu tiếng
+ * Việt. Lỗi lạ giữ nguyên để còn biết đường sửa.
+ */
+export function friendlyPermissionError(message: string): string {
+  const m = message || '';
+  const rules: [RegExp, string | ((x: RegExpMatchArray) => string)][] = [
+    [/Chi Admin duoc xoa nguoi/, 'Chỉ Admin được xóa người khỏi gia phả.'],
+    [/Chi Admin duoc tach nguoi khoi cay/, 'Chỉ Admin được tách một người ra khỏi cây (bỏ trống bố).'],
+    [/Thanh vien chi gui de xuat/, 'Thành viên chỉ gửi đề xuất, trưởng chi hoặc Admin sẽ duyệt.'],
+    [/Ngoai pham vi chi: tai khoan dang gan voi (\S+)/, (x) => `Tài khoản này đang gắn với ${x[1]} ở chi khác, chỉ Admin đổi được.`],
+    [/Ngoai pham vi chi/, 'Người này nằm ngoài chi bạn quản lý.'],
+    [/Tai khoan chua co ho ten/, 'Người xin vào chưa điền họ tên, chưa duyệt được.'],
+    [/Nguoi (\S+) da gan voi tai khoan khac/, (x) => `Người ${x[1]} đã gắn với một tài khoản khác.`],
+    [/Khong co nguoi (\S+) tren cay/, (x) => `Không có người mã ${x[1]} trên cây.`],
+    [/Phai con it nhat mot Admin/, 'Phải còn ít nhất một Admin đang hoạt động.'],
+    [/Truong chi phai co it nhat mot nguoi goc/, 'Trưởng chi phải được giao ít nhất một người gốc chi.'],
+    [/Truong chi chi duyet tai khoan Thanh vien/, 'Trưởng chi chỉ duyệt tài khoản Thành viên.'],
+    [/Tai khoan da bi khoa, chi Admin mo lai/, 'Tài khoản đã bị khóa, chỉ Admin mở lại được.'],
+    [/Chi Admin dat vai tro/, 'Chỉ Admin đổi vai trò.'],
+    [/Khong co quyen/, 'Bạn không có quyền làm việc này.'],
+    [/row-level security|permission denied/i, 'Bạn không có quyền làm việc này.'],
+  ];
+  for (const [re, out] of rules) {
+    const hit = m.match(re);
+    if (hit) return typeof out === 'string' ? out : out(hit);
+  }
+  return m;
+}
+
+/**
+ * Vai trò giao diện. Trưởng chi dùng vai trò giao diện Thành viên, cộng thêm quyền sửa và
+ * duyệt trong chi (store: isTruongChi, canEditMember, reviewRequests).
  */
 export function uiRoleFromEffective(effective: EffectiveRole): UserRole {
   if (effective === 'admin') return 'admin';

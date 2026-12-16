@@ -47,6 +47,8 @@ import {
   SignInScreen,
 } from './components/AccountScreens';
 import { hasLegacyPasswordLogin } from './lib/loginAccounts';
+import { AccountsModal } from './components/AccountsModal';
+import { EditorIdentityContext } from './lib/editorIdentity';
 import type { FinalExportReason } from './components/FinalExportSection';
 import { SymbolLegend } from './components/SymbolBadges';
 import { TreeControlActions, TreeDisplayControls } from './components/TreeDisplayControls';
@@ -141,6 +143,7 @@ export function App() {
     member: null,
     mode: 'edit',
   });
+  const [accountsModalOpen, setAccountsModalOpen] = useState(false);
   const [directEditState, setDirectEditState] = useState<{
     open: boolean;
     member: Member | null;
@@ -585,6 +588,7 @@ export function App() {
   }
 
   return (
+    <EditorIdentityContext.Provider value={{ locked: store.editorNameLocked }}>
     <div className="h-dvh w-screen flex flex-col overflow-hidden bg-[#fdf8ef] text-stone-900">
       {/* Top Heritage Header */}
       <header
@@ -820,22 +824,46 @@ export function App() {
               </button>
             )}
 
+            {/* Hàng chờ duyệt: Admin (mọi đề xuất) và trưởng chi (đề xuất trong chi) */}
+            {store.canReviewRequests && (
+              <button
+                type="button"
+                onClick={() => setApprovalModalOpen(true)}
+                className="relative px-2.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-amber-950 text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
+                title={store.role === 'admin' ? 'Duyệt đề xuất và cài đặt' : 'Duyệt đề xuất trong chi của bạn'}
+              >
+                <Bell className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Duyệt</span>
+                <span className="px-1.5 py-0.2 rounded-full bg-red-900 text-white text-[10px]">
+                  {store.reviewRequests.filter((r) => r.status === 'PENDING').length}
+                </span>
+              </button>
+            )}
+
+            {/* Quản lý tài khoản: Admin và trưởng chi */}
+            {store.canManageAccounts && (
+              <button
+                type="button"
+                onClick={() => {
+                  void store.fetchAccounts();
+                  setAccountsModalOpen(true);
+                }}
+                className="relative px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
+                title="Duyệt người xin vào, giao trưởng chi, khóa tài khoản"
+              >
+                <Users className="w-3.5 h-3.5 text-amber-300" />
+                <span className="hidden md:inline">Tài khoản</span>
+                {store.pendingAccountCount > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-red-700 text-white text-[10px]">
+                    {store.pendingAccountCount}
+                  </span>
+                )}
+              </button>
+            )}
+
             {/* ADMIN EXCLUSIVE CONTROLS (Strictly hidden from Guest & Member!) */}
             {store.role === 'admin' && (
               <>
-                {/* FIFO Approval Queue & Password Config */}
-                <button
-                  type="button"
-                  onClick={() => setApprovalModalOpen(true)}
-                  className="relative px-2.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-amber-950 text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
-                  title="Phê duyệt hàng chờ FIFO & Đổi mật khẩu"
-                >
-                  <Bell className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Duyệt</span>
-                  <span className="px-1.5 py-0.2 rounded-full bg-red-900 text-white text-[10px]">
-                    {store.pendingOnly.length}
-                  </span>
-                </button>
 
                 {/* Nhật ký sửa tổng (kể cả Admin) */}
                 <button
@@ -887,9 +915,11 @@ export function App() {
               <span>
                 {store.role === 'admin'
                   ? 'Admin'
-                  : store.role === 'member'
-                    ? 'Thành viên'
-                    : 'Khách'}
+                  : store.isTruongChi
+                    ? 'Trưởng chi'
+                    : store.role === 'member'
+                      ? 'Thành viên'
+                      : 'Khách'}
               </span>
               <ChevronDown className="w-3 h-3" />
             </button>
@@ -1226,6 +1256,7 @@ export function App() {
         allMembers={store.members}
         pendingRequests={store.pendingOnly}
         role={store.role}
+        canDirectEdit={selectedMember ? store.canEditMember(selectedMember.id) : false}
         media={selectedMember ? store.media.filter((x) => x.member_id === selectedMember.id) : []}
         stories={selectedMember ? store.stories.filter((x) => x.member_id === selectedMember.id) : []}
         mediaAvailable={store.mediaAvailable}
@@ -1347,6 +1378,7 @@ export function App() {
         editorName={store.editorName}
         onEditorNameChange={store.setEditorName}
         onLogFinalExport={logFinalExport}
+        defaultBranchRootId={store.isTruongChi ? store.account?.branch_roots[0] : undefined}
       />
 
       <ConfirmationListModal
@@ -1376,16 +1408,23 @@ export function App() {
         onLoginPassword={store.loginWithPassword}
         generateNextMemberId={store.generateNextMemberId}
         onSubmitProposal={store.submitPendingRequest}
+        lockedSenderName={store.editorNameLocked ? store.editorName : undefined}
+        onApplyDirect={
+          proposalState.member && store.canEditMember(proposalState.member.id)
+            ? store.applyChangesDirect
+            : undefined
+        }
         onClose={() => setProposalState({ open: false, member: null, mode: 'edit' })}
       />
 
-      {store.role === 'admin' && (
+      {store.canReviewRequests && (
         <>
           <ApprovalQueueModal
             open={approvalModalOpen}
             members={store.members}
-            requests={store.requests}
+            requests={store.reviewRequests}
             settings={store.settings}
+            isAdmin={store.role === 'admin'}
             onApprove={store.approvePendingRequest}
             onReject={store.rejectPendingRequest}
             onUpdatePasswords={store.updatePasswords}
@@ -1393,6 +1432,42 @@ export function App() {
             onClose={() => setApprovalModalOpen(false)}
           />
 
+          <AdminDirectEditModal
+            open={directEditState.open}
+            member={directEditState.member}
+            allMembers={store.members}
+            isNew={directEditState.isNew}
+            editorName={store.editorName}
+            onEditorNameChange={store.setEditorName}
+            actorLabel={store.role === 'admin' ? 'Admin' : 'Trưởng chi'}
+            onSave={(updated, label, ctx) =>
+              store.adminUpdateMembers([updated], label, false, ctx)
+            }
+            onDelete={store.role === 'admin' ? store.adminDeleteMember : undefined}
+            onClose={() => setDirectEditState({ open: false, member: null, isNew: false })}
+          />
+        </>
+      )}
+
+      {store.canManageAccounts && (
+        <AccountsModal
+          open={accountsModalOpen}
+          onClose={() => setAccountsModalOpen(false)}
+          accounts={store.accounts}
+          accountsAvailable={store.accountsAvailable}
+          members={store.members}
+          isAdmin={store.role === 'admin'}
+          branchIds={store.role === 'admin' ? null : store.branchIds}
+          myUserId={store.account?.user_id ?? ''}
+          onRefresh={store.fetchAccounts}
+          onApprove={store.approveAccount}
+          onSetRole={store.setAccountRole}
+          onSetStatus={store.setAccountStatus}
+        />
+      )}
+
+      {store.role === 'admin' && (
+        <>
           <AdminBackupModal
             open={backupModalOpen}
             members={store.members}
@@ -1432,19 +1507,6 @@ export function App() {
             onClose={() => setChangeHistoryModalOpen(false)}
           />
 
-          <AdminDirectEditModal
-            open={directEditState.open}
-            member={directEditState.member}
-            allMembers={store.members}
-            isNew={directEditState.isNew}
-            editorName={store.editorName}
-            onEditorNameChange={store.setEditorName}
-            onSave={(updated, label, ctx) =>
-              store.adminUpdateMembers([updated], label, false, ctx)
-            }
-            onDelete={store.adminDeleteMember}
-            onClose={() => setDirectEditState({ open: false, member: null, isNew: false })}
-          />
         </>
       )}
       <LoginModal
@@ -1487,6 +1549,7 @@ export function App() {
         </div>
       )}
     </div>
+    </EditorIdentityContext.Provider>
   );
 }
 

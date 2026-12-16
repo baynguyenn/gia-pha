@@ -1,0 +1,68 @@
+name: Sao lưu database hằng tuần
+
+on:
+  schedule:
+    # Chủ nhật 18:00 UTC (= 01:00 sáng thứ Hai giờ Việt Nam)
+    - cron: '0 18 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sao-luu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: Kiểm tra đã đặt secret SUPABASE_DB_URL
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error title=Chưa đặt secret::Chưa có secret SUPABASE_DB_URL. Vào Settings > Secrets and variables > Actions của repo để thêm (xem docs/TRIEN-KHAI.md, mục Sao lưu)."
+            exit 1
+          fi
+
+      - name: Cài pg_dump 17 (kho apt chính thức của PostgreSQL)
+        run: |
+          sudo apt-get install -y curl ca-certificates gnupg lsb-release
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-17
+          /usr/lib/postgresql/17/bin/pg_dump --version
+
+      - name: Dump schema public và nén gzip
+        run: |
+          set -euo pipefail
+          mkdir -p sao-luu
+          NGAY=$(date -u +%Y-%m-%d)
+          PGDUMP=/usr/lib/postgresql/17/bin/pg_dump
+          # Chuỗi kết nối chỉ nằm trong biến môi trường, không in ra log.
+          # Bản đầy đủ (cấu trúc + dữ liệu) để khôi phục nguyên trạng.
+          "$PGDUMP" "$SUPABASE_DB_URL" --schema=public --no-owner --no-privileges \
+            | gzip -9 > "sao-luu/gia-pha-${NGAY}-day-du.sql.gz"
+          # Bản chỉ dữ liệu, để nạp vào project mới đã chạy sẵn schema.sql +
+          # migration. Bỏ dữ liệu bảng accounts: tài khoản gắn với auth.users
+          # của project cũ, sang project mới mọi người đăng nhập lại.
+          "$PGDUMP" "$SUPABASE_DB_URL" --schema=public --data-only --no-owner --no-privileges \
+            --exclude-table-data=public.accounts \
+            | gzip -9 > "sao-luu/gia-pha-${NGAY}-chi-du-lieu.sql.gz"
+          # Bắt lỗi file rỗng / hỏng
+          gzip -t sao-luu/*.gz
+          for f in sao-luu/*.gz; do
+            if [ "$(stat -c %s "$f")" -lt 500 ]; then
+              echo "::error::File $f quá nhỏ, bản dump có thể lỗi."
+              exit 1
+            fi
+          done
+          ls -l sao-luu
+
+      - name: Tải bản sao lưu lên (giữ 90 ngày)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sao-luu-gia-pha
+          path: sao-luu/*.sql.gz
+          retention-days: 90
+          if-no-files-found: error

@@ -13,6 +13,8 @@ interface AdminDirectEditModalProps {
   isNew?: boolean;
   editorName: string;
   onEditorNameChange: (name: string) => void;
+  /** Ai đang sửa: "Admin" hoặc "Trưởng chi" (hiện ở tiêu đề). */
+  actorLabel?: string;
   onSave: (
     updated: Member,
     label: string,
@@ -32,6 +34,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
   isNew = false,
   editorName,
   onEditorNameChange,
+  actorLabel = 'Admin',
   onSave,
   onDelete,
   onClose,
@@ -110,7 +113,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
         <div className="px-5 py-3.5 bg-gradient-to-r from-stone-900 to-red-900 text-white flex items-center justify-between">
           <div>
             <h2 className="text-base font-bold">
-              {isNew ? '➕ Thêm Thành Viên Mới (Admin)' : `🛠️ Admin Sửa Trực Tiếp: ${draft.ho_ten}`}
+              {isNew ? `➕ Thêm Thành Viên Mới (${actorLabel})` : `🛠️ ${actorLabel} Sửa Trực Tiếp: ${draft.ho_ten}`}
             </h2>
             <p className="text-xs text-amber-200/90">
               Chỉnh sửa toàn bộ 23 cột chuẩn CSV • Hỗ trợ nút Hoàn tác (Undo)
