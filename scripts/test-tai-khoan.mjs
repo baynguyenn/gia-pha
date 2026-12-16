@@ -1,62 +1,10 @@
-// Test migration 100_tai_khoan_ca_nhan.sql (tài khoản cá nhân, trưởng chi,
-// phạm vi chi) trên Postgres cục bộ bằng PGlite — KHÔNG đụng Supabase thật.
-// Dựng môi trường giống Supabase tối thiểu, chạy schema.sql + migration,
-// rồi đóng vai từng loại người dùng để kiểm quyền.
+// Test tài khoản cá nhân, trưởng chi và phạm vi chi (supabase/schema.sql)
+// trên Postgres cục bộ bằng PGlite — KHÔNG đụng Supabase thật: đóng vai
+// từng loại người dùng để kiểm quyền.
 // Chạy: node scripts/test-tai-khoan.mjs
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
-import { PGlite } from '@electric-sql/pglite';
+import { createDb, readSchema } from './pg-harness.mjs';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const schema = readFileSync(join(here, '../supabase/schema.sql'), 'utf8');
-const migration = readFileSync(
-  join(here, '../supabase/migrations/100_tai_khoan_ca_nhan.sql'), 'utf8');
-
-const db = new PGlite();
-await db.exec(`
-create role anon; create role authenticated; create schema auth;
-create function auth.jwt() returns jsonb language sql stable as $$
-  select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
-create function auth.uid() returns uuid language sql stable as $$
-  select nullif(auth.jwt() ->> 'sub', '')::uuid $$;
-create table auth.users (
-  id uuid primary key, email text, raw_user_meta_data jsonb not null default '{}');
-grant usage on schema auth to anon, authenticated;
-grant execute on all functions in schema auth to anon, authenticated;
-create publication supabase_realtime; create schema storage;
-create table storage.buckets(id text primary key, name text, public boolean);
-create table storage.objects(id serial, bucket_id text, name text, owner uuid);
-create function storage.foldername(name text) returns text[] language sql as $$ select string_to_array(name,'/') $$;
-alter table storage.objects enable row level security;
-grant usage on schema public to anon, authenticated;
-alter default privileges in schema public grant all on functions to anon, authenticated;
-alter default privileges in schema public grant all on tables to anon, authenticated;
-grant usage on schema storage to anon, authenticated;`);
-
-let pass = 0;
-let fail = 0;
-const ok = (cond, msg) => {
-  if (cond) { pass++; console.log('OK  ', msg); } else { fail++; console.log('FAIL', msg); }
-};
-
-// Chạy như SQL Editor (không JWT).
-async function sys(sql, params) {
-  await db.exec(`reset role; select set_config('request.jwt.claims', '', false);`);
-  return db.query(sql, params);
-}
-// Chạy như một người dùng: claims = null là anon.
-async function as(claims, sql, params) {
-  await db.exec(`reset role; select set_config('request.jwt.claims', '${claims ? JSON.stringify(claims) : ''}', false); set role ${claims ? 'authenticated' : 'anon'};`);
-  try {
-    const r = await db.query(sql, params);
-    return { r, rows: r.rows };
-  } catch (e) {
-    return { e: e.message };
-  } finally {
-    await db.exec('reset role');
-  }
-}
+const { db, sys, as, one, who, ok, finish } = await createDb();
 
 const U = {
   ADM: '00000000-0000-0000-0000-00000000000a',
@@ -66,33 +14,18 @@ const U = {
   OTH: '00000000-0000-0000-0000-00000000000e',
   NEW2: '00000000-0000-0000-0000-00000000000f',
 };
-const who = (uid) => ({ sub: uid, role: 'authenticated' });
-const one = async (claims, sql, params) => {
-  const x = await as(claims, sql, params);
-  return x.e ? { e: x.e } : { v: x.rows[0] ? Object.values(x.rows[0])[0] : undefined };
-};
-
-// ---- 1. Chạy schema + migration, chạy lại không lỗi ----
-let step = 'schema';
+// ---- 1. Chạy lại schema.sql nhiều lần không lỗi ----
 try {
-  await db.exec(schema);
-  step = 'migration lan 1';
-  await db.exec(migration);
-  step = 'migration lan 2';
-  await db.exec(migration);
-  step = 'schema chay lai';
-  await db.exec(schema);
-  step = 'migration sau khi chay lai schema';
-  await db.exec(migration);
-  ok(true, 'schema + migration chay lai nhieu lan khong loi');
+  await db.exec(readSchema());
+  await db.exec(readSchema());
+  ok(true, 'schema.sql chay lai nhieu lan khong loi');
 } catch (e) {
-  ok(false, `loi o buoc ${step}: ${e.message}`);
-  console.log(`\n${pass} dat, ${fail} truot`);
-  process.exit(1);
+  ok(false, `chay lai schema.sql loi: ${e.message}`);
+  finish();
 }
 const src = (await sys(`select prosrc from pg_proc where oid = 'public.save_members(jsonb)'::regprocedure`)).rows[0].prosrc;
 ok(src.includes("my_role() not in ('admin', 'truong_chi')") && !src.includes("current_role_name() <> 'admin'"),
-  'save_members da va cho truong chi');
+  'save_members cho ca truong chi');
 
 // ---- 2. Cây mẫu + người đăng nhập lần đầu ----
 await sys(`
@@ -188,26 +121,33 @@ ok(seen.includes('tca@ho.vn') && seen.includes('mem@ho.vn') && seen.includes('pe
   'TCA thay: minh, nguoi trong chi, nguoi cho duyet; khong thay chi khac: ' + JSON.stringify(seen));
 
 // save_members của trưởng chi: dòng đầy đủ lấy từ bảng + chỉnh vài trường.
-const rowOf = (id, patch) => `(select to_jsonb(m) - 'version' || jsonb_build_object('expected_version', m.version) || '${JSON.stringify(patch)}'::jsonb from public.members m where m.id = '${id}')`;
-const saveSql = (...rows) => `select public.save_members(jsonb_build_array(${rows.join(', ')}))`;
+// (Đọc dòng bằng quyền hệ thống: người dùng app không đọc thẳng được cột
+// so_dien_thoai / dia_chi.)
+const rowOf = async (id, patch) => {
+  const { version, ...rest } = (await sys(
+    `select to_jsonb(m) as j from public.members m where m.id = $1`, [id])).rows[0].j;
+  return { ...rest, expected_version: version, ...patch };
+};
+const save = async (claims, ...rows) => one(
+  claims, `select public.save_members($1::jsonb)`, [JSON.stringify(await Promise.all(rows))]);
 
-x = await one(TCA, saveSql(rowOf('A1', { ho_ten: 'A1 ĐÃ SỬA', last_changed_by: 'Tên tự gõ giả' })));
+x = await save(TCA, rowOf('A1', { ho_ten: 'A1 ĐÃ SỬA', last_changed_by: 'Tên tự gõ giả' }));
 ok(x.v && x.v[0] && x.v[0].ok === true, 'TCA sua A1 trong chi ' + (x.e || JSON.stringify(x.v)));
 let m = (await sys(`select ho_ten, last_changed_by from public.members where id = 'A1'`)).rows[0];
 ok(m.ho_ten === 'A1 ĐÃ SỬA' && m.last_changed_by === 'Trưởng chi A', 'ten nguoi sua lay tu tai khoan: ' + m.last_changed_by);
 const log = (await sys(`select changed_by, actor_user_id from public.member_changes where member_id = 'A1' and field = 'ho_ten'`)).rows;
 ok(log.length === 1 && log[0].actor_user_id === U.TCA && log[0].changed_by === 'Trưởng chi A',
   'nhat ky ghi tai khoan that: ' + JSON.stringify(log));
-x = await one(TCA, saveSql(rowOf('B1', { ho_ten: 'B1 SỬA' })));
+x = await save(TCA, rowOf('B1', { ho_ten: 'B1 SỬA' }));
 ok(x.e && /Ngoai pham vi/.test(x.e), 'TCA sua B1 ngoai chi bi chan');
-x = await one(TCA, saveSql(rowOf('A', { ghi_chu: 'Gốc chi A' })));
+x = await save(TCA, rowOf('A', { ghi_chu: 'Gốc chi A' }));
 ok(x.v && x.v[0].ok === true, 'TCA sua thong tin nguoi goc A (id_bo tro ra ngoai, khong doi)');
-x = await one(TCA, saveSql(rowOf('A11', { id_bo: 'B1' })));
+x = await save(TCA, rowOf('A11', { id_bo: 'B1' }));
 ok(x.e && /Ngoai pham vi/.test(x.e), 'TCA chuyen A11 sang lam con B1 bi chan');
 // Đời 1 không cần id_bo nên quy tắc dữ liệu không chặn; cổng phạm vi phải chặn.
-x = await one(TCA, saveSql(rowOf('A', { id_bo: '', doi: 1 })));
+x = await save(TCA, rowOf('A', { id_bo: '', doi: 1 }));
 ok(x.e && /tach nguoi khoi cay/.test(x.e), 'TCA tach goc A khoi cu To bi chan: ' + (x.e || JSON.stringify(x.v)));
-x = await one(TCA, saveSql(rowOf('A11', { id_me: '' })));
+x = await save(TCA, rowOf('A11', { id_me: '' }));
 ok(x.v && x.v[0].ok === true, 'TCA bo trong me (chua ro) trong chi van duoc');
 x = await one(TCA, `select public.save_members('[{"id":"A12","ho_ten":"A12","vai_tro":"xuat_dinh","gioi_tinh":"Nam","doi":4,"id_bo":"A1","id_me":"A1_V","xac_nhan":"chua"}]'::jsonb)`);
 ok(x.v && x.v[0].ok === true, 'TCA them con cho A1 ' + (x.e || JSON.stringify(x.v)));
@@ -223,13 +163,15 @@ const MEM = who(U.MEM);
 ok((await one(MEM, `select public.current_role_name()`)).v === 'member', 'MEM: vai tro member');
 x = await as(MEM, `select count(*)::int as n from public.members`);
 ok(!x.e && x.rows[0].n > 0, 'MEM doc duoc ca cay');
-x = await one(MEM, saveSql(rowOf('A11', { nghe_nghiep: 'Kỹ sư' })));
+x = await save(MEM, rowOf('A11', { nghe_nghiep: 'Kỹ sư' }));
 ok(x.e && /Chi Admin/.test(x.e), 'MEM khong goi duoc save_members');
 let ver = (await sys(`select version from public.members where id = 'A11'`)).rows[0].version;
 x = await as(MEM, `select * from public.confirm_member('A11', 'da_xac_nhan', 'Thành viên xác nhận – Cháu', ${ver}, 'Tên tự gõ', '')`);
 ok(!x.e, 'MEM bam "thong tin dung" van ap dung ngay ' + (x.e || ''));
-m = (await sys(`select xac_nhan, last_changed_by from public.members where id = 'A11'`)).rows[0];
-ok(m.xac_nhan === 'da_xac_nhan' && m.last_changed_by === 'Cháu A11', 'xac nhan ghi ten theo tai khoan');
+m = (await sys(`select xac_nhan, xac_nhan_boi, last_changed_by from public.members where id = 'A11'`)).rows[0];
+ok(m.xac_nhan === 'da_xac_nhan' && m.last_changed_by === 'Cháu A11'
+  && m.xac_nhan_boi === 'Thành viên xác nhận – Cháu A11',
+  'xac nhan ghi ten theo tai khoan, khong theo ten tu go: ' + m.xac_nhan_boi);
 const verB1 = (await sys(`select version from public.members where id = 'B1'`)).rows[0].version;
 x = await as(TCA, `select * from public.confirm_member('B1', 'da_xac_nhan', 'Thành viên xác nhận – TCA', ${verB1}, '', '')`);
 ok(!x.e, 'truong chi xac nhan "thong tin dung" ca nguoi ngoai chi nhu Thanh vien ' + (x.e || ''));
@@ -282,7 +224,11 @@ ok((await one(MEM, `select public.current_role_name()`)).v === '', 'MEM bi khoa 
 x = await as(MEM, `select public.update_my_intro('Cháu', '', '')`);
 ok(x.e && /khoa/.test(x.e), 'tai khoan khoa khong sua loi gioi thieu');
 x = await as(TCA, `select public.set_account_status($1, 'hoat_dong')`, [U.MEM]);
-ok(!x.e && (await one(MEM, `select public.my_role()`)).v === 'member', 'TCA mo khoa MEM');
+ok(x.e && /Chi Admin mo khoa/.test(x.e), 'TCA khong mo khoa duoc (viec cua Admin)');
+x = await as(TCA, `select public.approve_account($1, 'A11')`, [U.MEM]);
+ok(x.e && /chi Admin mo lai/.test(x.e), 'TCA khong mo khoa bang cach duyet lai');
+x = await as(ADM, `select public.set_account_status($1, 'hoat_dong')`, [U.MEM]);
+ok(!x.e && (await one(MEM, `select public.my_role()`)).v === 'member', 'Admin mo khoa MEM');
 x = await as(TCA, `select public.set_account_status($1, 'khoa')`, [U.OTH]);
 ok(x.e && /Ngoai pham vi/.test(x.e), 'TCA khong khoa nguoi chi khac');
 x = await as(ADM, `select public.set_account_role($1, 'member', '{}')`, [U.ADM]);
@@ -291,7 +237,7 @@ x = await as(ADM, `select public.set_account_status($1, 'khoa')`, [U.ADM]);
 ok(x.e && /it nhat mot Admin/.test(x.e), 'khong khoa Admin cuoi cung');
 
 // ---- 10. Admin và tài khoản cũ ----
-x = await one(ADM, saveSql(rowOf('B1', { nghe_nghiep: 'Nông dân' })));
+x = await save(ADM, rowOf('B1', { nghe_nghiep: 'Nông dân' }));
 ok(x.v && x.v[0].ok === true, 'Admin sua duoc moi chi');
 x = await as(ADM, `delete from public.members where id = 'A12' returning id`);
 ok(!x.e && x.rows.length === 1, 'Admin xoa duoc nguoi');
@@ -299,8 +245,7 @@ x = await as(ADM, `select req_id from public.pending_requests order by req_id`);
 ok(x.rows.length === 3, 'Admin thay moi de xuat');
 const legacy = { role: 'authenticated', app_metadata: { role: 'member' } };
 ok((await one(legacy, `select public.current_role_name()`)).v === 'member', 'tai khoan dung chung kieu cu van chay');
-x = await one(legacy, saveSql(rowOf('A11', { nghe_nghiep: 'X' })));
+x = await save(legacy, rowOf('A11', { nghe_nghiep: 'X' }));
 ok(x.e && /Chi Admin/.test(x.e), 'tai khoan dung chung Thanh vien van khong luu duoc');
 
-console.log(`\n${pass} dat, ${fail} truot`);
-process.exit(fail ? 1 : 0);
+finish();
