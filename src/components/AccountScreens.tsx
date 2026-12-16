@@ -41,6 +41,8 @@ export const AuthLoadingScreen: React.FC = () => (
 
 interface SignInScreenProps {
   onGoogle: () => Promise<void>;
+  /** Project đã bật đăng nhập Google chưa; chưa bật thì ẩn nút Google. */
+  googleEnabled: boolean;
   onSendEmail: (email: string) => Promise<boolean>;
   onVerifyCode: (email: string, code: string) => Promise<boolean>;
   /** Admin đã bật tài khoản dùng chung: hiện ô "mật khẩu dùng chung". */
@@ -54,6 +56,7 @@ interface SignInScreenProps {
 
 export const SignInScreen: React.FC<SignInScreenProps> = ({
   onGoogle,
+  googleEnabled,
   onSendEmail,
   onVerifyCode,
   sharedEnabled,
@@ -156,21 +159,28 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
         </>
       )}
 
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => {
-          setBusy(true);
-          void onGoogle().finally(() => setBusy(false));
-        }}
-        className={`${sharedEnabled ? 'mt-3' : 'mt-5'} w-full py-3 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-stone-800 font-bold text-base shadow-sm inline-flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50`}
-      >
-        <GoogleMark /> Đăng nhập bằng Google
-      </button>
+      {googleEnabled ? (
+        <>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void onGoogle().finally(() => setBusy(false));
+            }}
+            className={`${sharedEnabled ? 'mt-3' : 'mt-5'} w-full py-3 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-stone-800 font-bold text-base shadow-sm inline-flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50`}
+          >
+            <GoogleMark /> Đăng nhập bằng Google
+          </button>
 
-      <div className="my-5 flex items-center gap-3 text-xs text-stone-400">
-        <span className="flex-1 h-px bg-stone-200" /> hoặc dùng email <span className="flex-1 h-px bg-stone-200" />
-      </div>
+          <div className="my-5 flex items-center gap-3 text-xs text-stone-400">
+            <span className="flex-1 h-px bg-stone-200" /> hoặc dùng email <span className="flex-1 h-px bg-stone-200" />
+          </div>
+        </>
+      ) : (
+        // Chưa bật Google: vào thẳng ô email, chỉ cần khoảng trống phía trên.
+        <div className={sharedEnabled ? 'mt-3' : 'mt-5'} />
+      )}
 
       {!sentTo ? (
         <form

@@ -548,6 +548,7 @@ export function App() {
       <>
         <SignInScreen
           onGoogle={store.loginWithGoogle}
+          googleEnabled={store.googleLoginAvailable === true}
           onSendEmail={store.sendEmailLogin}
           onVerifyCode={store.verifyEmailCode}
           sharedEnabled={store.sharedLoginAvailable}

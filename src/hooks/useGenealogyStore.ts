@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import rawBundledCsv from '../../data/gia-pha-mau.csv?raw';
 import type { Session } from '@supabase/supabase-js';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { fetchGoogleLoginEnabled, isSupabaseConfigured, supabase } from '../lib/supabase';
 import { loginEmailFor, missingLoginEmailVar } from '../lib/loginAccounts';
 import { chunk, fetchAllRows, MEMBER_PUBLIC_COLUMNS } from '../lib/dbRead';
 import {
@@ -912,6 +912,22 @@ export function useGenealogyStore() {
   // Email đăng nhập của tài khoản dùng chung do database trả về (chỉ là
   // email, không có mật khẩu); chưa bật thì ''. Người dùng chỉ gõ mật khẩu.
   const [sharedLoginEmail, setSharedLoginEmail] = useState('');
+  // Nút "Đăng nhập bằng Google" chỉ hiện khi project Supabase đã bật Google;
+  // chưa bật mà bấm thì người dùng gặp một trang lỗi toàn chữ tiếng Anh.
+  // null = đang hỏi (chưa hiện nút); hỏi không được thì coi như có bật.
+  const [googleLoginAvailable, setGoogleLoginAvailable] = useState<boolean | null>(
+    isSupabaseConfigured ? null : false,
+  );
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let cancelled = false;
+    void fetchGoogleLoginEnabled().then((enabled) => {
+      if (!cancelled) setGoogleLoginAvailable(enabled ?? true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const refreshSharedLoginEmail = useCallback(async () => {
     if (!isSupabaseConfigured || !supabase) return;
     const { data, error } = await supabase.rpc('shared_login_email');
@@ -3456,6 +3472,7 @@ export function useGenealogyStore() {
     myMemberId,
     isSharedAccount,
     sharedLoginAvailable,
+    googleLoginAvailable,
     adminPasswordLoginAvailable,
     saveSharedAccount,
     setAccountShared,
