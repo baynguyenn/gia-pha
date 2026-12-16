@@ -6,6 +6,8 @@ export type DataRuleLevel = 'block' | 'warn';
 export interface DataRuleDef {
   code: DataRuleCode;
   level: DataRuleLevel;
+  /** Tên ngắn, dễ hiểu để hiện trên nút (thay cho mã R1…R9). */
+  short: string;
   label: string;
 }
 

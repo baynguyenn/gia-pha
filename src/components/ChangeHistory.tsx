@@ -15,6 +15,13 @@ import {
   formatChangeValue,
 } from '../utils/changeLog';
 import type { MemberChangesResult } from '../hooks/useGenealogyStore';
+import { isSupabaseConfigured } from '../lib/supabase';
+
+// Bản chạy thử (chưa nối máy chủ) không có nơi lưu lịch sử: nói đúng như vậy,
+// đừng bảo người xem đi chạy lại tệp SQL.
+const UNAVAILABLE_MSG = isSupabaseConfigured
+  ? CHANGE_LOG_NOT_ACTIVATED_MSG
+  : 'Bản chạy thử không lưu lịch sử thay đổi. Khi dùng bản thật, mọi lần sửa đều được ghi lại ở đây.';
 
 export function formatChangeTime(iso: string): string {
   const d = new Date(iso);
@@ -142,12 +149,12 @@ export const MemberHistorySection: React.FC<SectionProps> = ({
       {state === 'loading' && <p className="text-xs text-stone-500">Đang tải lịch sử…</p>}
       {state === 'unavailable' && (
         <p className="text-xs rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950 font-semibold">
-          {CHANGE_LOG_NOT_ACTIVATED_MSG}
+          {UNAVAILABLE_MSG}
         </p>
       )}
       {state === 'ready' && rows.length === 0 && (
         <p className="text-xs text-stone-500">
-          Chưa có thay đổi nào được ghi cho người này kể từ khi kích hoạt nhật ký.
+          Chưa có thay đổi nào được ghi cho người này.
         </p>
       )}
       {state === 'ready' && rows.length > 0 && (
@@ -229,7 +236,7 @@ export const ChangeHistoryModal: React.FC<ModalProps> = ({
               <History className="w-5 h-5 text-amber-300" /> Lịch sử thay đổi
             </h2>
             <p className="text-xs text-amber-200/90">
-              Nhật ký sửa kể cả Admin — tối đa 200 dòng mới nhất theo bộ lọc
+              Mọi lần sửa đều được ghi lại, kể cả của Admin. Hiện tối đa 200 dòng mới nhất theo bộ lọc.
             </p>
           </div>
           <button
@@ -299,7 +306,7 @@ export const ChangeHistoryModal: React.FC<ModalProps> = ({
           {state === 'loading' && <p className="text-xs text-stone-500">Đang tải lịch sử…</p>}
           {state === 'unavailable' && (
             <p className="text-xs rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950 font-semibold">
-              {CHANGE_LOG_NOT_ACTIVATED_MSG}
+              {UNAVAILABLE_MSG}
             </p>
           )}
           {state === 'ready' && rows.length === 0 && (

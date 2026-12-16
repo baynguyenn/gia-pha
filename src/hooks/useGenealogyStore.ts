@@ -621,6 +621,8 @@ export function useGenealogyStore() {
     },
     []
   );
+  /** Ẩn ngay thông báo đang hiện (người dùng bấm vào thông báo). */
+  const dismissToast = useCallback(() => setToast(null), []);
 
   useEffect(() => {
     if (!toast) return;
@@ -2119,7 +2121,7 @@ export function useGenealogyStore() {
       }
       showToast(
         acc?.dung_chung
-          ? 'Đã đăng nhập tài khoản dùng chung. Bạn xem được gia phả và gửi được đề xuất bổ sung, sửa thông tin.'
+          ? 'Đã đăng nhập tài khoản dùng chung.'
           : nextRole === 'admin'
             ? 'Đã đăng nhập quyền Admin.'
             : 'Đã đăng nhập.',
@@ -3368,6 +3370,7 @@ export function useGenealogyStore() {
     undoStack,
     toast,
     showToast,
+    dismissToast,
     account,
     authReady,
     refreshAccount,

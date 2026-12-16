@@ -63,7 +63,7 @@ export function changeContextLockReason(editorName: string, confirmedBy: string)
   if (!editorName.trim()) missing.push('"Bạn là ai"');
   if (!confirmedBy.trim()) missing.push('"Người xác nhận / nguồn"');
   if (missing.length === 0) return '';
-  return `Chưa lưu được: cần điền ${missing.join(' và ')} để ghi nhật ký sửa.`;
+  return `Cần điền ${missing.join(' và ')} trước khi lưu (để ghi vào lịch sử thay đổi).`;
 }
 
 export function canSaveWithChangeContext(editorName: string, confirmedBy: string): boolean {

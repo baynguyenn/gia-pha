@@ -199,8 +199,8 @@ export const CompareChangesModal: React.FC<CompareChangesModalProps> = ({
           )}
           {!historyAvailable && diff.totalChanges > 0 && (
             <p className="mt-1.5 text-amber-800 inline-flex items-center gap-1">
-              <AlertTriangle className="w-3.5 h-3.5" /> Nhật ký sửa chưa đọc được nên chưa gắn cờ
-              Lùi phiên bản — hãy soát kỹ từng dòng.
+              <AlertTriangle className="w-3.5 h-3.5" /> Chưa đọc được lịch sử thay đổi nên chưa gắn được
+              cờ "Lùi phiên bản". Hãy soát kỹ từng dòng.
             </p>
           )}
           {mode === 'replaceAll' && diff.deletedPeople > 0 && (

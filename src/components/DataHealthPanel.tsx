@@ -49,14 +49,15 @@ export const DataHealthPanel: React.FC<{
       : openRule
         ? result.issues.filter((i) => i.rule === openRule)
         : [];
-  const openLabel =
-    openRule === GIO_CODE ? GIO_LABEL : DATA_RULES.find((r) => r.code === openRule)?.label;
+  const openDef = DATA_RULES.find((r) => r.code === openRule);
+  const openShort = openRule === GIO_CODE ? 'Ngày giỗ' : openDef?.short;
+  const openLabel = openRule === GIO_CODE ? GIO_LABEL : openDef ? `Quy tắc: ${openDef.label}` : '';
   const gioOpen = openRule === GIO_CODE;
 
   return (
     <div className="px-3 sm:px-5 py-2.5 bg-white border-b border-stone-200 text-xs shrink-0">
       <p className="font-bold text-stone-900 inline-flex items-center gap-1.5 mb-2">
-        <Activity className="w-4 h-4 text-red-800" /> Sức khỏe dữ liệu
+        <Activity className="w-4 h-4 text-red-800" /> Kiểm tra dữ liệu
         <span className="font-normal text-stone-500">
           ({result.stats.total} người • còn sống {result.stats.alive} • đã mất {result.stats.dead})
         </span>
@@ -80,10 +81,12 @@ export const DataHealthPanel: React.FC<{
               className={`px-2.5 py-1 rounded-lg border font-bold inline-flex items-center gap-1 cursor-pointer ${cls} ${isOpen ? 'ring-2 ring-red-800/40' : ''}`}
             >
               {n === 0 && <CheckCircle2 className="w-3.5 h-3.5" />}
-              {rule.code}: {n}
-              <span className="font-normal">
-                {rule.level === 'block' ? '(Chặn)' : '(Cảnh báo)'}
-              </span>
+              {rule.short}: {n}
+              {n > 0 && (
+                <span className="font-normal">
+                  {rule.level === 'block' ? '(phải sửa)' : '(nên xem lại)'}
+                </span>
+              )}
             </button>
           );
         })}
@@ -99,16 +102,17 @@ export const DataHealthPanel: React.FC<{
         >
           {gioIssues.length === 0 && <CheckCircle2 className="w-3.5 h-3.5" />}
           Ngày giỗ: {gioIssues.length}
-          <span className="font-normal">(Cảnh báo)</span>
+          {gioIssues.length > 0 && <span className="font-normal">(nên xem lại)</span>}
         </button>
       </div>
       {openRule && (
         <div className="mt-2 max-h-56 overflow-y-auto space-y-1.5">
           <p className="font-semibold text-stone-700">
-            {openLabel} — {openIssues.length} trường hợp
+            {openShort}: {openIssues.length} trường hợp
           </p>
+          <p className="text-[11px] text-stone-500">{openLabel}</p>
           {openIssues.length === 0 ? (
-            <p className="text-emerald-800 font-semibold">Không có trường hợp nào. ✅</p>
+            <p className="text-emerald-800 font-semibold">Không có trường hợp nào.</p>
           ) : (
             openIssues.map((issue, idx) => {
               const member = byId.get(issue.memberId);
@@ -133,7 +137,7 @@ export const DataHealthPanel: React.FC<{
                       onClick={() => onOpenMember(member)}
                       className="px-2 py-0.5 rounded bg-stone-200 hover:bg-stone-300 text-stone-800 font-semibold text-[11px] cursor-pointer shrink-0"
                     >
-                      Mở thẻ
+                      Mở để sửa
                     </button>
                   )}
                 </div>

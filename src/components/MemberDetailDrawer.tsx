@@ -332,24 +332,26 @@ export function MemberDetailDrawer({
                 (isSharedAccount ? 'Chưa ai xác nhận. ' : 'Chưa ai xác nhận. Nút xác nhận ở cuối trang này. ')}
               {!confirmationAvailable && ' Phần xác nhận chưa bật trên máy chủ, hãy báo Admin (trưởng họ).'}
             </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={async () => {
-                  const url = `${window.location.origin}/xac-nhan/${encodeURIComponent(member.id)}`;
-                  try {
-                    await navigator.clipboard.writeText(url);
-                    setBranchLinkCopied(true);
-                    window.setTimeout(() => setBranchLinkCopied(false), 2000);
-                  } catch {
-                    window.prompt('Chép đường dẫn xác nhận theo chi của người này:', url);
-                  }
-                }}
-                className="px-3 py-1.5 rounded-lg border border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-900 text-base font-bold cursor-pointer"
-              >
-                {branchLinkCopied ? 'Đã chép đường dẫn!' : 'Chép đường dẫn xác nhận của chi này'}
-              </button>
-            </div>
+            {!isSharedAccount && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const url = `${window.location.origin}/xac-nhan/${encodeURIComponent(member.id)}`;
+                    try {
+                      await navigator.clipboard.writeText(url);
+                      setBranchLinkCopied(true);
+                      window.setTimeout(() => setBranchLinkCopied(false), 2000);
+                    } catch {
+                      window.prompt('Chép đường dẫn xác nhận theo chi của người này:', url);
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg border border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-900 text-base font-bold cursor-pointer"
+                >
+                  {branchLinkCopied ? 'Đã chép đường dẫn!' : 'Chép đường dẫn xác nhận của chi này'}
+                </button>
+              </div>
+            )}
             {canRemindGio(member) && onToggleGioSelected && (
               <label className="mt-3 flex items-start gap-2 rounded-lg bg-white border border-amber-200 px-3 py-2 cursor-pointer">
                 <input

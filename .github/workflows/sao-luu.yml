@@ -43,8 +43,8 @@ jobs:
           # Bản đầy đủ (cấu trúc + dữ liệu) để khôi phục nguyên trạng.
           "$PGDUMP" "$SUPABASE_DB_URL" --schema=public --no-owner --no-privileges \
             | gzip -9 > "sao-luu/gia-pha-${NGAY}-day-du.sql.gz"
-          # Bản chỉ dữ liệu, để nạp vào project mới đã chạy sẵn schema.sql +
-          # migration. Bỏ dữ liệu bảng accounts: tài khoản gắn với auth.users
+          # Bản chỉ dữ liệu, để nạp vào project mới đã chạy sẵn supabase/schema.sql.
+          # Bỏ dữ liệu bảng accounts: tài khoản gắn với auth.users
           # của project cũ, sang project mới mọi người đăng nhập lại.
           "$PGDUMP" "$SUPABASE_DB_URL" --schema=public --data-only --no-owner --no-privileges \
             --exclude-table-data=public.accounts \

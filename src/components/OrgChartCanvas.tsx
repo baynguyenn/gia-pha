@@ -1317,7 +1317,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                   {/* Tên chồng. Không còn chip "Đã mất" — người đã mất có huy
                       hiệu M (anh dặn 11/12 13:45). */}
                   <div
-                    className={`font-display font-bold leading-[1.45] whitespace-nowrap pt-px ${roleTheme.nameText}`}
+                    className={`font-display font-bold leading-[1.45] whitespace-nowrap pt-px overflow-x-clip text-ellipsis ${roleTheme.nameText}`}
                     style={{ fontSize: nameFontSize }}
                     title={member.ho_ten}
                   >
@@ -1373,7 +1373,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                 )}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1">
-                    <div className="font-display font-bold leading-[1.45] whitespace-nowrap pt-px text-sky-950 flex-1 min-w-0"
+                    <div className="font-display font-bold leading-[1.45] whitespace-nowrap pt-px overflow-x-clip text-ellipsis text-sky-950 flex-1 min-w-0"
                       style={{ fontSize: fitNameFontSize(d.ho_ten, CARD_WIDTH - 24 - (avatarUrls?.get(d.id) ? AVATAR_WIFE_PX + 6 : 0) - (d.trang_thai === 'da_mat' && d.ngay_gio_am ? 58 : 0), 11) }}
                       title={d.ho_ten}>{d.ho_ten}</div>
                     {d.trang_thai === 'da_mat' && d.ngay_gio_am && (
@@ -1430,7 +1430,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                 <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1">
                   <div
-                    className="font-display font-bold leading-[1.45] whitespace-nowrap pt-px text-stone-900 flex-1 min-w-0"
+                    className="font-display font-bold leading-[1.45] whitespace-nowrap pt-px overflow-x-clip text-ellipsis text-stone-900 flex-1 min-w-0"
                     style={{
                       fontSize: fitNameFontSize(
                         wife.ho_ten,

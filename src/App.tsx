@@ -498,10 +498,18 @@ export function App() {
   };
 
   // Một khung thông báo dùng chung cho mọi màn hình.
+  // Thông báo hiện ở phía TRÊN màn hình: các nút chính (Gửi đề xuất, Lưu,
+  // Duyệt…) đều nằm ở phía dưới, để ở dưới thì thông báo che mất nút trên
+  // điện thoại. Bấm vào thông báo để ẩn ngay.
+  /** Số đề xuất đang chờ mà tài khoản này được duyệt. */
+  const pendingReviewCount = store.reviewRequests.filter((r) => r.status === 'PENDING').length;
+
   const toastNode = store.toast ? (
     <div
       role={store.toast.tone === 'error' ? 'alert' : 'status'}
-      className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-[70] px-4 py-2.5 rounded-xl shadow-xl border text-sm font-bold w-max max-w-[92vw] leading-snug ${
+      onClick={store.dismissToast}
+      title="Bấm để ẩn thông báo"
+      className={`fixed top-[max(0.75rem,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-[70] px-4 py-2.5 rounded-xl shadow-xl border text-sm font-bold w-max max-w-[92vw] leading-snug cursor-pointer ${
         store.toast.tone === 'error'
           ? 'bg-rose-900 text-white border-rose-400'
           : store.toast.tone === 'info'
@@ -732,15 +740,19 @@ export function App() {
             <button
               type="button"
               onClick={toggleHeaderCollapsed}
-              className="shrink-0 p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-amber-100 border border-white/15 transition cursor-pointer"
+              className="shrink-0 p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-amber-100 border border-white/15 transition cursor-pointer inline-flex items-center gap-1"
+              aria-expanded={!headerCollapsed}
               title={
                 headerCollapsed
-                  ? 'Mở rộng phần đầu'
+                  ? 'Mở các công cụ: tìm kiếm, lọc, lịch giỗ, thống kê, in ấn…'
                   : 'Thu gọn phần đầu để xem cây rộng hơn'
               }
             >
               {headerCollapsed ? (
-                <ChevronDown className="w-4 h-4" />
+                <>
+                  <span className="text-xs font-bold pl-0.5">Công cụ</span>
+                  <ChevronDown className="w-4 h-4" />
+                </>
               ) : (
                 <ChevronUp className="w-4 h-4" />
               )}
@@ -795,6 +807,23 @@ export function App() {
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               Xác nhận: {store.members.filter((m) => m.xac_nhan === 'da_xac_nhan').length} / {store.members.length}
+            </button>
+          )}
+
+          {/* Có đề xuất đang chờ thì nút Duyệt luôn hiện, kể cả khi phần đầu
+              thu gọn: người duyệt mở trang là thấy ngay có việc cần xem. */}
+          {headerCollapsed && store.canReviewRequests && pendingReviewCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setApprovalModalOpen(true)}
+              className="order-2 px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-amber-950 text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
+              title="Có đề xuất đang chờ bạn xem và duyệt"
+            >
+              <Bell className="w-3.5 h-3.5" />
+              Duyệt
+              <span className="px-1.5 rounded-full bg-red-900 text-white text-[10px]">
+                {pendingReviewCount}
+              </span>
             </button>
           )}
 
@@ -926,7 +955,7 @@ export function App() {
                 <Bell className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Duyệt</span>
                 <span className="px-1.5 py-0.2 rounded-full bg-red-900 text-white text-[10px]">
-                  {store.reviewRequests.filter((r) => r.status === 'PENDING').length}
+                  {pendingReviewCount}
                 </span>
               </button>
             )}

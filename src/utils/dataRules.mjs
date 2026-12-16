@@ -12,16 +12,16 @@
 // checkStatsConsistency để đối chiếu số liệu đầu trang/ảnh in với members.
 
 export const DATA_RULES = [
-  { code: 'R1', level: 'block', label: 'Không trùng id' },
-  { code: 'R2', level: 'block', label: 'Bố/chồng/mẹ đã nối tới người có thật, đúng vai trò' },
-  { code: 'R3', level: 'block', label: 'Đời con = đời bố/mẹ + 1; đời vợ = đời chồng' },
-  { code: 'R4', level: 'warn', label: 'Bố có từ 2 vợ thì con phải gán mẹ (chặn xuất bản cuối)' },
-  { code: 'R5a', level: 'block', label: 'Đời 1–3 không được ghi còn sống' },
-  { code: 'R5b', level: 'warn', label: 'Đời 4 còn sống, hoặc còn sống quá 100 tuổi — cần xác nhận' },
-  { code: 'R6', level: 'warn', label: 'Năm mất ≥ năm sinh; con sinh khi bố ≥ 15 tuổi, không quá 1 năm sau khi bố mất' },
-  { code: 'R7', level: 'block', label: 'Không vòng lặp bố–con' },
-  { code: 'R8', level: 'block', label: 'Số liệu đầu trang/ảnh in khớp dữ liệu tại lúc in' },
-  { code: 'R9', level: 'warn', label: 'Ghi chú "vợ của …" khớp tên chồng' },
+  { code: 'R1', level: 'block', short: 'Trùng mã', label: 'Không trùng id' },
+  { code: 'R2', level: 'block', short: 'Nối sai người', label: 'Bố/chồng/mẹ đã nối tới người có thật, đúng vai trò' },
+  { code: 'R3', level: 'block', short: 'Lệch đời', label: 'Đời con = đời bố/mẹ + 1; đời vợ = đời chồng' },
+  { code: 'R4', level: 'warn', short: 'Con chưa gán mẹ', label: 'Bố có từ 2 vợ thì con phải gán mẹ (chặn xuất bản cuối)' },
+  { code: 'R5a', level: 'block', short: 'Đời 1–3 ghi còn sống', label: 'Đời 1–3 không được ghi còn sống' },
+  { code: 'R5b', level: 'warn', short: 'Còn sống cần xác nhận', label: 'Đời 4 còn sống, hoặc còn sống quá 100 tuổi — cần xác nhận' },
+  { code: 'R6', level: 'warn', short: 'Năm sinh, năm mất vô lý', label: 'Năm mất ≥ năm sinh; con sinh khi bố ≥ 15 tuổi, không quá 1 năm sau khi bố mất' },
+  { code: 'R7', level: 'block', short: 'Vòng lặp bố – con', label: 'Không vòng lặp bố–con' },
+  { code: 'R8', level: 'block', short: 'Số liệu bản in', label: 'Số liệu đầu trang/ảnh in khớp dữ liệu tại lúc in' },
+  { code: 'R9', level: 'warn', short: 'Ghi chú "vợ của…"', label: 'Ghi chú "vợ của …" khớp tên chồng' },
 ];
 
 const RULE_LEVEL = Object.fromEntries(DATA_RULES.map((r) => [r.code, r.level]));

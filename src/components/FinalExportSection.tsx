@@ -71,8 +71,8 @@ export function FinalExportSection({
       </h3>
       <p className="mt-1 text-xs text-stone-700 leading-relaxed">
         Bản cuối chỉ xuất khi mọi người đã được xác nhận, hoặc Admin ghi lý do cho từng người
-        còn lại (lý do ghi vào nhật ký sửa + lịch sử xuất file). Xuất thường ở phía trên không
-        bị cổng này chặn.
+        còn lại (lý do được ghi vào lịch sử thay đổi và lịch sử xuất tệp). Các nút xuất thường ở
+        phía trên không bị điều kiện này chặn.
       </p>
       {!open ? (
         <button
