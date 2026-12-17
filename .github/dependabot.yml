@@ -12,6 +12,11 @@ updates:
       thu-vien:
         patterns: ['*']
         update-types: [minor, patch]
+    ignore:
+      # Kiểu của Node đi theo bản Node mà CI dùng (node-version: 22 trong
+      # .github/workflows), không theo bản Node mới nhất.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
     commit-message:
       prefix: 'Cap nhat thu vien'
   - package-ecosystem: github-actions

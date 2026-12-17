@@ -60,7 +60,7 @@ jobs:
           ls -l sao-luu
 
       - name: Tải bản sao lưu lên (giữ 90 ngày)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sao-luu-gia-pha
           path: sao-luu/*.sql.gz
@@ -75,9 +75,9 @@ jobs:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -114,7 +114,7 @@ jobs:
       # Giữ 14 ngày (không phải 90 như database): repo riêng tư gói GitHub Free
       # chỉ có khoảng 500 MB chỗ chứa artifact, mà ảnh nặng hơn database nhiều.
       - name: Tải bản sao lưu ảnh lên (giữ 14 ngày)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sao-luu-anh-gia-pha
           path: dong-goi/*.tar.gz
