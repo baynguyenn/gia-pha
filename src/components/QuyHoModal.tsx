@@ -1,21 +1,28 @@
-// Màn Quỹ họ (giai đoạn 1, docs/QUY-HO.md): đợt thu (giỗ họ...), danh sách
-// phải thu tự sinh từ cây, trưởng chi ghi thu trong chi, tổng theo chi, in
-// danh sách theo chi, chép tin nhắn Zalo. App chỉ ghi sổ, không giữ tiền.
+// Màn Quỹ họ (docs/QUY-HO.md): đợt thu (giỗ họ...), danh sách phải thu tự
+// sinh từ cây, trưởng chi ghi thu trong chi, tổng theo chi, in danh sách theo
+// chi, chép tin nhắn Zalo (giai đoạn 1); phiếu chi, tồn quỹ, báo cáo, bảng
+// vàng, thủ quỹ (2); mã QR chuyển khoản, ghi từ sao kê (3); thành viên tự báo
+// đã đóng (4). App chỉ ghi sổ, không giữ tiền.
 // Quyền do database kiểm (migration 101_quy_ho.sql); ở đây chỉ ẩn / hiện nút.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Ban,
+  BellRing,
   ClipboardCopy,
+  FileSpreadsheet,
   HandCoins,
   History,
   ListChecks,
   Lock,
   MessageSquareText,
   Pencil,
+  PiggyBank,
   Plus,
   Printer,
+  QrCode,
   Receipt,
   RefreshCw,
+  Settings,
   Trash2,
   Unlock,
   UserPlus,
@@ -24,9 +31,29 @@ import {
 } from 'lucide-react';
 import type { Member } from '../types/genealogy';
 import { moTrangIn, quyApi as defaultApi, type QuyApi } from '../lib/quyHo';
-import { memberLabel, searchMembers } from '../utils/branchScope';
+import { memberLabel } from '../utils/branchScope';
+import {
+  Field,
+  HinhThucPicker,
+  MemberSearch,
+  MoneyInput,
+  STATUS_CLS,
+  btnPrimary,
+  btnSecondary,
+  btnSmall,
+  errText,
+  inputCls,
+} from './quy/ui';
+import { BaoCaoTab } from './quy/BaoCaoTab';
+import { BaoDongForm, BaoList } from './quy/BaoDongPanel';
+import { CaiDatQuy } from './quy/CaiDatQuy';
+import { ChiTieuTab } from './quy/ChiTieuTab';
+import { ChoXacNhanTab } from './quy/ChoXacNhanTab';
+import { QrChuyenKhoan } from './quy/QrChuyenKhoan';
+import { SaoKeTab } from './quy/SaoKeTab';
 import {
   CACH_TINH_LABELS,
+  HANG_MUC_LABELS,
   HANH_DONG_LABELS,
   HINH_THUC_LABELS,
   LOAI_PHIEU_LABELS,
@@ -41,15 +68,19 @@ import {
   groupDigits,
   htmlInDanhSach,
   locDong,
+  noiDungCkDong,
   nhomTheoChi,
   parseVnd,
   tachTienThu,
+  taiKhoanQuy,
   tinNhanZalo,
   todayIso,
   trangThaiDong,
   type CachTinh,
+  type HangMuc,
   type HinhThuc,
   type LocTrangThai,
+  type QuyCaiDat,
   type QuyChi,
   type QuyDong,
   type QuyDot,
@@ -57,6 +88,7 @@ import {
   type QuyNhatKy,
   type QuyPhieu,
   type QuyXemDot,
+  type TaiKhoanQuy,
   type TrangThaiDong,
 } from '../utils/quyHo';
 
@@ -75,138 +107,7 @@ interface Props {
   api?: QuyApi;
 }
 
-type Tab = 'danh_sach' | 'phieu' | 'nhat_ky';
-
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-const inputCls = 'px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400';
-const btnPrimary =
-  'px-3 py-1.5 rounded-lg bg-red-800 hover:bg-red-900 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
-const btnSecondary =
-  'px-3 py-1.5 rounded-lg border border-stone-300 bg-white hover:bg-stone-100 text-stone-800 font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
-const btnSmall =
-  'px-2 py-1 rounded-md border border-stone-300 bg-white hover:bg-stone-100 text-stone-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50';
-
-const STATUS_CLS: Record<TrangThaiDong, string> = {
-  chua: 'bg-rose-100 text-rose-800 border-rose-200',
-  mot_phan: 'bg-amber-100 text-amber-900 border-amber-200',
-  du: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-  mien: 'bg-stone-100 text-stone-600 border-stone-200',
-  khong_thu: 'bg-stone-100 text-stone-600 border-stone-200',
-};
-
-/** Ô nhập tiền: gõ số, tự thêm dấu chấm ngăn nghìn. */
-function MoneyInput({
-  value,
-  onChange,
-  autoFocus,
-  ariaLabel,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  autoFocus?: boolean;
-  ariaLabel: string;
-}) {
-  return (
-    <div className="relative inline-block">
-      <input
-        inputMode="numeric"
-        aria-label={ariaLabel}
-        autoFocus={autoFocus}
-        value={value}
-        onChange={(e) => onChange(formatVndInput(e.target.value))}
-        className={`${inputCls} w-40 pr-7 text-right font-semibold`}
-      />
-      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-500">đ</span>
-    </div>
-  );
-}
-
-function HinhThucPicker({ value, onChange }: { value: HinhThuc; onChange: (v: HinhThuc) => void }) {
-  return (
-    <div className="inline-flex rounded-lg border border-stone-300 overflow-hidden" role="radiogroup" aria-label="Hình thức">
-      {(Object.keys(HINH_THUC_LABELS) as HinhThuc[]).map((h) => (
-        <button
-          key={h}
-          type="button"
-          role="radio"
-          aria-checked={value === h}
-          onClick={() => onChange(h)}
-          className={`px-2.5 py-1.5 font-semibold cursor-pointer ${
-            value === h ? 'bg-red-800 text-white' : 'bg-white text-stone-700 hover:bg-stone-100'
-          }`}
-        >
-          {HINH_THUC_LABELS[h]}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** Ô tìm và chọn một người trên cây (giới hạn trong `allowed` nếu có). */
-function MemberSearch({
-  members,
-  byId,
-  allowed,
-  exclude,
-  onPick,
-  placeholder,
-}: {
-  members: Member[];
-  byId: Map<string, Member>;
-  allowed: Set<string> | null;
-  exclude?: Set<string>;
-  onPick: (m: Member) => void;
-  placeholder: string;
-}) {
-  const [query, setQuery] = useState('');
-  const pool = useMemo(
-    () => members.filter((m) => (!allowed || allowed.has(m.id)) && !exclude?.has(m.id)),
-    [members, allowed, exclude],
-  );
-  const results = useMemo(() => searchMembers(pool, query, 12), [pool, query]);
-  return (
-    <div className="relative w-full max-w-md">
-      <input
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={placeholder}
-        className={`${inputCls} w-full`}
-      />
-      {query.trim() && (
-        <div className="absolute z-10 mt-1 w-full max-h-60 overflow-y-auto rounded-lg border border-stone-300 bg-white shadow-lg">
-          {results.length === 0 ? (
-            <p className="px-3 py-2 text-stone-500">Không thấy người nào khớp "{query.trim()}".</p>
-          ) : (
-            results.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => {
-                  onPick(m);
-                  setQuery('');
-                }}
-                className="w-full text-left px-3 py-2 hover:bg-amber-50 cursor-pointer"
-              >
-                {memberLabel(m, byId)}
-              </button>
-            ))
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Nhãn bọc quanh ô nhập (bấm nhãn là vào ô, trình đọc màn hình đọc được). */
-function Field({ text, className, children }: { text: string; className?: string; children: React.ReactNode }) {
-  return (
-    <label className={`block ${className ?? ''}`}>
-      <span className="block text-xs font-bold text-stone-600 mb-1">{text}</span>
-      {children}
-    </label>
-  );
-}
+type Tab = 'danh_sach' | 'phieu' | 'cho_xac_nhan' | 'sao_ke' | 'chi_tieu' | 'bao_cao' | 'nhat_ky';
 
 // ---------------------------------------------------------------------
 // Form đợt thu (Admin)
@@ -230,6 +131,7 @@ function DotForm({
   const [tuoiMien, setTuoiMien] = useState(String(dot?.tuoi_mien ?? 0));
   const [han, setHan] = useState(dot?.han_thu ?? '');
   const [ghiChu, setGhiChu] = useState(dot?.ghi_chu ?? '');
+  const [maCk, setMaCk] = useState(dot?.ma_ck ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -238,7 +140,10 @@ function DotForm({
     const namNum = Number(nam);
     const tu = Number(tuoiTu);
     const mien = Number(tuoiMien || 0);
+    const ma = maCk.trim().toUpperCase();
     if (!ten.trim()) return setError('Cần tên đợt thu.');
+    if (ma && !/^[A-Z][A-Z0-9]{1,7}$/.test(ma))
+      return setError('Mã chuyển khoản: 2–8 chữ cái hoặc số, không dấu, bắt đầu bằng chữ (ví dụ GH27).');
     if (!Number.isInteger(namNum) || namNum < 1900 || namNum > 2200) return setError('Năm không hợp lệ.');
     if (!Number.isInteger(tu) || tu < 0 || tu > 120) return setError('Tuổi bắt đầu đóng không hợp lệ.');
     if (!Number.isInteger(mien) || mien < 0 || (mien > 0 && mien <= tu))
@@ -256,6 +161,7 @@ function DotForm({
         tuoi_mien: mien,
         han_thu: han,
         ghi_chu: ghiChu.trim(),
+        ma_ck: ma,
       });
     } catch (e) {
       setError(errText(e));
@@ -306,6 +212,18 @@ function DotForm({
         </Field>
         <Field text="Miễn từ (tuổi, 0 = không miễn)">
           <input inputMode="numeric" value={tuoiMien} onChange={(e) => setTuoiMien(e.target.value.replace(/\D/g, ''))} className={`${inputCls} w-20`} />
+        </Field>
+        <Field text="Mã chuyển khoản (đầu nội dung CK)" className="sm:col-span-2">
+          <input
+            value={maCk}
+            onChange={(e) => setMaCk(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))}
+            placeholder={dot?.ma_ck || 'Để trống: app tự đặt'}
+            className={`${inputCls} w-full sm:w-64 font-mono`}
+          />
+          <span className="block text-xs text-stone-500 mt-1">
+            Người đóng ghi nội dung "{maCk || dot?.ma_ck || `GH${String(Number(nam) % 100).padStart(2, '0')}`} 0042" (mã + số của từng
+            người) để quỹ đối chiếu sao kê nhanh.
+          </span>
         </Field>
         <Field text="Ghi chú" className="sm:col-span-2">
           <textarea value={ghiChu} onChange={(e) => setGhiChu(e.target.value)} rows={2} className={`${inputCls} w-full`} />
@@ -395,12 +313,23 @@ function DotHeader({
             >
               {closed ? 'Đã chốt' : 'Đang thu'}
             </span>
+            {dot.cong_bo && (
+              <span className="px-2 py-0.5 rounded-full text-xs font-bold border bg-sky-100 text-sky-800 border-sky-200">
+                Đã công bố báo cáo
+              </span>
+            )}
           </div>
           <p className="text-xs text-stone-700 mt-0.5">
             {dot.ngay_le && <>Ngày lễ: {dot.ngay_le} · </>}
             {formatVnd(dot.muc_moi_suat)}/{dot.cach_tinh === 'ho' ? 'hộ' : 'suất'} · {CACH_TINH_LABELS[dot.cach_tinh]} · từ{' '}
             {dot.tuoi_tu} tuổi{dot.tuoi_mien > 0 && <>, miễn từ {dot.tuoi_mien} tuổi</>}
             {dot.han_thu && <> · Hạn thu {formatNgay(dot.han_thu)}</>}
+            {dot.ma_ck && (
+              <>
+                {' '}
+                · Mã chuyển khoản <b className="font-mono">{dot.ma_ck}</b>
+              </>
+            )}
           </p>
           {dot.ghi_chu && <p className="text-xs text-stone-600 mt-0.5 whitespace-pre-line">{dot.ghi_chu}</p>}
         </div>
@@ -424,7 +353,7 @@ function DotHeader({
                 <Unlock className="w-3.5 h-3.5" /> Mở lại
               </button>
             )}
-            {view.tong.so_phieu === 0 && view.phieu.length === 0 && (
+            {view.tong.so_phieu === 0 && view.phieu.length === 0 && view.phieu_chi.length === 0 && (
               <button type="button" onClick={() => onAction('xoa')} className={`${btnSmall} text-rose-700`}>
                 <Trash2 className="w-3.5 h-3.5" /> Xóa đợt
               </button>
@@ -514,6 +443,7 @@ function ZaloPanel({
   chi,
   rows,
   myName,
+  taiKhoan,
   onClose,
   showToast,
 }: {
@@ -521,14 +451,15 @@ function ZaloPanel({
   chi: QuyChi;
   rows: QuyDong[];
   myName: string;
+  taiKhoan: TaiKhoanQuy | null;
   onClose: () => void;
   showToast: Props['showToast'];
 }) {
   const [kemTen, setKemTen] = useState(false);
   const nguoiThu = chi.truong_chi || myName;
   const auto = useMemo(
-    () => tinNhanZalo(view.dot, chiLabel(chi), rows, { kemTen, nguoiThu }),
-    [view.dot, chi, rows, kemTen, nguoiThu],
+    () => tinNhanZalo(view.dot, chiLabel(chi), rows, { kemTen, nguoiThu, taiKhoan }),
+    [view.dot, chi, rows, kemTen, nguoiThu, taiKhoan],
   );
   const [text, setText] = useState(auto);
   useEffect(() => setText(auto), [auto]);
@@ -704,25 +635,34 @@ function SuaDongForm({
   );
 }
 
+type RowMode = 'thu' | 'sua' | 'qr';
+
 function DongItem({
   dong,
+  maCk,
+  taiKhoan,
   canAct,
   mode,
   setMode,
   onThu,
   onSua,
   onRemove,
+  showToast,
 }: {
   dong: QuyDong;
+  maCk: string;
+  taiKhoan: TaiKhoanQuy | null;
   canAct: boolean;
-  mode: 'thu' | 'sua' | null;
-  setMode: (m: 'thu' | 'sua' | null) => void;
+  mode: RowMode | null;
+  setMode: (m: RowMode | null) => void;
   onThu: Parameters<typeof ThuTienForm>[0]['onSubmit'];
   onSua: Parameters<typeof SuaDongForm>[0]['onSubmit'];
   onRemove: (() => Promise<void>) | null;
+  showToast: Props['showToast'];
 }) {
   const s = trangThaiDong(dong);
   const thieu = conThieu(dong);
+  const ck = noiDungCkDong({ ma_ck: maCk }, dong);
   return (
     <div className="rounded-lg border border-stone-200 bg-white px-3 py-2">
       <div className="flex items-start justify-between gap-2 flex-wrap">
@@ -732,6 +672,12 @@ function DongItem({
             <span className="ml-1.5 font-normal text-xs text-stone-500">
               đời {dong.doi}
               {dong.nam_sinh && ` · sinh ${dong.nam_sinh}`} · {dong.member_id}
+              {ck && (
+                <>
+                  {' '}
+                  · CK <span className="font-mono">{ck}</span>
+                </>
+              )}
             </span>
           </div>
           <div className="text-xs text-stone-700 mt-0.5">
@@ -774,8 +720,24 @@ function DongItem({
               </button>
             </>
           )}
+          {taiKhoan && (s === 'chua' || s === 'mot_phan') && (
+            <button
+              type="button"
+              aria-label={`Mã QR chuyển khoản cho ${dong.ho_ten}`}
+              title="Mã QR chuyển khoản (gửi cho người đóng)"
+              onClick={() => setMode(mode === 'qr' ? null : 'qr')}
+              className={btnSmall}
+            >
+              <QrCode className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
+      {mode === 'qr' && (
+        <div className="mt-2">
+          <QrChuyenKhoan taiKhoan={taiKhoan} soTien={thieu} noiDung={ck} showToast={showToast} tieuDe={`Chuyển khoản cho ${dong.ho_ten}`} />
+        </div>
+      )}
       {mode === 'thu' && <ThuTienForm dong={dong} onSubmit={onThu} onCancel={() => setMode(null)} />}
       {mode === 'sua' && <SuaDongForm dong={dong} onSubmit={onSua} onRemove={onRemove} onCancel={() => setMode(null)} />}
     </div>
@@ -988,6 +950,9 @@ function PhieuItem({
           <div className={`font-semibold ${p.huy ? 'line-through' : 'text-stone-900'}`}>
             <span className="text-stone-500 font-normal">#{p.so_phieu}</span> {p.ho_ten}
             {p.an_danh && <span className="ml-1 text-xs text-stone-500">(ẩn danh khi công bố)</span>}
+            {p.tu_sao_ke && (
+              <span className="ml-1.5 px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 text-[11px] font-semibold">Từ sao kê</span>
+            )}
           </div>
           <div className="text-xs">
             {formatNgay(p.ngay_thu)} · {LOAI_PHIEU_LABELS[p.loai]} · {HINH_THUC_LABELS[p.hinh_thuc]} · {chiName}
@@ -1037,8 +1002,22 @@ function nhatKyTomTat(n: QuyNhatKy): string {
       // Người trên cây đã hiện tên ở dòng nhật ký; người ngoài cây thì ghi tên ở đây.
       return `${n.member_id ? '' : `${String(c.ho_ten ?? '')}: `}${phieu
         .map((p) => `#${p.so_phieu} ${p.loai === 'cong_duc' ? 'công đức' : 'tiền suất'} ${money(p.so_tien)}`)
-        .join(', ')}`;
+        .join(', ')}${c.sao_ke ? ' (từ sao kê)' : ''}`;
     }
+    case 'ghi_chi':
+      return `#${String(c.so_phieu ?? '')} ${HANG_MUC_LABELS[c.hang_muc as HangMuc] ?? ''}: ${String(c.noi_dung ?? '')} ${money(c.so_tien)}`;
+    case 'huy_chi':
+      return `#${String(c.so_phieu ?? '')} ${money(c.so_tien)} — ${String(c.ly_do ?? '')}`;
+    case 'ghi_sao_ke':
+      return `ghi ${String(c.ghi ?? 0)} dòng${Number(c.loi ?? 0) > 0 ? `, ${String(c.loi)} dòng lỗi` : ''}`;
+    case 'bao_dong':
+      return `${money(c.so_tien)} (${c.hinh_thuc === 'tien_mat' ? 'tiền mặt' : 'chuyển khoản'}, ngày ${formatNgay(String(c.ngay ?? ''))})`;
+    case 'rut_bao':
+      return money(c.so_tien);
+    case 'xac_nhan_bao':
+      return `${money(c.so_tien)}${c.cach === 'da_co' ? ' — gắn với phiếu đã có' : ' — đã ghi phiếu'}`;
+    case 'tu_choi_bao':
+      return `${money(c.so_tien)} — ${String(c.ly_do ?? '')}`;
     case 'huy_phieu':
       return `#${String(c.so_phieu ?? '')} ${money(c.so_tien)} — ${String(c.ly_do ?? '')}`;
     case 'sua_dong': {
@@ -1071,12 +1050,15 @@ export function QuyHoModal(props: Props) {
   const [chiFilter, setChiFilter] = useState<string | null>(null);
   const [ttFilter, setTtFilter] = useState<LocTrangThai>('tat_ca');
   const [query, setQuery] = useState('');
-  const [openRow, setOpenRow] = useState<{ id: string; mode: 'thu' | 'sua' } | null>(null);
+  const [openRow, setOpenRow] = useState<{ id: string; mode: RowMode } | null>(null);
   const [panel, setPanel] = useState<'cong_duc' | 'them_nguoi' | null>(null);
   const [zaloChi, setZaloChi] = useState<QuyChi | null>(null);
   const [limit, setLimit] = useState(150);
   const [showHuy, setShowHuy] = useState(true);
   const [nhatKy, setNhatKy] = useState<QuyNhatKy[] | null>(null);
+  const [caiDat, setCaiDat] = useState<QuyCaiDat | null>(null);
+  const [showCaiDat, setShowCaiDat] = useState(false);
+  const taiKhoan = useMemo(() => taiKhoanQuy(caiDat), [caiDat]);
 
   const byId = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
   const chiById = useMemo(() => new Map((view?.theo_chi ?? []).map((c) => [c.root_id, c])), [view]);
@@ -1106,8 +1088,9 @@ export function QuyHoModal(props: Props) {
       setLoading(true);
       setLoadError('');
       try {
-        const list = await api.dsDot();
+        const [list, cd] = await Promise.all([api.dsDot(), api.layCaiDat().catch(() => null)]);
         setDots(list);
+        setCaiDat(cd);
         const id = preferId && list.some((d) => d.id === preferId) ? preferId : (list[0]?.id ?? '');
         setDotId(id);
         setView(id ? await api.xemDot(id) : null);
@@ -1133,6 +1116,7 @@ export function QuyHoModal(props: Props) {
       setDots(list);
       setView(v);
       if (tab === 'nhat_ky') setNhatKy(await api.nhatKy(dotId));
+      else setNhatKy(null);
     } catch (e) {
       setLoadError(errText(e));
     }
@@ -1228,8 +1212,8 @@ export function QuyHoModal(props: Props) {
   };
 
   const canActOn = useCallback(
-    (memberId: string) => Boolean(view?.co_the_ghi) && (isAdmin || Boolean(branchIds?.has(memberId))),
-    [view, isAdmin, branchIds],
+    (memberId: string) => Boolean(view?.co_the_ghi) && (Boolean(view?.quan_ly) || Boolean(branchIds?.has(memberId))),
+    [view, branchIds],
   );
 
   const filtered = useMemo(
@@ -1258,7 +1242,8 @@ export function QuyHoModal(props: Props) {
     moTrangIn(
       htmlInDanhSach(view.dot, chiLabel(c), rowsOfChi(c.root_id), {
         tenHo: tenHo || '',
-        truongChi: c.truong_chi || (isAdmin ? '' : myName),
+        truongChi: c.truong_chi || (view.quan_ly ? '' : myName),
+        taiKhoan,
       }),
     );
   };
@@ -1266,7 +1251,26 @@ export function QuyHoModal(props: Props) {
   if (!open) return null;
 
   const manager = view ? view.pham_vi !== 'nha' : isAdmin;
-  const allowedPick = isAdmin ? null : (branchIds ?? new Set<string>());
+  const quanLy = view ? view.quan_ly : isAdmin;
+  const allowedPick = quanLy ? null : (branchIds ?? new Set<string>());
+  const soCho = view ? view.bao.filter((b) => b.trang_thai === 'cho').length : 0;
+  const tabs: [Tab, string, typeof ListChecks][] = view
+    ? [
+        ['danh_sach', 'Danh sách', ListChecks],
+        ['phieu', `Phiếu thu (${view.phieu.length})`, Receipt],
+        ['cho_xac_nhan', soCho ? `Báo đóng (${soCho})` : 'Báo đóng', BellRing],
+        ...(view.quan_ly && view.co_the_ghi ? ([['sao_ke', 'Sao kê', FileSpreadsheet]] as [Tab, string, typeof ListChecks][]) : []),
+        ...(view.xem_bao_cao
+          ? ([
+              ['chi_tieu', `Chi tiêu (${view.phieu_chi.filter((c) => !c.huy).length})`, PiggyBank],
+              ['bao_cao', 'Báo cáo', Wallet],
+            ] as [Tab, string, typeof ListChecks][])
+          : []),
+        ['nhat_ky', 'Nhật ký', History],
+      ]
+    : [];
+  const activeTab: Tab = tabs.some(([t]) => t === tab) ? tab : 'danh_sach';
+  const thuQuyTen = caiDat?.thu_quy.join(', ') ?? '';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-6 backdrop-blur-[1px]">
@@ -1278,10 +1282,12 @@ export function QuyHoModal(props: Props) {
               <h2 className="text-base sm:text-lg font-bold">Quỹ họ</h2>
               <p className="text-xs text-amber-100/85">
                 {isAdmin
-                  ? 'Mở đợt thu, theo dõi từng chi, chốt sổ. App chỉ ghi sổ, không giữ tiền.'
-                  : manager
-                    ? 'Thu tiền và theo dõi người trong chi bạn quản lý.'
-                    : 'Tình hình đóng góp của cả họ và của gia đình bạn.'}
+                  ? 'Mở đợt thu, theo dõi từng chi, chi tiêu, báo cáo, chốt sổ. App chỉ ghi sổ, không giữ tiền.'
+                  : quanLy
+                    ? 'Thủ quỹ: ghi thu chi cho cả họ, đối chiếu sao kê, xác nhận báo đóng.'
+                    : manager
+                      ? 'Thu tiền và theo dõi người trong chi bạn quản lý.'
+                      : 'Tình hình đóng góp của gia đình bạn; chuyển khoản và báo đã đóng.'}
               </p>
             </div>
           </div>
@@ -1317,6 +1323,11 @@ export function QuyHoModal(props: Props) {
                   <Plus className="w-4 h-4" /> Đợt thu mới
                 </button>
               )}
+              {isAdmin && (
+                <button type="button" onClick={() => setShowCaiDat(!showCaiDat)} aria-pressed={showCaiDat} className={btnSecondary}>
+                  <Settings className="w-4 h-4" /> Cài đặt quỹ
+                </button>
+              )}
               <button
                 type="button"
                 aria-label="Tải lại"
@@ -1331,7 +1342,20 @@ export function QuyHoModal(props: Props) {
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
               {loadError && <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-rose-800 font-semibold">{loadError}</p>}
 
-              {editing ? (
+              {showCaiDat && isAdmin ? (
+                <CaiDatQuy
+                  api={api}
+                  showToast={showToast}
+                  onClose={() => setShowCaiDat(false)}
+                  onSaved={() => {
+                    void api
+                      .layCaiDat()
+                      .then(setCaiDat)
+                      .catch(() => undefined);
+                    void refresh();
+                  }}
+                />
+              ) : editing ? (
                 <DotForm dot={editing === 'new' ? null : editing} onCancel={() => setEditing(null)} onSave={saveDot} />
               ) : !view ? (
                 !loading &&
@@ -1350,31 +1374,41 @@ export function QuyHoModal(props: Props) {
                   <DotHeader view={view} isAdmin={isAdmin} onEdit={() => setEditing(view.dot)} onAction={(k) => void dotAction(k)} />
 
                   {!manager ? (
-                    <NhaView view={view} chiName={chiName} />
+                    <NhaView
+                      view={view}
+                      chiName={chiName}
+                      taiKhoan={taiKhoan}
+                      tenHo={tenHo || ''}
+                      thuQuy={thuQuyTen}
+                      showToast={showToast}
+                      onBao={(memberId, x) =>
+                        act(
+                          () => api.baoDong({ dotId: view.dot.id, memberId, ...x }),
+                          'Đã gửi. Trưởng chi hoặc thủ quỹ sẽ kiểm tra rồi xác nhận.',
+                        )
+                      }
+                      onRut={(id) => act(() => api.rutBao(id), 'Đã rút lại lần báo.')}
+                    />
                   ) : (
                     <>
-                      <div className="flex items-center gap-1 border-b border-stone-200">
-                        {(
-                          [
-                            ['danh_sach', 'Danh sách', ListChecks],
-                            ['phieu', `Phiếu thu (${view.phieu.length})`, Receipt],
-                            ['nhat_ky', 'Nhật ký', History],
-                          ] as const
-                        ).map(([t, label, Icon]) => (
+                      <div className="flex items-center gap-1 border-b border-stone-200 overflow-x-auto" role="tablist">
+                        {tabs.map(([t, label, Icon]) => (
                           <button
                             key={t}
                             type="button"
+                            role="tab"
+                            aria-selected={activeTab === t}
                             onClick={() => setTab(t)}
-                            className={`px-3 py-2 -mb-px border-b-2 font-bold inline-flex items-center gap-1.5 cursor-pointer ${
-                              tab === t ? 'border-red-800 text-red-900' : 'border-transparent text-stone-500 hover:text-stone-800'
-                            }`}
+                            className={`px-3 py-2 -mb-px border-b-2 font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                              activeTab === t ? 'border-red-800 text-red-900' : 'border-transparent text-stone-500 hover:text-stone-800'
+                            } ${t === 'cho_xac_nhan' && soCho ? 'text-amber-800' : ''}`}
                           >
                             <Icon className="w-4 h-4" /> {label}
                           </button>
                         ))}
                       </div>
 
-                      {tab === 'danh_sach' && (
+                      {activeTab === 'danh_sach' && (
                         <div className="space-y-3">
                           <ChiTable
                             view={view}
@@ -1393,6 +1427,7 @@ export function QuyHoModal(props: Props) {
                               chi={zaloChi}
                               rows={rowsOfChi(zaloChi.root_id)}
                               myName={myName}
+                              taiKhoan={taiKhoan}
                               onClose={() => setZaloChi(null)}
                               showToast={showToast}
                             />
@@ -1507,6 +1542,9 @@ export function QuyHoModal(props: Props) {
                                   <DongItem
                                     key={d.member_id}
                                     dong={d}
+                                    maCk={view.dot.ma_ck}
+                                    taiKhoan={taiKhoan}
+                                    showToast={showToast}
                                     canAct={canActOn(d.member_id)}
                                     mode={openRow?.id === d.member_id ? openRow.mode : null}
                                     setMode={(m) => setOpenRow(m ? { id: d.member_id, mode: m } : null)}
@@ -1551,7 +1589,7 @@ export function QuyHoModal(props: Props) {
                         </div>
                       )}
 
-                      {tab === 'phieu' && (
+                      {activeTab === 'phieu' && (
                         <div className="space-y-2">
                           <div className="flex items-center gap-3 flex-wrap text-xs">
                             <label className="flex items-center gap-1.5 cursor-pointer">
@@ -1574,7 +1612,7 @@ export function QuyHoModal(props: Props) {
                                 key={p.id}
                                 p={p}
                                 chiName={chiName(p.chi)}
-                                canCancel={view.co_the_ghi && (isAdmin || p.cua_toi)}
+                                canCancel={view.co_the_ghi && (view.quan_ly || p.cua_toi)}
                                 onCancel={(lyDo) => act(() => api.huyPhieu(p.id, lyDo), `Đã hủy phiếu #${p.so_phieu}.`)}
                               />
                             ))
@@ -1582,7 +1620,75 @@ export function QuyHoModal(props: Props) {
                         </div>
                       )}
 
-                      {tab === 'nhat_ky' && (
+                      {activeTab === 'cho_xac_nhan' && (
+                        <ChoXacNhanTab
+                          view={view}
+                          canActOn={canActOn}
+                          onXuLy={(x) =>
+                            act(
+                              () => api.xuLyBao(x),
+                              x.hanhDong === 'tu_choi' ? 'Đã ghi là không xác nhận.' : 'Đã xác nhận lần báo đóng.',
+                            )
+                          }
+                        />
+                      )}
+
+                      {activeTab === 'sao_ke' && (
+                        <SaoKeTab
+                          view={view}
+                          onGhi={async (dong) => {
+                            let kq;
+                            try {
+                              kq = await api.ghiSaoKe(view.dot.id, dong);
+                            } catch (e) {
+                              showToast(errText(e), 'error');
+                              throw e;
+                            }
+                            showToast(
+                              kq.loi.length ? `Đã ghi ${kq.ghi} dòng, ${kq.loi.length} dòng lỗi.` : `Đã ghi ${kq.ghi} dòng từ sao kê.`,
+                              kq.loi.length ? 'info' : 'success',
+                            );
+                            setNhatKy(null);
+                            await refresh();
+                            return kq;
+                          }}
+                        />
+                      )}
+
+                      {activeTab === 'chi_tieu' && (
+                        <ChiTieuTab
+                          view={view}
+                          canWrite={view.quan_ly && view.dot.trang_thai === 'mo'}
+                          onGhiChi={(x) =>
+                            act(
+                              () => api.ghiChi({ dotId: view.dot.id, ...x }),
+                              `Đã ghi phiếu chi ${formatVnd(x.soTien)}.`,
+                            )
+                          }
+                          onHuyChi={(id, lyDo) => act(() => api.huyChi(id, lyDo), 'Đã hủy phiếu chi.')}
+                        />
+                      )}
+
+                      {activeTab === 'bao_cao' && (
+                        <BaoCaoTab
+                          view={view}
+                          tenHo={tenHo || ''}
+                          thuQuy={thuQuyTen}
+                          showToast={showToast}
+                          onPrint={moTrangIn}
+                          onCongBo={
+                            isAdmin
+                              ? (congBo) =>
+                                  act(
+                                    () => api.congBo(view.dot.id, congBo),
+                                    congBo ? 'Đã công bố báo cáo cho cả họ.' : 'Đã thôi công bố báo cáo.',
+                                  )
+                              : null
+                          }
+                        />
+                      )}
+
+                      {activeTab === 'nhat_ky' && (
                         <div className="space-y-1.5">
                           {!nhatKy ? (
                             <p className="text-stone-500 py-4 text-center">Đang tải…</p>
@@ -1617,8 +1723,32 @@ export function QuyHoModal(props: Props) {
   );
 }
 
-/** Thành viên: dòng và phiếu của nhà mình. */
-function NhaView({ view, chiName }: { view: QuyXemDot; chiName: (root: string) => string }) {
+/**
+ * Thành viên: dòng, phiếu, lần báo của nhà mình; mã QR chuyển khoản và báo
+ * "đã đóng" cho từng người; báo cáo thu chi khi Admin đã công bố.
+ */
+function NhaView({
+  view,
+  chiName,
+  taiKhoan,
+  tenHo,
+  thuQuy,
+  showToast,
+  onBao,
+  onRut,
+}: {
+  view: QuyXemDot;
+  chiName: (root: string) => string;
+  taiKhoan: TaiKhoanQuy | null;
+  tenHo: string;
+  thuQuy: string;
+  showToast: Props['showToast'];
+  onBao: (memberId: string, x: { soTien: number; hinhThuc: HinhThuc; ngay: string; ghiChu: string }) => Promise<void>;
+  onRut: (id: string) => Promise<void>;
+}) {
+  const [open, setOpen] = useState<{ id: string; mode: 'qr' | 'bao' } | null>(null);
+  const [xemBaoCao, setXemBaoCao] = useState(false);
+  const moDot = view.dot.trang_thai === 'mo';
   return (
     <div className="space-y-3">
       <h4 className="font-bold text-red-900">Gia đình bạn</h4>
@@ -1630,21 +1760,80 @@ function NhaView({ view, chiName }: { view: QuyXemDot; chiName: (root: string) =
       ) : (
         view.dong.map((d) => {
           const s = trangThaiDong(d);
+          const canDong = moDot && (s === 'chua' || s === 'mot_phan');
+          const ck = noiDungCkDong(view.dot, d);
+          const choXacNhan = view.bao.filter((b) => b.member_id === d.member_id && b.trang_thai === 'cho');
+          const mode = open?.id === d.member_id ? open.mode : null;
+          const toggle = (m: 'qr' | 'bao') => setOpen(mode === m ? null : { id: d.member_id, mode: m });
           return (
-            <div key={d.member_id} className="rounded-lg border border-stone-200 bg-white px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
-              <div>
-                <div className="font-bold">{d.ho_ten}</div>
-                <div className="text-xs text-stone-700">
-                  {s === 'mien'
-                    ? `Miễn${d.ly_do_mien ? `: ${d.ly_do_mien}` : ''}`
-                    : `Phải thu ${formatVnd(d.phai_thu)} · Đã đóng ${formatVnd(d.da_dong)}`}
-                  {d.cong_duc > 0 && ` · Công đức ${formatVnd(d.cong_duc)}`}
+            <div key={d.member_id} className="rounded-lg border border-stone-200 bg-white px-3 py-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <div className="font-bold">
+                    {d.ho_ten}
+                    {ck && <span className="ml-1.5 font-normal text-xs text-stone-500">· mã CK <span className="font-mono">{ck}</span></span>}
+                  </div>
+                  <div className="text-xs text-stone-700">
+                    {s === 'mien'
+                      ? `Miễn${d.ly_do_mien ? `: ${d.ly_do_mien}` : ''}`
+                      : `Phải thu ${formatVnd(d.phai_thu)} · Đã đóng ${formatVnd(d.da_dong)}`}
+                    {d.cong_duc > 0 && ` · Công đức ${formatVnd(d.cong_duc)}`}
+                  </div>
+                  {choXacNhan.length > 0 && (
+                    <div className="text-xs text-amber-800 font-semibold mt-0.5">
+                      Đã báo {formatVnd(choXacNhan.reduce((a, b) => a + b.so_tien, 0))}, đang chờ xác nhận
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className={`px-2 py-0.5 rounded-full text-xs font-bold border ${STATUS_CLS[s]}`}>{TRANG_THAI_DONG_LABELS[s]}</span>
+                  {canDong && taiKhoan && (
+                    <button type="button" onClick={() => toggle('qr')} aria-pressed={mode === 'qr'} className={btnSmall}>
+                      <QrCode className="w-3.5 h-3.5" /> Chuyển khoản
+                    </button>
+                  )}
+                  {moDot && s !== 'mien' && (
+                    <button type="button" onClick={() => toggle('bao')} aria-pressed={mode === 'bao'} className={btnSmall}>
+                      <BellRing className="w-3.5 h-3.5" /> Báo đã đóng
+                    </button>
+                  )}
                 </div>
               </div>
-              <span className={`px-2 py-0.5 rounded-full text-xs font-bold border ${STATUS_CLS[s]}`}>{TRANG_THAI_DONG_LABELS[s]}</span>
+              {mode === 'qr' && (
+                <div className="mt-2">
+                  <QrChuyenKhoan
+                    taiKhoan={taiKhoan}
+                    soTien={conThieu(d)}
+                    noiDung={ck}
+                    showToast={showToast}
+                    tieuDe={`Chuyển khoản cho ${d.ho_ten}`}
+                  />
+                  <p className="text-xs text-stone-600 mt-1.5">
+                    Chuyển xong, bấm <b>Báo đã đóng</b> để trưởng chi hoặc thủ quỹ biết mà ghi sổ.
+                  </p>
+                </div>
+              )}
+              {mode === 'bao' && (
+                <div className="mt-2">
+                  <BaoDongForm
+                    dong={d}
+                    onSubmit={async (x) => {
+                      await onBao(d.member_id, x);
+                      setOpen(null);
+                    }}
+                    onCancel={() => setOpen(null)}
+                  />
+                </div>
+              )}
             </div>
           );
         })
+      )}
+      {view.bao.length > 0 && (
+        <>
+          <h4 className="font-bold text-red-900">Các lần báo đã đóng</h4>
+          <BaoList bao={view.bao} onRut={moDot ? onRut : null} />
+        </>
       )}
       {view.phieu.length > 0 && (
         <>
@@ -1654,7 +1843,17 @@ function NhaView({ view, chiName }: { view: QuyXemDot; chiName: (root: string) =
           ))}
         </>
       )}
-      <p className="text-xs text-stone-600">Đóng tiền hoặc thấy sai: liên hệ trưởng chi của bạn.</p>
+      {view.xem_bao_cao && (
+        <div className="space-y-2">
+          <button type="button" onClick={() => setXemBaoCao(!xemBaoCao)} aria-expanded={xemBaoCao} className={btnSecondary}>
+            <Wallet className="w-4 h-4 text-amber-700" /> {xemBaoCao ? 'Ẩn báo cáo thu chi' : 'Xem báo cáo thu chi, bảng vàng công đức'}
+          </button>
+          {xemBaoCao && (
+            <BaoCaoTab view={view} tenHo={tenHo} thuQuy={thuQuy} showToast={showToast} onCongBo={null} onPrint={moTrangIn} />
+          )}
+        </div>
+      )}
+      <p className="text-xs text-stone-600">Thấy sai hoặc cần đóng tiền mặt: liên hệ trưởng chi của bạn.</p>
     </div>
   );
 }

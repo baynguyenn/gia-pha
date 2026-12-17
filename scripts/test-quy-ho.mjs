@@ -1,9 +1,10 @@
-// Test migration 101_quy_ho.sql (sổ quỹ họ, giai đoạn 1) trên Postgres cục
+// Test migration 101_quy_ho.sql (sổ quỹ họ, giai đoạn 1–4) trên Postgres cục
 // bộ bằng PGlite — KHÔNG đụng Supabase thật. Dựng môi trường giống Supabase
 // tối thiểu (như test-tai-khoan.mjs), chạy schema.sql + 100 + 101, rồi đóng
 // vai Admin / trưởng chi / thành viên để kiểm quyền và cách tính.
 // Chạy: node scripts/test-quy-ho.mjs
 import { readFileSync } from 'node:fs';
+import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
@@ -14,8 +15,8 @@ const schema = read('supabase/schema.sql');
 const mig100 = read('supabase/migrations/100_tai_khoan_ca_nhan.sql');
 const mig101 = read('supabase/migrations/101_quy_ho.sql');
 
-const db = new PGlite();
-await db.exec(`
+// Môi trường giống Supabase tối thiểu.
+const SUPA_SETUP = `
 create role anon; create role authenticated; create schema auth;
 create function auth.jwt() returns jsonb language sql stable as $$
   select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
@@ -34,7 +35,9 @@ grant usage on schema public to anon, authenticated;
 alter default privileges in schema public grant all on functions to anon, authenticated;
 alter default privileges in schema public grant all on tables to anon, authenticated;
 alter default privileges in schema public grant all on sequences to anon, authenticated;
-grant usage on schema storage to anon, authenticated;`);
+grant usage on schema storage to anon, authenticated;`;
+const db = new PGlite();
+await db.exec(SUPA_SETUP);
 
 let pass = 0;
 let fail = 0;
@@ -205,7 +208,7 @@ const ghi = (claims, member, ten, dinh, cd, opts = {}) => one(claims,
     opts.ghiChu || '', opts.anDanh || false]);
 
 x = await ghi(MEM, 'A11', '', 200000, 0);
-ok(x.e && /Chỉ Admin hoặc trưởng chi/.test(x.e), 'thanh vien khong ghi thu duoc');
+ok(x.e && /Chỉ Admin, thủ quỹ hoặc trưởng chi/.test(x.e), 'thanh vien khong ghi thu duoc');
 x = await ghi(TCA, 'B1', '', 200000, 0);
 ok(x.e && /Ngoài phạm vi chi/.test(x.e), 'TCA khong ghi thu cho chi B');
 x = await ghi(TCA, 'A11', '', 200000, 0);
@@ -370,12 +373,311 @@ ok(!x.e && !x.v.some((n) => ['A1', 'A11', 'A13'].includes(n.member_id)), 'TCB kh
 x = await one(MEM, `select public.quy_nhat_ky_dot($1)`, [D1]);
 ok(!!x.e, 'thanh vien khong xem nhat ky');
 
+// ---- 15. Mã chuyển khoản (giai đoạn 3) ----
+v = await view(ADM);
+ok(v.dot.ma_ck === 'GH27', 'dot nam 2027 tu nhan ma chuyen khoan GH27: ' + v.dot.ma_ck);
+const mas = v.dong.map((r) => r.ma);
+ok(mas.every((m) => Number.isInteger(m) && m > 0) && new Set(mas).size === mas.length,
+  'moi dong co ma rieng, khong trung: ' + mas.join(','));
+ok(rowOf(v, 'A14').ma === Math.max(...mas), 'nguoi them sau (A14) nhan ma tiep theo');
+x = await one(ADM, `select public.quy_luu_dot($1::jsonb)`,
+  [JSON.stringify({ ten: 'Tu bổ nhà thờ', nam: 2027, muc_moi_suat: 100000, cach_tinh: 'dinh', tuoi_tu: 18, tuoi_mien: 0 })]);
+ok(!x.e, 'tao dot thu hai cung nam ' + (x.e || ''));
+const D3 = x.v;
+v = await view(ADM, D3);
+ok(v.dot.ma_ck === 'GH27B', 'dot thu hai cung nam: GH27B ' + v.dot.ma_ck);
+x = await one(ADM, `select public.quy_luu_dot($1::jsonb)`,
+  [JSON.stringify({ ten: 'Tu bổ nhà thờ', nam: 2027, muc_moi_suat: 100000, cach_tinh: 'dinh', tuoi_tu: 18, tuoi_mien: 0, id: D3, ma_ck: 'gh27' })]);
+ok(x.e && /đã dùng cho đợt khác/.test(x.e), 'ma chuyen khoan trung bi chan');
+x = await one(ADM, `select public.quy_luu_dot($1::jsonb)`,
+  [JSON.stringify({ ten: 'Tu bổ nhà thờ', nam: 2027, muc_moi_suat: 100000, cach_tinh: 'dinh', tuoi_tu: 18, tuoi_mien: 0, id: D3, ma_ck: 'Đ1' })]);
+ok(x.e && /Mã chuyển khoản phải/.test(x.e), 'ma chuyen khoan sai dang bi chan');
+x = await one(ADM, `select public.quy_luu_dot($1::jsonb)`,
+  [JSON.stringify({ ten: 'Tu bổ nhà thờ', nam: 2027, muc_moi_suat: 100000, cach_tinh: 'dinh', tuoi_tu: 18, tuoi_mien: 0, id: D3, ma_ck: 'tbnt27' })]);
+ok(!x.e && (await view(ADM, D3)).dot.ma_ck === 'TBNT27', 'admin dat ma rieng (viet hoa) ' + (x.e || ''));
+
+// ---- 16. Thủ quỹ ----
+const TQ_ID = '00000000-0000-0000-0000-0000000000a7';
+await sys(`insert into auth.users (id, email, raw_user_meta_data) values ('${TQ_ID}', 'tq@ho.vn', '{"full_name":"Thủ quỹ Hòa"}')`);
+const TQ = who(TQ_ID);
+x = await as(ADM, `select public.approve_account($1, '')`, [TQ_ID]);
+ok(!x.e, 'admin duyet tai khoan thu quy (chua gan nguoi) ' + (x.e || ''));
+const ghiChi = (claims, opts = {}) => one(claims,
+  `select public.quy_ghi_chi($1, $2, $3, $4, $5, $6::date, $7, $8)`,
+  [opts.dot || D1, opts.hangMuc || 'le_vat', opts.noiDung ?? 'Mua hương hoa, lễ vật', opts.soTien ?? 400000,
+    opts.hinh || 'tien_mat', opts.ngay || '2026-12-05', opts.nguoiNhan || 'Chợ làng', opts.ghiChu || '']);
+x = await ghiChi(TQ);
+ok(x.e && /Chỉ Admin hoặc thủ quỹ/.test(x.e), 'chua la thu quy thi khong ghi phieu chi');
+x = await one(TCA, `select public.quy_dat_thu_quy($1, true)`, [TQ_ID]);
+ok(x.e && /Chỉ Admin/.test(x.e), 'truong chi khong chon thu quy');
+x = await one(ADM, `select public.quy_ds_tai_khoan()`);
+ok(!x.e && x.v.some((a) => a.user_id === TQ_ID && a.la_thu_quy === false), 'admin xem danh sach tai khoan de chon thu quy');
+x = await one(TCA, `select public.quy_ds_tai_khoan()`);
+ok(!!x.e, 'truong chi khong xem danh sach tai khoan');
+x = await one(ADM, `select public.quy_dat_thu_quy($1, true)`, [TQ_ID]);
+ok(!x.e, 'admin chon thu quy ' + (x.e || ''));
+x = await one(ADM, `select public.quy_dat_thu_quy($1, true)`, [U.PEND]);
+ok(x.e && /chưa hoạt động/.test(x.e), 'tai khoan cho duyet khong lam thu quy');
+v = await view(TQ);
+ok(v.quan_ly === true && v.la_thu_quy === true && v.pham_vi === 'tat_ca' && v.dong.length === v.tong.so_dong,
+  'thu quy thay ca ho nhu admin');
+x = await ghi(TQ, 'B11', '', 50000, 0);
+ok(!x.e, 'thu quy ghi thu cho chi B ' + (x.e || ''));
+x = await one(TQ, `select public.quy_nhat_ky_dot($1)`, [D1]);
+ok(!x.e && x.v.length > 0, 'thu quy xem nhat ky');
+
+// ---- 17. Phiếu chi ----
+x = await ghiChi(TCA);
+ok(x.e && /Chỉ Admin hoặc thủ quỹ/.test(x.e), 'truong chi khong ghi phieu chi');
+x = await ghiChi(TQ, { hangMuc: 'xang_xe' });
+ok(x.e && /Hạng mục/.test(x.e), 'hang muc la bi chan');
+x = await ghiChi(TQ, { noiDung: '  ' });
+ok(x.e && /nội dung chi/.test(x.e), 'phieu chi phai co noi dung');
+x = await ghiChi(TQ, { ngay: '2099-01-01' });
+ok(x.e && /Ngày chi/.test(x.e), 'ngay chi o tuong lai bi chan');
+x = await ghiChi(TQ);
+ok(!x.e && x.v.so_phieu > 0, 'thu quy ghi phieu chi le vat 400.000 ' + (x.e || ''));
+const chi1 = x.v && x.v.id;
+x = await ghiChi(ADM, { hangMuc: 'an_uong', noiDung: 'Cỗ 10 mâm', soTien: 3000000, hinh: 'chuyen_khoan' });
+ok(!x.e, 'admin ghi phieu chi an uong ' + (x.e || ''));
+x = await ghiChi(ADM, { hangMuc: 'an_uong', noiDung: 'Ghi nhầm', soTien: 999000 });
+const chiNham = x.v && x.v.id;
+x = await asOwner(ADM, `update public.quy_phieu_chi set so_tien = 1 where id = $1`, [chi1]);
+ok(x.e && /Phiếu chi không sửa được/.test(x.e), 'trigger chan sua phieu chi');
+x = await asOwner(ADM, `delete from public.quy_phieu_chi where id = $1`, [chi1]);
+ok(x.e && /Không xóa được phiếu chi/.test(x.e), 'trigger chan xoa phieu chi');
+x = await one(TCA, `select public.quy_huy_chi($1, 'x')`, [chiNham]);
+ok(x.e && /Chỉ Admin hoặc thủ quỹ/.test(x.e), 'truong chi khong huy phieu chi');
+x = await one(TQ, `select public.quy_huy_chi($1, '')`, [chiNham]);
+ok(x.e && /lý do hủy/.test(x.e), 'huy phieu chi phai co ly do');
+x = await one(TQ, `select public.quy_huy_chi($1, 'Ghi trùng')`, [chiNham]);
+ok(!x.e, 'thu quy huy phieu chi ' + (x.e || ''));
+
+// ---- 18. Cài đặt quỹ, tồn quỹ, báo cáo, bảng vàng, công bố ----
+const caiDat = { ngan_hang_bin: '970436', ngan_hang_ten: 'Vietcombank', so_tai_khoan: '0123 456 789',
+  chu_tai_khoan: 'NGUYEN VAN HOA', so_du_dau: 1000000, ngay_so_du_dau: '2026-01-01', ghi_chu_so_du: 'Sổ giấy chuyển sang' };
+x = await one(TCA, `select public.quy_luu_cai_dat($1::jsonb)`, [JSON.stringify(caiDat)]);
+ok(x.e && /Chỉ Admin/.test(x.e), 'truong chi khong sua cai dat quy');
+x = await one(ADM, `select public.quy_luu_cai_dat($1::jsonb)`, [JSON.stringify({ ...caiDat, ngan_hang_bin: '97043' })]);
+ok(x.e && /6 chữ số/.test(x.e), 'BIN phai 6 chu so');
+x = await one(ADM, `select public.quy_luu_cai_dat($1::jsonb)`, [JSON.stringify({ ...caiDat, so_tai_khoan: '' })]);
+ok(x.e && /Cần cả ngân hàng và số tài khoản/.test(x.e), 'thieu so tai khoan bi chan');
+x = await one(ADM, `select public.quy_luu_cai_dat($1::jsonb)`, [JSON.stringify(caiDat)]);
+ok(!x.e, 'admin luu cai dat quy ' + (x.e || ''));
+x = await one(MEM, `select public.quy_lay_cai_dat()`);
+ok(!x.e && x.v.so_tai_khoan === '0123456789' && x.v.ngan_hang_bin === '970436' && x.v.quan_ly === false
+  && x.v.thu_quy.includes('Thủ quỹ Hòa') && !('updated_by' in x.v),
+  'thanh vien xem tai khoan nhan tien (bo khoang trang), ten thu quy ' + JSON.stringify(x.v || x.e));
+x = await one(PEND, `select public.quy_lay_cai_dat()`);
+ok(!!x.e, 'nguoi cho duyet khong xem cai dat quy');
+
+v = await view(ADM);
+const thuD1 = v.phieu.filter((p) => !p.huy).reduce((s, p) => s + p.so_tien, 0);
+ok(v.quy && v.quy.ton_dau === 1000000, 'ton dau dot dau tien = so du dau ' + JSON.stringify(v.quy && v.quy.ton_dau));
+ok(v.quy.tong_thu === thuD1 && v.quy.tong_chi === 3400000 && v.quy.ton_cuoi === 1000000 + thuD1 - 3400000,
+  'thu chi ton cuoi dung (phieu chi huy khong tinh) ' + JSON.stringify(v.quy));
+ok(v.quy.theo_hang_muc.length === 2 && v.quy.theo_hang_muc[0].hang_muc === 'an_uong'
+  && v.quy.theo_hang_muc[0].so_tien === 3000000, 'chi theo hang muc');
+ok(v.quy.chi_chuyen_khoan === 3000000 && v.quy.chi_tien_mat === 400000, 'chi tach tien mat / chuyen khoan');
+ok(v.phieu_chi.length === 3 && v.phieu_chi.some((c) => c.huy), 'admin thay ca phieu chi da huy');
+const bvAdm = v.bang_vang;
+ok(bvAdm.some((b) => b.an_danh && b.ten === 'Người hảo tâm' && b.ten_that === 'GỐC A' && b.so_tien === 500000),
+  'bang vang: nguoi an danh hien Nguoi hao tam, admin thay ten that');
+ok(bvAdm.some((b) => b.ten === 'Cháu ngoại Lê Văn X' && b.member_id === ''), 'bang vang co nguoi ngoai cay');
+ok(bvAdm[0].so_tien >= bvAdm[bvAdm.length - 1].so_tien, 'bang vang xep tu cao xuong thap');
+ok(v.bao_cao_chi.length >= 2 && v.xem_bao_cao === true, 'bao cao theo chi cua ca ho');
+
+v = await view(MEM);
+ok(v.xem_bao_cao === false && v.quy === null && v.phieu_chi === null && v.bang_vang === null && v.bao_cao_chi === null,
+  'chua cong bo: thanh vien khong thay bao cao');
+x = await one(MEM, `select public.quy_ds_dot()`);
+ok(x.v.find((d) => d.id === D1).tong_chi === null, 'chua cong bo: thanh vien khong thay tong chi');
+v = await view(TCB);
+ok(v.xem_bao_cao === true && v.quy && v.quy.tong_chi === 3400000, 'truong chi xem bao cao truoc khi cong bo');
+x = await one(TCA, `select public.quy_cong_bo($1, true)`, [D1]);
+ok(x.e && /Chỉ Admin/.test(x.e), 'truong chi khong cong bo');
+x = await one(ADM, `select public.quy_cong_bo($1, true)`, [D1]);
+ok(!x.e, 'admin cong bo bao cao ' + (x.e || ''));
+v = await view(MEM);
+ok(v.xem_bao_cao && v.dot.cong_bo && v.quy.tong_chi === 3400000, 'cong bo: thanh vien thay bao cao');
+ok(v.phieu_chi.length === 2 && v.phieu_chi.every((c) => !c.huy), 'thanh vien khong thay phieu chi da huy');
+ok(v.bang_vang.some((b) => b.an_danh && b.ten_that === '') && !JSON.stringify(v.bang_vang).includes('GỐC A'),
+  'thanh vien khong biet ten nguoi an danh');
+ok(v.bao_cao_chi.length >= 2 && v.bao_cao_chi.every((c) => !('dong' in c)), 'thanh vien thay so tong theo chi');
+ok(v.dong.every((r) => ['A1', 'A11'].includes(r.member_id)), 'cong bo van chi thay dong nha minh');
+v = await view(MEM, D3);
+ok(v.quy === null, 'dot khac chua cong bo: van an');
+v = await view(ADM, D3);
+ok(v.quy.ton_dau === 1000000 + thuD1 - 3400000, 'ton dau dot sau = ton cuoi dot truoc ' + v.quy.ton_dau);
+
+// ---- 19. Ghi từ sao kê ----
+v = await view(ADM);
+const maA14 = rowOf(v, 'A14').ma;
+const skLine = (o) => ({ member_id: 'A14', dinh: 300000, cong_duc: 0, ngay: '2026-12-10',
+  noi_dung: `NGUYEN A14 CK GH27 ${String(maA14).padStart(4, '0')}`, khoa: 'k-a14', ...o });
+x = await one(TCA, `select public.quy_ghi_sao_ke($1, $2::jsonb)`, [D1, JSON.stringify([skLine({})])]);
+ok(x.e && /Chỉ Admin hoặc thủ quỹ/.test(x.e), 'truong chi khong ghi tu sao ke');
+x = await one(TQ, `select public.quy_ghi_sao_ke($1, $2::jsonb)`, [D1, JSON.stringify([
+  skLine({}),
+  skLine({}),
+  skLine({ member_id: 'B11', dinh: 999999, khoa: 'k-b11' }),
+  skLine({ khoa: '' }),
+  skLine({ member_id: 'A13', dinh: 0, cong_duc: 120000, khoa: 'k-a13' }),
+])]);
+ok(!x.e && x.v.ghi === 2 && x.v.loi.length === 3, 'ghi sao ke: dong loi khong lam hong dong khac ' + JSON.stringify(x.v || x.e));
+ok(x.v && /đã ghi rồi/.test(x.v.loi.find((l) => l.i === 2).loi), 'dan lai cung dong sao ke bi chan');
+ok(x.v && /Vượt số phải thu/.test(x.v.loi.find((l) => l.i === 3).loi), 'sao ke vuot so phai thu bao loi');
+ok(x.v && /Thiếu khóa/.test(x.v.loi.find((l) => l.i === 4).loi), 'dong sao ke thieu khoa bao loi');
+v = await view(ADM);
+const pSk = v.phieu.find((p) => p.member_id === 'A14' && !p.huy);
+ok(pSk && pSk.tu_sao_ke && pSk.sao_ke_key === 'k-a14' && pSk.hinh_thuc === 'chuyen_khoan'
+  && pSk.ghi_chu.startsWith('Sao kê: '), 'phieu tu sao ke: chuyen khoan, co khoa, ghi chu noi dung');
+ok(rowOf(v, 'A14').da_dong === 300000, 'A14 da dong du tu sao ke');
+v = await view(TCA);
+ok(v.phieu.find((p) => p.member_id === 'A14').sao_ke_key === '' && v.phieu.find((p) => p.member_id === 'A14').tu_sao_ke,
+  'truong chi khong thay khoa sao ke, chi biet la tu sao ke');
+x = await one(TQ, `select public.quy_huy_phieu($1, 'Ghép nhầm người')`, [pSk.id]);
+ok(!x.e, 'thu quy huy phieu nguoi khac ghi ' + (x.e || ''));
+x = await one(TQ, `select public.quy_ghi_sao_ke($1, $2::jsonb)`, [D1, JSON.stringify([skLine({})])]);
+ok(!x.e && x.v.ghi === 1, 'huy phieu sao ke thi ghi lai duoc dong do ' + JSON.stringify(x.v || x.e));
+
+// ---- 20. Thành viên tự báo đã đóng ----
+const baoDong = (claims, member, soTien, opts = {}) => one(claims,
+  `select public.quy_bao_dong($1, $2, $3, $4, $5::date, $6)`,
+  [opts.dot || D1, member, soTien, opts.hinh || 'chuyen_khoan', opts.ngay || '2026-12-12', opts.ghiChu || '']);
+x = await baoDong(MEM, 'B1', 300000);
+ok(x.e && /gia đình mình/.test(x.e), 'khong bao cho nguoi ngoai nha minh');
+x = await baoDong(MEM, 'A11', 0);
+ok(x.e && /Số tiền/.test(x.e), 'bao so tien 0 bi chan');
+x = await baoDong(PEND, 'A11', 100000);
+ok(!!x.e, 'nguoi cho duyet khong bao duoc');
+x = await baoDong(MEM, 'A11', 150000, { ghiChu: 'CK lúc 9h' });
+ok(!x.e && x.v, 'thanh vien bao da chuyen cho minh ' + (x.e || ''));
+const bao1 = x.v;
+x = await baoDong(MEM, 'A1', 300000, { hinh: 'tien_mat' });
+ok(!x.e, 'thanh vien bao cho bo ' + (x.e || ''));
+const bao2 = x.v;
+x = await baoDong(MEM, 'A11', 50000);
+const bao3 = x.v;
+v = await view(MEM);
+ok(v.bao.length === 3 && v.bao.every((b) => b.cua_toi && b.trang_thai === 'cho'), 'thanh vien thay cac lan bao cua minh');
+x = await one(MEM, `select public.quy_rut_bao($1)`, [bao3]);
+ok(!x.e, 'thanh vien rut lan bao ' + (x.e || ''));
+x = await one(TCA, `select public.quy_rut_bao($1)`, [bao1]);
+ok(x.e && /của bạn/.test(x.e), 'nguoi khac khong rut duoc lan bao');
+v = await view(TCA);
+ok(v.bao.length === 2 && !v.bao.some((b) => b.id === bao3), 'truong chi thay lan bao trong chi, khong thay lan da rut');
+v = await view(TCB);
+ok(v.bao.length === 0, 'truong chi khac khong thay lan bao chi A');
+const xuLy = (claims, id, hd, opts = {}) => one(claims,
+  `select public.quy_xu_ly_bao($1, $2, $3, $4, $5::date, $6, $7)`,
+  [id, hd, opts.dinh ?? 0, opts.cd ?? 0, opts.ngay ?? null, opts.phieu ?? null, opts.lyDo ?? '']);
+x = await xuLy(MEM, bao1, 'ghi', { dinh: 100000 });
+ok(x.e && /Chỉ Admin, thủ quỹ hoặc trưởng chi/.test(x.e), 'thanh vien khong tu xac nhan');
+x = await xuLy(TCB, bao1, 'ghi', { dinh: 100000 });
+ok(x.e && /Ngoài phạm vi chi/.test(x.e), 'truong chi khac khong xac nhan');
+x = await xuLy(TCA, bao1, 'tu_choi');
+ok(x.e && /lý do từ chối/.test(x.e), 'tu choi phai co ly do');
+x = await xuLy(TCA, bao1, 'ghi', { dinh: 100000, cd: 50000 });
+ok(!x.e && x.v.phieu.length === 2, 'truong chi xac nhan: ghi 2 phieu (dinh + cong duc) ' + (x.e || ''));
+x = await xuLy(TCA, bao1, 'ghi', { dinh: 100000 });
+ok(x.e && /đã được xử lý/.test(x.e), 'khong xu ly hai lan');
+v = await view(MEM);
+let b1 = v.bao.find((b) => b.id === bao1);
+ok(b1.trang_thai === 'da_ghi' && b1.phieu_ids.length === 2 && b1.xu_ly_boi_ten === 'Trưởng chi A',
+  'thanh vien thay lan bao da duoc ghi, ai xac nhan');
+const pBao = v.phieu.filter((p) => b1.phieu_ids.includes(p.id));
+ok(pBao.length === 2 && pBao.every((p) => p.hinh_thuc === 'chuyen_khoan' && p.ghi_chu === 'Tự báo: CK lúc 9h'),
+  'phieu tu lan bao: hinh thuc theo lan bao, ghi chu Tu bao');
+for (const p of pBao) await one(TCA, `select public.quy_huy_phieu($1, 'Sai số tiền')`, [p.id]);
+v = await view(MEM);
+b1 = v.bao.find((b) => b.id === bao1);
+ok(b1.trang_thai === 'cho' && b1.phieu_ids.length === 0, 'huy het phieu cua lan bao: lan bao quay lai cho xac nhan');
+x = await xuLy(TCA, bao2, 'da_co', { phieu: pSk.id });
+ok(x.e && /chính người này/.test(x.e), 'da co phieu: phai la phieu cua dung nguoi');
+v = await view(ADM);
+const pA1 = v.phieu.find((p) => p.member_id === 'A1' && p.loai === 'dinh' && !p.huy);
+x = await xuLy(TCA, bao2, 'da_co', { phieu: pA1.id });
+ok(!x.e, 'gan lan bao voi phieu da co ' + (x.e || ''));
+x = await xuLy(TQ, bao1, 'tu_choi', { lyDo: 'Không thấy tiền về tài khoản' });
+ok(!x.e, 'thu quy tu choi lan bao ' + (x.e || ''));
+v = await view(MEM);
+ok(v.bao.find((b) => b.id === bao1).trang_thai === 'tu_choi' && v.bao.find((b) => b.id === bao1).ly_do === 'Không thấy tiền về tài khoản',
+  'thanh vien thay ly do tu choi');
+
+// ---- 21. Đợt đã chốt ----
+x = await one(ADM, `select public.quy_chot_dot($1, true)`, [D1]);
+x = await ghiChi(TQ);
+ok(x.e && /đã chốt/.test(x.e), 'dot da chot khong ghi phieu chi');
+x = await baoDong(MEM, 'A11', 100000);
+ok(x.e && /đã chốt/.test(x.e), 'dot da chot khong bao dong');
+x = await one(ADM, `select public.quy_cong_bo($1, false)`, [D1]);
+ok(!x.e && (await view(MEM)).quy === null, 'thoi cong bo duoc ca khi dot da chot');
+x = await one(ADM, `select public.quy_cong_bo($1, true)`, [D1]);
+x = await one(ADM, `select public.quy_xoa_dot($1)`, [D3]);
+ok(!x.e, 'xoa dot chua co phieu ' + (x.e || ''));
+x = await one(ADM, `select public.quy_nhat_ky_dot($1)`, [D1]);
+const acts2 = new Set(x.v.map((n) => n.hanh_dong));
+ok(['ghi_chi', 'huy_chi', 'cong_bo', 'thoi_cong_bo', 'ghi_sao_ke', 'bao_dong', 'rut_bao', 'xac_nhan_bao', 'tu_choi_bao']
+  .every((a) => acts2.has(a)), 'nhat ky ghi cac thao tac moi: ' + [...acts2].join(','));
+x = await one(ADM, `select public.quy_dat_thu_quy($1, false)`, [TQ_ID]);
+ok(!x.e && (await view(TQ)).pham_vi === 'nha', 'bo thu quy thi het quyen');
+await one(ADM, `select public.quy_dat_thu_quy($1, true)`, [TQ_ID]);
+
 // ---- 14. Chạy lại migration không mất dữ liệu ----
+const truoc = (await one(ADM, `select public.quy_ds_dot()`)).v;
+const truocView = await view(ADM);
 await db.exec(schema);
 await db.exec(mig100);
 await db.exec(mig101);
 x = await one(ADM, `select public.quy_ds_dot()`);
-ok(!x.e && x.v.length === 1 && x.v[0].da_thu === 400000, 'chay lai schema + 100 + 101 khong mat so quy ' + (x.e || JSON.stringify(x.v)));
+ok(!x.e && JSON.stringify(x.v) === JSON.stringify(truoc), 'chay lai schema + 100 + 101 khong mat so quy ' + (x.e || ''));
+v = await view(ADM);
+ok(v.dot.ma_ck === 'GH27' && JSON.stringify(v.dong.map((r) => r.ma)) === JSON.stringify(truocView.dong.map((r) => r.ma))
+  && v.quy.tong_chi === truocView.quy.tong_chi && v.bao.length === truocView.bao.length,
+  'chay lai giu ma chuyen khoan, phieu chi, lan bao');
+x = await one(TQ, `select public.quy_lay_cai_dat()`);
+ok(!x.e && x.v.la_thu_quy === true && x.v.so_du_dau === 1000000, 'chay lai giu thu quy, cai dat');
+
+// ---- 22. Nâng database đã chạy bản 101 giai đoạn 1 (commit 1ac945a) ----
+let old101 = null;
+try {
+  old101 = execSync('git show 1ac945a:supabase/migrations/101_quy_ho.sql',
+    { cwd: join(here, '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+} catch {
+  old101 = null;
+}
+if (!old101) {
+  console.log('(bo qua phan nang cap: khong doc duoc ban 101 cu tu git)');
+} else {
+  const db2 = new PGlite();
+  await db2.exec(SUPA_SETUP);
+  await db2.exec(schema);
+  await db2.exec(mig100);
+  await db2.exec(old101);
+  await db2.exec(`
+    insert into public.members (id, ho_ten, vai_tro, gioi_tinh, doi, id_bo, trang_thai, nam_sinh) values
+      ('X', 'X', 'xuat_dinh', 'Nam', 1, '', 'con_song', '1970'),
+      ('Y', 'Y', 'xuat_dinh', 'Nam', 2, 'X', 'con_song', '1995');
+    insert into public.quy_dot (id, ten, nam, muc_moi_suat) values
+      ('11111111-1111-1111-1111-111111111111', 'Cũ 2026', 2026, 100000),
+      ('22222222-2222-2222-2222-222222222222', 'Cũ 2026 b', 2026, 100000);
+    insert into public.quy_phai_thu (dot_id, member_id, ho_ten, doi, so_tien) values
+      ('11111111-1111-1111-1111-111111111111', 'Y', 'Y', 2, 100000),
+      ('11111111-1111-1111-1111-111111111111', 'X', 'X', 1, 100000);`);
+  let loiNang = '';
+  try {
+    await db2.exec(mig101);
+    await db2.exec(mig101);
+  } catch (e) {
+    loiNang = e.message;
+  }
+  ok(!loiNang, 'nang tu ban 101 cu len ban moi (chay 2 lan) khong loi ' + loiNang);
+  const dots = (await db2.query(`select ma_ck from public.quy_dot order by created_at, id`)).rows.map((r) => r.ma_ck);
+  ok(dots.join(',') === 'GH26,GH26B', 'dot cu duoc cap ma chuyen khoan: ' + dots.join(','));
+  const mas2 = (await db2.query(`select member_id, ma from public.quy_phai_thu order by ma`)).rows;
+  ok(mas2.map((r) => `${r.member_id}${r.ma}`).join(',') === 'X1,Y2', 'dong cu duoc cap ma theo doi: ' + JSON.stringify(mas2));
+}
 
 console.log(`\n${pass} dat, ${fail} truot`);
 process.exit(fail ? 1 : 0);

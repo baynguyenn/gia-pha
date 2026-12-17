@@ -1,8 +1,19 @@
 // Test src/utils/quyHo.ts: chuẩn hóa dữ liệu sổ quỹ, trạng thái từng dòng,
-// tiền / ngày, lọc, nhóm theo chi, tin nhắn Zalo, trang in A4.
+// tiền / ngày, lọc, nhóm theo chi, tin nhắn Zalo, trang in A4; báo cáo thu
+// chi, bảng vàng, nội dung chuyển khoản (giai đoạn 2–4).
+import { crc16Ccitt } from '../src/utils/vietQr';
 import {
   chiLabel,
+  chuoiVietQr,
   chuaRoNamSinh,
+  htmlBangVang,
+  htmlBaoCao,
+  noiDungCkDong,
+  normalizeCaiDat,
+  normalizeKetQuaSaoKe,
+  taiKhoanQuy,
+  tenBangVang,
+  tinNhanBaoCao,
   escapeHtml,
   formatNgay,
   formatVnd,
@@ -118,6 +129,83 @@ ok(!html.includes('<script>') && html.includes('Lê &lt;script&gt;') && html.inc
 ok(html.includes('<td colspan="4">Cộng (4 người)</td>') && html.includes('<td class="r">600.000</td>'), 'trang in co dong cong');
 ok(html.includes('Miễn: Từ 80 tuổi') && html.includes('In lúc 09:05 17/12/2026'), 'trang in ghi mien, thoi diem in');
 ok(escapeHtml(`a&b"c'`) === 'a&amp;b&quot;c&#39;', 'escapeHtml');
+
+// ---- giai đoạn 2–4: chuẩn hóa ----
+const raw2 = {
+  ...raw,
+  quan_ly: true,
+  la_thu_quy: true,
+  xem_bao_cao: true,
+  dot: { ...raw.dot, ma_ck: 'GH27', cong_bo: true, cong_bo_luc: '2027-04-20T10:00:00Z' },
+  dong: raw.dong.map((d, i) => ({ ...d, ma: i + 1 })),
+  quy: {
+    ton_dau: 1000000, thu_dinh: 300000, thu_cong_duc: 550000, tong_thu: 850000, thu_tien_mat: 300000,
+    thu_chuyen_khoan: 550000, tong_chi: 400000, chi_tien_mat: 400000, chi_chuyen_khoan: 0, so_nguoi_cong_duc: 2,
+    theo_hang_muc: [{ hang_muc: 'le_vat', so_tien: 400000, so_phieu: 1 }, { hang_muc: 'xang_xe', so_tien: 0, so_phieu: 0 }],
+    ton_cuoi: 1450000,
+  },
+  bao_cao_chi: [{ root_id: 'A', ho_ten: 'GỐC A', doi: 2, so_can_thu: 1, so_du: 1, phai_thu: 200000, da_thu: 200000, con_thieu: 0 }],
+  phieu_chi: [
+    { id: 'c1', so_phieu: 1, hang_muc: 'le_vat', noi_dung: 'Hương <hoa>', so_tien: 400000, hinh_thuc: 'tien_mat', ngay_chi: '2027-04-10', nguoi_nhan: 'Chợ', huy: false },
+    { id: 'c2', so_phieu: 2, hang_muc: 'an_uong', noi_dung: 'Ghi nhầm', so_tien: 999000, hinh_thuc: 'tien_mat', ngay_chi: '2027-04-10', huy: true },
+  ],
+  bang_vang: [
+    { member_id: '', ten: 'Người hảo tâm', so_tien: 500000, so_lan: 1, an_danh: true, ten_that: 'BÍ MẬT' },
+    { member_id: 'A1', ten: 'NGUYỄN VĂN AN', so_tien: 50000, so_lan: 1, an_danh: false, ten_that: 'không dùng' },
+  ],
+  bao: [{ id: 'b1', member_id: 'A1', ho_ten: 'NGUYỄN VĂN AN', so_tien: 200000, hinh_thuc: 'chuyen_khoan', trang_thai: 'la', phieu_ids: ['p1'] }],
+};
+const v2 = normalizeXemDot(raw2);
+ok(v2.dot.ma_ck === 'GH27' && v2.dot.cong_bo && v2.quan_ly && v2.la_thu_quy && v2.xem_bao_cao, 'chuan hoa dot moi, quyen quan ly');
+ok(v2.dong[1].ma === 2 && v.dong[0].ma === null, 'chuan hoa ma tung dong (thieu = null)');
+ok(v2.quy !== null && v2.quy.theo_hang_muc[1].hang_muc === 'khac' && v2.quy.ton_cuoi === 1450000, 'chuan hoa bao cao, hang muc la thanh khac');
+ok(v2.bang_vang[1].ten_that === '' && v2.bang_vang[0].ten_that === 'BÍ MẬT', 'ten that chi giu cho nguoi an danh');
+ok(v2.bao[0].trang_thai === 'cho' && v2.bao[0].phieu_ids[0] === 'p1', 'chuan hoa lan bao');
+ok(v.quy === null && !v.xem_bao_cao && v.bang_vang.length === 0 && v.bao.length === 0, 'khong co bao cao thi khong xem');
+ok(!normalizeXemDot({ ...raw2, quy: null }).xem_bao_cao, 'xem_bao_cao ma thieu so lieu thi coi nhu khong');
+ok(tenBangVang(v2.bang_vang[0]) === 'Người hảo tâm' && tenBangVang(v2.bang_vang[0], true) === 'Người hảo tâm (BÍ MẬT)'
+  && tenBangVang(v2.bang_vang[1], true) === 'NGUYỄN VĂN AN', 'ten tren bang vang');
+const kq = normalizeKetQuaSaoKe({ ghi: 2, loi: [{ i: 3, loi: 'x' }] });
+ok(kq.ghi === 2 && kq.loi[0].i === 3 && normalizeKetQuaSaoKe(null).loi.length === 0, 'chuan hoa ket qua sao ke');
+
+// ---- chuyển khoản ----
+const cd = normalizeCaiDat({ ngan_hang_bin: '970436', ngan_hang_ten: '', so_tai_khoan: '0123456789', chu_tai_khoan: 'NGUYEN VAN HOA', thu_quy: ['Hòa', ''] });
+const tk = taiKhoanQuy(cd);
+ok(tk !== null && tk.nganHang === 'Vietcombank' && cd.thu_quy.length === 1, 'tai khoan quy: ten ngan hang theo BIN');
+ok(taiKhoanQuy(normalizeCaiDat({})) === null && taiKhoanQuy(null) === null, 'chua dat tai khoan thi null');
+ok(noiDungCkDong(v2.dot, v2.dong[1]) === 'GH27 0002' && noiDungCkDong(v.dot, v.dong[1]) === '', 'noi dung chuyen khoan tung nguoi');
+const qr = chuoiVietQr(tk, 200000, 'GH27 0002');
+ok(qr.includes('0010A000000727') && qr.includes('5406200000') && qr.includes('0809GH27 0002')
+  && qr.endsWith(crc16Ccitt(qr.slice(0, -4))), 'chuoi VietQR co ngan hang, so tien, noi dung, CRC');
+ok(chuoiVietQr(null, 1, 'x') === '' && chuoiVietQr({ ...tk!, bin: '12' }, 1, 'x') === '', 'tai khoan sai thi khong ve QR');
+
+// ---- tin nhắn, trang in có mã chuyển khoản ----
+msg = tinNhanZalo(v2.dot, 'Chi', v2.dong, { kemTen: true, taiKhoan: tk });
+ok(msg.includes('1. Trần Thị Bé — còn 100.000 đ — ND: GH27 0003'), 'tin nhan: ma chuyen khoan canh ten ' + msg);
+ok(msg.includes('Chuyển khoản: Vietcombank — STK 0123456789 — NGUYEN VAN HOA.'), 'tin nhan: tai khoan quy');
+msg = tinNhanZalo(v2.dot, 'Chi', v2.dong, { kemTen: false, taiKhoan: tk });
+ok(msg.includes('GH27 + mã 4 số') && !msg.includes('ND: '), 'tin nhan khong kem ten: huong dan ma');
+ok(!tinNhanZalo(v2.dot, 'Chi', v2.dong, { kemTen: true }).includes('ND:'), 'chua co tai khoan thi khong ghi ma');
+const html2 = htmlInDanhSach(v2.dot, 'Chi A', v2.dong, { tenHo: 'Nguyễn', taiKhoan: tk });
+ok(html2.includes('<th>Mã CK</th>') && html2.includes('<td class="c ma">GH27 0004</td>') && html2.includes('<td colspan="5">'),
+  'trang in: cot ma chuyen khoan');
+ok(html2.includes('Vietcombank — STK 0123456789'), 'trang in: tai khoan quy');
+
+// ---- báo cáo thu chi, bảng vàng ----
+const bc = htmlBaoCao(v2.dot, { quy: v2.quy!, bao_cao_chi: v2.bao_cao_chi, phieu_chi: v2.phieu_chi, bang_vang: v2.bang_vang },
+  { tenHo: 'Nguyễn', thuQuy: 'Hòa', inLuc: new Date(2027, 3, 20, 8, 0) });
+ok(bc.startsWith('<!DOCTYPE html>') && bc.includes('Tồn quỹ cuối kỳ</td><td class="r">1.450.000</td>'), 'bao cao: ton cuoi');
+ok(bc.includes('Hương &lt;hoa&gt;') && !bc.includes('Ghi nhầm'), 'bao cao: thoat HTML, bo phieu chi da huy');
+ok(bc.includes('Người hảo tâm') && !bc.includes('BÍ MẬT'), 'bao cao khong lo ten nguoi an danh');
+ok(bc.includes('Chi GỐC A (đời 2)') && bc.includes('Thu công đức (2 người)'), 'bao cao: theo chi, so nguoi cong duc');
+ok(!htmlBaoCao(v2.dot, { quy: v2.quy!, bao_cao_chi: [], phieu_chi: [], bang_vang: v2.bang_vang }, { tenHo: 'N', kemBangVang: false })
+  .includes('Bảng vàng'), 'bao cao co the bo bang vang');
+const bv = htmlBangVang(v2.dot, v2.bang_vang, { tenHo: 'Nguyễn' });
+ok(bv.includes('Bảng vàng công đức') && bv.includes('550.000 đ') && !bv.includes('BÍ MẬT'), 'trang bang vang');
+const tbc = tinNhanBaoCao(v2.dot, v2.quy!, v2.bang_vang, { kemBangVang: true, ngay: new Date(2027, 3, 20) });
+ok(tbc.includes('Tồn quỹ đầu: 1.000.000 đ') && tbc.includes('- Lễ vật, hương hoa: 400.000 đ')
+  && tbc.includes('1. Người hảo tâm — 500.000 đ') && tbc.includes('Số liệu đến ngày 20/04/2027.') && !tbc.includes('BÍ MẬT'),
+  'tin nhan bao cao ' + tbc);
 
 console.log(`\n${pass} dat, ${fail} truot`);
 process.exit(fail ? 1 : 0);

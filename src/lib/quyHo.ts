@@ -4,13 +4,21 @@
 import { friendlyPermissionError } from './account';
 import { supabase } from './supabase';
 import {
+  normalizeCaiDat,
   normalizeDot,
+  normalizeKetQuaSaoKe,
   normalizeNhatKy,
+  normalizeTaiKhoan,
   normalizeXemDot,
+  type HangMuc,
   type HinhThuc,
+  type QuyCaiDat,
+  type QuyCaiDatInput,
   type QuyDot,
   type QuyDotInput,
+  type QuyKetQuaSaoKe,
   type QuyNhatKy,
+  type QuyTaiKhoan,
   type QuyXemDot,
 } from '../utils/quyHo';
 
@@ -45,6 +53,45 @@ export interface GhiThuInput {
   ghiChu: string;
   anDanh: boolean;
 }
+
+export interface GhiChiInput {
+  dotId: string;
+  hangMuc: HangMuc;
+  noiDung: string;
+  soTien: number;
+  hinhThuc: HinhThuc;
+  /** 'YYYY-MM-DD' */
+  ngayChi: string;
+  nguoiNhan: string;
+  ghiChu: string;
+}
+
+/** Một dòng sao kê đã ghép người, gửi quy_ghi_sao_ke. */
+export interface DongGhiSaoKe {
+  member_id: string;
+  dinh: number;
+  cong_duc: number;
+  /** 'YYYY-MM-DD' */
+  ngay: string;
+  noi_dung: string;
+  /** Khóa dòng sao kê (chống ghi trùng khi dán lại). */
+  khoa: string;
+}
+
+export interface BaoDongInput {
+  dotId: string;
+  memberId: string;
+  soTien: number;
+  hinhThuc: HinhThuc;
+  /** 'YYYY-MM-DD' */
+  ngay: string;
+  ghiChu: string;
+}
+
+export type XuLyBaoInput =
+  | { baoId: string; hanhDong: 'ghi'; soTienDinh: number; soTienCongDuc: number; ngay: string }
+  | { baoId: string; hanhDong: 'da_co'; phieuId: string }
+  | { baoId: string; hanhDong: 'tu_choi'; lyDo: string };
 
 export function createQuyApi(client: RpcClient | null) {
   async function call(fn: string, args: Record<string, unknown> = {}): Promise<unknown> {
@@ -105,6 +152,72 @@ export function createQuyApi(client: RpcClient | null) {
     },
     async huyPhieu(phieuId: string, lyDo: string) {
       await call('quy_huy_phieu', { p_phieu_id: phieuId, p_ly_do: lyDo });
+    },
+
+    // ---- Giai đoạn 2: phiếu chi, công bố, cài đặt, thủ quỹ ----
+    async ghiChi(x: GhiChiInput): Promise<{ id: string; so_phieu: number }> {
+      const r = (await call('quy_ghi_chi', {
+        p_dot_id: x.dotId,
+        p_hang_muc: x.hangMuc,
+        p_noi_dung: x.noiDung,
+        p_so_tien: x.soTien,
+        p_hinh_thuc: x.hinhThuc,
+        p_ngay_chi: x.ngayChi,
+        p_nguoi_nhan: x.nguoiNhan,
+        p_ghi_chu: x.ghiChu,
+      })) as Record<string, unknown> | null;
+      return { id: String(r?.id ?? ''), so_phieu: Number(r?.so_phieu ?? 0) };
+    },
+    async huyChi(phieuId: string, lyDo: string) {
+      await call('quy_huy_chi', { p_phieu_id: phieuId, p_ly_do: lyDo });
+    },
+    async congBo(dotId: string, congBo: boolean) {
+      await call('quy_cong_bo', { p_dot_id: dotId, p_cong_bo: congBo });
+    },
+    async layCaiDat(): Promise<QuyCaiDat> {
+      return normalizeCaiDat(await call('quy_lay_cai_dat'));
+    },
+    async luuCaiDat(x: QuyCaiDatInput) {
+      await call('quy_luu_cai_dat', { p_cai_dat: x });
+    },
+    async dsTaiKhoan(): Promise<QuyTaiKhoan[]> {
+      return normalizeTaiKhoan(await call('quy_ds_tai_khoan'));
+    },
+    async datThuQuy(userId: string, bat: boolean) {
+      await call('quy_dat_thu_quy', { p_user_id: userId, p_bat: bat });
+    },
+
+    // ---- Giai đoạn 3: ghi hàng loạt từ sao kê ----
+    async ghiSaoKe(dotId: string, dong: DongGhiSaoKe[]): Promise<QuyKetQuaSaoKe> {
+      return normalizeKetQuaSaoKe(await call('quy_ghi_sao_ke', { p_dot_id: dotId, p_dong: dong }));
+    },
+
+    // ---- Giai đoạn 4: thành viên tự báo đã đóng ----
+    async baoDong(x: BaoDongInput): Promise<string> {
+      return String(
+        await call('quy_bao_dong', {
+          p_dot_id: x.dotId,
+          p_member_id: x.memberId,
+          p_so_tien: x.soTien,
+          p_hinh_thuc: x.hinhThuc,
+          p_ngay: x.ngay,
+          p_ghi_chu: x.ghiChu,
+        }),
+      );
+    },
+    async rutBao(baoId: string) {
+      await call('quy_rut_bao', { p_bao_id: baoId });
+    },
+    async xuLyBao(x: XuLyBaoInput) {
+      await call('quy_xu_ly_bao', {
+        p_bao_id: x.baoId,
+        p_hanh_dong: x.hanhDong,
+        p_so_tien_dinh: x.hanhDong === 'ghi' ? x.soTienDinh : 0,
+        p_so_tien_cong_duc: x.hanhDong === 'ghi' ? x.soTienCongDuc : 0,
+        p_ngay: x.hanhDong === 'ghi' && x.ngay ? x.ngay : null,
+        p_phieu_id: x.hanhDong === 'da_co' ? x.phieuId : null,
+        p_ly_do: x.hanhDong === 'tu_choi' ? x.lyDo : '',
+      });
     },
   };
 }
