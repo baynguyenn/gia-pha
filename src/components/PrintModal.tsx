@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useDialog } from '../hooks/useDialog';
 import { X, Printer, Download, Search, BookOpen, Image as ImageIcon } from 'lucide-react';
 import type { AppSettings, Member } from '../types/genealogy';
 import { checkStatsConsistency, computeDataStats } from '../utils/dataRules.mjs';
@@ -112,6 +113,8 @@ function formatEditionDate(iso: string): string {
 }
 
 export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdmin, editorName = '', onEditorNameChange, onLogFinalExport, defaultBranchRootId }: Props) {
+  const titleId = useId();
+  const dialogProps = useDialog(open, { onClose, closeOnEsc: false, labelledBy: titleId });
   const [scopeKind, setScopeKind] = useState<PrintScopeKind>('poster');
   const [branchQuery, setBranchQuery] = useState('');
   const [printChoice, setPrintChoice] = useState<PrintChoice>('hard');
@@ -483,11 +486,12 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto"
+        {...dialogProps}
+        className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-3 border-b border-stone-200 sticky top-0 bg-white rounded-t-2xl z-10">
-          <h2 className="flex items-center gap-2 font-bold text-lg text-red-900">
+          <h2 id={titleId} className="flex items-center gap-2 font-bold text-lg text-red-900">
             <Printer className="w-5 h-5" /> In ấn gia phả
           </h2>
           <button

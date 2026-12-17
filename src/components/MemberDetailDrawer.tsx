@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { X, Users, Calendar, MapPin, Phone, ShieldCheck, Cake, Heart, Info, AlertTriangle, Clock, GitBranch, Pencil, UserPlus, HeartHandshake, BookOpen } from 'lucide-react';
 import type { Member, MemberChange, MemberMedia, MemberStory, PendingRequest, UserRole } from '../types/genealogy';
 import { MemberMediaSections } from './MemberMediaSections';
@@ -8,6 +8,7 @@ import { canRemindGio } from '../utils/gioReminder';
 import { confirmationStatusBadgeClass } from './ConfirmationPage';
 import { computeEldestSonIds, getFamilyRelations, getPersonSymbols } from '../utils/genealogyRules';
 import { SymbolBadges } from './SymbolBadges';
+import { useDialog } from '../hooks/useDialog';
 import { MemberHistorySection } from './ChangeHistory';
 import type { MemberChangesResult } from '../hooks/useGenealogyStore';
 
@@ -126,6 +127,15 @@ export function MemberDetailDrawer({
   // Lệnh 016: bấm nút vàng "Xác nhận" mới hiện ô gõ tên.
   const [askName, setAskName] = useState<null | 'confirm' | 'revoke'>(null);
   const [confirmError, setConfirmError] = useState('');
+  const branchLinkInputId = useId();
+  const [branchLinkManual, setBranchLinkManual] = useState('');
+  const titleId = useId();
+  const drawerDialog = useDialog(Boolean(member), { onClose, closeOnEsc: true, labelledBy: titleId });
+  const avatarDialog = useDialog(avatarZoom, {
+    onClose: () => setAvatarZoom(false),
+    closeOnEsc: true,
+    label: 'Ảnh đại diện phóng to',
+  });
   if (!member) return null;
   const nameForConfirm = confirmName.trim() || (role === 'admin' ? editorName.trim() : '');
   const runConfirmAction = async (action: 'confirm' | 'revoke') => {
@@ -239,11 +249,42 @@ export function MemberDetailDrawer({
         ? '#1c1917'
         : '#0369a1';
 
+  // Thông tin chi tiết: chỉ hiện ô có dữ liệu; ô trống gom thành một dòng
+  // "Chưa có: …" để biết còn thiếu gì mà không phải đọc cả cột gạch ngang.
+  // Vai trò, tình trạng đã ghi ở đầu bảng nên không nhắc lại.
+  const detailRows: [string, string][] = [
+    ['Tên khác', member.ten_khac || ''],
+    ['Năm sinh', member.nam_sinh || ''],
+    ...(member.trang_thai === 'da_mat'
+      ? ([
+          ['Ngày mất', member.ngay_mat || ''],
+          ['Ngày giỗ', member.ngay_gio_am ? `${member.ngay_gio_am} (âm lịch)` : ''],
+        ] as [string, string][])
+      : []),
+    ['Nghề nghiệp', member.nghe_nghiep || ''],
+    ['Nơi công tác', member.noi_cong_tac || ''],
+    ['Học vị', member.hoc_vi || ''],
+    ['Học hàm', member.hoc_ham || ''],
+    ['Giải thưởng', member.giai_thuong || ''],
+    ...(canSeeContact
+      ? ([
+          ['Địa chỉ', member.dia_chi || ''],
+          ['Số điện thoại', member.so_dien_thoai || ''],
+        ] as [string, string][])
+      : []),
+    ...(member.vai_tro === 'con_gai' || member.thong_tin_chong
+      ? ([['Thông tin nhà chồng', member.thong_tin_chong || '']] as [string, string][])
+      : []),
+    ['Ghi chú', member.ghi_chu || ''],
+  ];
+  const missingDetails = detailRows.filter(([, value]) => !value.trim()).map(([label]) => label);
+
   return (
     <div className="fixed inset-0 z-40" onClick={onClose}>
       <div className="absolute inset-0 bg-black/40" />
       <div
-        className="absolute right-0 top-0 h-full w-full max-w-md bg-white shadow-2xl overflow-y-auto"
+        {...drawerDialog}
+        className="absolute right-0 top-0 h-full w-full max-w-md bg-white shadow-2xl overflow-y-auto outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sticky top-0 z-20 px-5 py-5 pr-16 text-white shadow-md" style={{ background: avatarColor }}>
@@ -281,7 +322,7 @@ export function MemberDetailDrawer({
               </div>
             )}
             <div className="min-w-0">
-              <h2 className="font-display font-bold text-xl leading-tight truncate">{member.ho_ten}</h2>
+              <h2 id={titleId} className="font-display font-bold text-xl leading-tight truncate">{member.ho_ten}</h2>
               {member.ten_khac && (
                 <p className="text-base text-white/90 italic truncate" title={member.ten_khac}>
                   {member.ten_khac}
@@ -312,144 +353,25 @@ export function MemberDetailDrawer({
             </div>
           )}
 
-          {symbolNotes.length > 0 && (
-            <div className="rounded-xl border border-stone-200 bg-stone-50 p-3">
-              <div className="flex items-center gap-2 font-bold text-stone-900">
-                Ký hiệu <SymbolBadges symbols={symbols} />
-              </div>
-              <ul className="mt-1 space-y-0.5 text-stone-700">
-                {symbolNotes.map((n) => (
-                  <li key={n}>• {n}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          <div className="rounded-xl border border-stone-200 bg-stone-50 p-3">
-            <div className="flex flex-wrap items-center gap-2 font-bold text-stone-900">
-              Xác nhận cả họ
-              <span className={`px-2 py-0.5 rounded-full border text-sm font-bold ${confirmationStatusBadgeClass(member.xac_nhan)}`}>
-                {member.xac_nhan === 'da_xac_nhan' ? XAC_NHAN_LABELS.da_xac_nhan : XAC_NHAN_LABELS.chua}
-              </span>
-            </div>
-            <p className="mt-1 text-base text-stone-700 leading-relaxed">
-              {confirmedWho && <>{confirmedWho}{confirmTime ? ` — ${confirmTime}` : ''}. </>}
-              {untickReason && <>{untickReason}{confirmTime ? ` — ${confirmTime}` : ''}. </>}
-              {!confirmedWho &&
-                !untickReason &&
-                (isSharedAccount ? 'Chưa ai xác nhận. ' : 'Chưa ai xác nhận. Nút xác nhận ở cuối trang này. ')}
-              {!confirmationAvailable && ' Phần xác nhận chưa bật trên máy chủ, hãy báo Admin (trưởng họ).'}
-            </p>
-            {!isSharedAccount && (
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const url = `${window.location.origin}/xac-nhan/${encodeURIComponent(member.id)}`;
-                    try {
-                      await navigator.clipboard.writeText(url);
-                      setBranchLinkCopied(true);
-                      window.setTimeout(() => setBranchLinkCopied(false), 2000);
-                    } catch {
-                      window.prompt('Chép đường dẫn xác nhận theo chi của người này:', url);
-                    }
-                  }}
-                  className="px-3 py-1.5 rounded-lg border border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-900 text-base font-bold cursor-pointer"
-                >
-                  {branchLinkCopied ? 'Đã chép đường dẫn!' : 'Chép đường dẫn xác nhận của chi này'}
-                </button>
-              </div>
-            )}
-            {canRemindGio(member) && onToggleGioSelected && (
-              <label className="mt-3 flex items-start gap-2 rounded-lg bg-white border border-amber-200 px-3 py-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={gioSelected}
-                  onChange={(e) => onToggleGioSelected(member.id, e.target.checked)}
-                  className="mt-0.5 w-4 h-4 accent-red-800 cursor-pointer"
-                />
-                <span className="text-base">
-                  <strong className="text-stone-900">Nhắc giỗ người này cho riêng tôi</strong>
-                  <span className="block text-stone-600">
-                    Giỗ ngày {member.ngay_gio_am} (âm lịch). Lựa chọn này lưu trên máy bạn đang dùng.
-                    Muốn đưa vào lịch của điện thoại thì mở mục Lịch giỗ.
-                  </span>
-                </span>
-              </label>
-            )}
-            {member.trang_thai === 'da_mat' && onOpenVanKhan && (
-              <button
-                type="button"
-                onClick={() => onOpenVanKhan(member.id)}
-                className="mt-2 w-full px-3 py-2 rounded-lg border border-red-800/30 bg-red-50 hover:bg-red-100 text-red-900 text-base font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <BookOpen className="w-4 h-4" /> Văn khấn ngày giỗ (điền sẵn tên)
-              </button>
-            )}
-          </div>
-
-          {(mediaAvailable || storiesAvailable || role === 'admin') &&
-            onUploadAvatar &&
-            onRemoveAvatar &&
-            onAddPhotos &&
-            onUpdateCaption &&
-            onDeleteMedia &&
-            onSaveStory &&
-            onDeleteStory &&
-            showToast && (
-              <MemberMediaSections
-                member={member}
-                role={role}
-                readOnly={isSharedAccount}
-                media={media}
-                stories={stories}
-                mediaAvailable={mediaAvailable}
-                storiesAvailable={storiesAvailable}
-                onUploadAvatar={onUploadAvatar}
-                onRemoveAvatar={onRemoveAvatar}
-                onAddPhotos={onAddPhotos}
-                onUpdateCaption={onUpdateCaption}
-                onDeleteMedia={onDeleteMedia}
-                onSaveStory={onSaveStory}
-                onDeleteStory={onDeleteStory}
-                showToast={showToast}
-              />
-            )}
-
           <section>
             <h3 className="flex items-center gap-1.5 font-bold text-stone-900 mb-2">
               <Info className="w-4 h-4" /> Thông tin chi tiết
             </h3>
             <div className="space-y-1.5">
-              <InfoItem label="Tên khác" value={member.ten_khac || '—'} />
-              <InfoItem label="Năm sinh" value={member.nam_sinh || '—'} />
-              <InfoItem label="Ngày mất" value={member.ngay_mat || '—'} />
-              <InfoItem
-                label="Ngày giỗ"
-                value={member.ngay_gio_am ? `${member.ngay_gio_am} (âm lịch)` : '—'}
-              />
-              <InfoItem label="Tình trạng" value={TRANG_THAI_LABELS[member.trang_thai]} />
-              <InfoItem label="Vai trò" value={VAI_TRO_LABELS[member.vai_tro]} />
-              <InfoItem label="Nghề nghiệp" value={member.nghe_nghiep || '—'} />
-              <InfoItem label="Nơi công tác" value={member.noi_cong_tac || '—'} />
-              <InfoItem label="Học vị" value={member.hoc_vi || '—'} />
-              <InfoItem label="Học hàm" value={member.hoc_ham || '—'} />
-              <InfoItem label="Giải thưởng" value={member.giai_thuong || '—'} />
-              {canSeeContact ? (
-                <>
-                  <InfoItem label="Địa chỉ" value={member.dia_chi || '—'} />
-                  <InfoItem label="Số điện thoại" value={member.so_dien_thoai || '—'} />
-                </>
-              ) : (
+              {detailRows
+                .filter(([, value]) => value.trim())
+                .map(([label, value]) => (
+                  <InfoItem key={label} label={label} value={value} />
+                ))}
+              {!canSeeContact && (
                 <InfoItem
                   label="Địa chỉ, số điện thoại"
                   value="Được giữ kín (chỉ trưởng chi và Admin xem được)"
                 />
               )}
-              {(member.vai_tro === 'con_gai' || member.thong_tin_chong) && (
-                <InfoItem label="Thông tin nhà chồng" value={member.thong_tin_chong || '—'} />
+              {missingDetails.length > 0 && (
+                <p className="pt-1 text-stone-500">Chưa có: {missingDetails.join(', ')}.</p>
               )}
-              <InfoItem label="Ghi chú" value={member.ghi_chu || '—'} />
             </div>
           </section>
 
@@ -698,14 +620,153 @@ export function MemberDetailDrawer({
           </section>
 
 
-          {fetchMemberChanges && (
-            <MemberHistorySection
-              member={member}
-              role={role}
-              fetchMemberChanges={fetchMemberChanges}
-              onRestoreChange={onRestoreChange}
-            />
+          {((canRemindGio(member) && onToggleGioSelected) || (member.trang_thai === 'da_mat' && onOpenVanKhan)) && (
+            <div className="space-y-2">
+            {canRemindGio(member) && onToggleGioSelected && (
+              <label className="flex items-start gap-2 rounded-lg bg-amber-50/60 border border-amber-200 px-3 py-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={gioSelected}
+                  onChange={(e) => onToggleGioSelected(member.id, e.target.checked)}
+                  className="mt-0.5 w-5 h-5 shrink-0 accent-red-800 cursor-pointer"
+                />
+                <span className="text-base">
+                  <strong className="text-stone-900">Nhắc giỗ người này cho riêng tôi</strong>
+                  <span className="block text-stone-600">
+                    Giỗ ngày {member.ngay_gio_am} (âm lịch). Lựa chọn này lưu trên máy bạn đang dùng.
+                    Muốn đưa vào lịch của điện thoại thì mở mục Lịch giỗ.
+                  </span>
+                </span>
+              </label>
+            )}
+            {member.trang_thai === 'da_mat' && onOpenVanKhan && (
+              <button
+                type="button"
+                onClick={() => onOpenVanKhan(member.id)}
+                className="w-full px-3 py-2 rounded-lg border border-red-800/30 bg-red-50 hover:bg-red-100 text-red-900 text-base font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <BookOpen className="w-4 h-4" /> Văn khấn ngày giỗ (điền sẵn tên)
+              </button>
+            )}
+            </div>
           )}
+
+          <div className="flex flex-wrap gap-2 pb-2">
+            <button
+              type="button"
+              className="px-3 py-2 rounded-xl bg-red-800 hover:bg-red-900 text-white text-base font-bold flex items-center gap-1 cursor-pointer"
+              onClick={() => onOpenProposalModal(member, 'edit')}
+            >
+              <Pencil className="w-3.5 h-3.5" /> Đề xuất sửa
+            </button>
+            {member.vai_tro !== 'vo_dau' && (
+              <button
+                type="button"
+                className="px-3 py-2 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-base font-bold flex items-center gap-1 cursor-pointer"
+                onClick={() => onOpenProposalModal(member, 'add_child')}
+              >
+                <UserPlus className="w-3.5 h-3.5" /> Thêm con
+              </button>
+            )}
+            {member.vai_tro === 'xuat_dinh' && (
+              <button
+                type="button"
+                className="px-3 py-2 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-base font-bold flex items-center gap-1 cursor-pointer"
+                onClick={() => onOpenProposalModal(member, 'add_spouse')}
+              >
+                <HeartHandshake className="w-3.5 h-3.5" /> Thêm vợ
+              </button>
+            )}
+            <button
+              type="button"
+              className="px-3 py-2 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-base font-bold flex items-center gap-1 cursor-pointer"
+              onClick={() => onOpenKinshipFromMember(member)}
+            >
+              <Users className="w-3.5 h-3.5" /> Xem quan hệ
+            </button>
+            <button
+              type="button"
+              className="px-3 py-2 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-base font-bold flex items-center gap-1 cursor-pointer"
+              onClick={() => {
+                onFocusSubtree(member.id);
+                onClose();
+              }}
+            >
+              <GitBranch className="w-3.5 h-3.5" /> Xem riêng nhánh
+            </button>
+            {(canDirectEdit ?? role === 'admin') && (
+              <button
+                type="button"
+                className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-base font-bold flex items-center gap-1 cursor-pointer"
+                onClick={() => onOpenDirectAdminEdit(member)}
+              >
+                <Pencil className="w-3.5 h-3.5" /> Sửa trực tiếp {role === 'admin' ? '(Admin)' : '(Trưởng chi)'}
+              </button>
+            )}
+          </div>
+
+          <p className="flex items-start gap-1.5 text-base text-stone-500">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            {(canDirectEdit ?? role === 'admin')
+              ? 'Bạn được lưu thẳng thay đổi cho người này (có ghi vào lịch sử thay đổi). Người khác gửi đề xuất để bạn hoặc Admin duyệt.'
+              : isSharedAccount
+                ? 'Mọi thay đổi bạn gửi là đề xuất. Trưởng họ xem và cập nhật rồi mới hiện trên gia phả.'
+                : 'Mọi thay đổi bạn gửi là đề xuất. Trưởng chi hoặc Admin duyệt rồi mới hiện trên gia phả.'}
+          </p>
+          <div className="rounded-xl border border-stone-200 bg-stone-50 p-3">
+            <div className="flex flex-wrap items-center gap-2 font-bold text-stone-900">
+              Xác nhận cả họ
+              <span className={`px-2 py-0.5 rounded-full border text-sm font-bold ${confirmationStatusBadgeClass(member.xac_nhan)}`}>
+                {member.xac_nhan === 'da_xac_nhan' ? XAC_NHAN_LABELS.da_xac_nhan : XAC_NHAN_LABELS.chua}
+              </span>
+            </div>
+            <p className="mt-1 text-base text-stone-700 leading-relaxed">
+              {confirmedWho && <>{confirmedWho}{confirmTime ? ` — ${confirmTime}` : ''}. </>}
+              {untickReason && <>{untickReason}{confirmTime ? ` — ${confirmTime}` : ''}. </>}
+              {!confirmedWho &&
+                !untickReason &&
+                'Chưa ai xác nhận. '}
+              {!confirmationAvailable && ' Phần xác nhận chưa bật trên máy chủ, hãy báo Admin (trưởng họ).'}
+            </p>
+            {!isSharedAccount && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const url = `${window.location.origin}/xac-nhan/${encodeURIComponent(member.id)}`;
+                    try {
+                      await navigator.clipboard.writeText(url);
+                      setBranchLinkManual('');
+                      setBranchLinkCopied(true);
+                      window.setTimeout(() => setBranchLinkCopied(false), 2000);
+                    } catch {
+                      // Trình duyệt không cho chép tự động: hiện ô chứa sẵn
+                      // đường dẫn (đã bôi đen) để người dùng tự chép.
+                      setBranchLinkManual(url);
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-lg border border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-900 text-base font-bold cursor-pointer"
+                >
+                  {branchLinkCopied ? 'Đã chép đường dẫn!' : 'Chép đường dẫn xác nhận của chi này'}
+                </button>
+                {branchLinkManual && (
+                  <div className="w-full">
+                    <label htmlFor={branchLinkInputId} className="block text-stone-600">
+                      Máy không cho chép tự động. Giữ ngón tay (hoặc bấm Ctrl+C) để chép đường dẫn:
+                    </label>
+                    <input
+                      id={branchLinkInputId}
+                      readOnly
+                      autoFocus
+                      value={branchLinkManual}
+                      onFocus={(e) => e.currentTarget.select()}
+                      className="mt-1 w-full px-3 py-2 rounded-lg border border-amber-400 bg-white text-base"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
           {onConfirmMember && isSharedAccount && member.xac_nhan !== 'da_xac_nhan' && (
             <p className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-base text-stone-700">
@@ -816,80 +877,68 @@ export function MemberDetailDrawer({
             </div>
           )}
 
-          <div className="flex flex-wrap gap-2 pb-2">
-            <button
-              type="button"
-              className="px-3 py-2 rounded-xl bg-red-800 hover:bg-red-900 text-white text-base font-bold flex items-center gap-1 cursor-pointer"
-              onClick={() => onOpenProposalModal(member, 'edit')}
-            >
-              <Pencil className="w-3.5 h-3.5" /> Đề xuất sửa
-            </button>
-            {member.vai_tro !== 'vo_dau' && (
-              <button
-                type="button"
-                className="px-3 py-2 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-base font-bold flex items-center gap-1 cursor-pointer"
-                onClick={() => onOpenProposalModal(member, 'add_child')}
-              >
-                <UserPlus className="w-3.5 h-3.5" /> Thêm con
-              </button>
-            )}
-            {member.vai_tro === 'xuat_dinh' && (
-              <button
-                type="button"
-                className="px-3 py-2 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-base font-bold flex items-center gap-1 cursor-pointer"
-                onClick={() => onOpenProposalModal(member, 'add_spouse')}
-              >
-                <HeartHandshake className="w-3.5 h-3.5" /> Thêm vợ
-              </button>
-            )}
-            <button
-              type="button"
-              className="px-3 py-2 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-base font-bold flex items-center gap-1 cursor-pointer"
-              onClick={() => onOpenKinshipFromMember(member)}
-            >
-              <Users className="w-3.5 h-3.5" /> Xem quan hệ
-            </button>
-            <button
-              type="button"
-              className="px-3 py-2 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-base font-bold flex items-center gap-1 cursor-pointer"
-              onClick={() => {
-                onFocusSubtree(member.id);
-                onClose();
-              }}
-            >
-              <GitBranch className="w-3.5 h-3.5" /> Xem riêng nhánh
-            </button>
-            {(canDirectEdit ?? role === 'admin') && (
-              <button
-                type="button"
-                className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-base font-bold flex items-center gap-1 cursor-pointer"
-                onClick={() => onOpenDirectAdminEdit(member)}
-              >
-                <Pencil className="w-3.5 h-3.5" /> Sửa trực tiếp {role === 'admin' ? '(Admin)' : '(Trưởng chi)'}
-              </button>
-            )}
-          </div>
+          {symbolNotes.length > 0 && (
+            <div className="rounded-xl border border-stone-200 bg-stone-50 p-3">
+              <div className="flex items-center gap-2 font-bold text-stone-900">
+                Ký hiệu <SymbolBadges symbols={symbols} />
+              </div>
+              <ul className="mt-1 space-y-0.5 text-stone-700">
+                {symbolNotes.map((n) => (
+                  <li key={n}>• {n}</li>
+                ))}
+              </ul>
+            </div>
+          )}
 
-          <p className="flex items-start gap-1.5 text-base text-stone-500 pb-4">
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-            {(canDirectEdit ?? role === 'admin')
-              ? 'Bạn được lưu thẳng thay đổi cho người này (có ghi vào lịch sử thay đổi). Người khác gửi đề xuất để bạn hoặc Admin duyệt.'
-              : isSharedAccount
-                ? 'Mọi thay đổi bạn gửi là đề xuất. Trưởng họ xem và cập nhật rồi mới hiện trên gia phả.'
-                : 'Mọi thay đổi bạn gửi là đề xuất. Trưởng chi hoặc Admin duyệt rồi mới hiện trên gia phả.'}
-          </p>
+          {(mediaAvailable || storiesAvailable || role === 'admin') &&
+            onUploadAvatar &&
+            onRemoveAvatar &&
+            onAddPhotos &&
+            onUpdateCaption &&
+            onDeleteMedia &&
+            onSaveStory &&
+            onDeleteStory &&
+            showToast && (
+              <MemberMediaSections
+                member={member}
+                role={role}
+                readOnly={isSharedAccount}
+                media={media}
+                stories={stories}
+                mediaAvailable={mediaAvailable}
+                storiesAvailable={storiesAvailable}
+                onUploadAvatar={onUploadAvatar}
+                onRemoveAvatar={onRemoveAvatar}
+                onAddPhotos={onAddPhotos}
+                onUpdateCaption={onUpdateCaption}
+                onDeleteMedia={onDeleteMedia}
+                onSaveStory={onSaveStory}
+                onDeleteStory={onDeleteStory}
+                showToast={showToast}
+              />
+            )}
+
+          {fetchMemberChanges && (
+            <MemberHistorySection
+              member={member}
+              role={role}
+              fetchMemberChanges={fetchMemberChanges}
+              onRestoreChange={onRestoreChange}
+            />
+          )}
         </div>
       </div>
 
       {avatarZoom && avatarUrl && (
         <div
-          className="fixed inset-0 z-[70] bg-black/90 flex flex-col items-center justify-center p-4"
+          {...avatarDialog}
+          className="fixed inset-0 z-[70] bg-black/90 flex flex-col items-center justify-center p-4 outline-none"
           onClick={() => setAvatarZoom(false)}
         >
           <button
             type="button"
             aria-label="Đóng"
-            className="w-11 h-11 flex items-center justify-center rounded-lg hover:bg-stone-100 cursor-pointer shrink-0"
+            className="w-11 h-11 flex items-center justify-center rounded-lg text-white hover:bg-white/20 cursor-pointer shrink-0"
             onClick={() => setAvatarZoom(false)}
           >
             <X className="w-6 h-6" />

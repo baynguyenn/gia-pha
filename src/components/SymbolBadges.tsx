@@ -68,14 +68,29 @@ export function SymbolBadges({ symbols }: { symbols: PersonSymbols }) {
 }
 
 /** Bảng chú giải ký hiệu — đặt ở đầu cây (khi mở rộng phần đầu) và đầu bản in. */
-export function SymbolLegend() {
+// Màu ký hiệu trên nền sáng (bảng "Hướng dẫn hiển thị" trên điện thoại):
+// màu gốc dành cho nền đỏ sẫm của đầu trang, đặt lên nền trắng thì quá nhạt.
+const LIGHT_SYMBOL_CLS: Record<string, string> = {
+  'text-amber-300': 'text-amber-800',
+  'text-red-400': 'text-red-700',
+  'text-sky-400': 'text-sky-700',
+};
+
+export function SymbolLegend({ tone = 'dark' }: { tone?: 'dark' | 'light' }) {
+  const light = tone === 'light';
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-amber-100/90">
-      <span className="font-bold text-amber-200">Ký hiệu:</span>
+    <div
+      className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${
+        light ? 'text-xs text-stone-800' : 'text-[11px] text-amber-100/90'
+      }`}
+    >
+      <span className={`font-bold ${light ? 'text-red-900' : 'text-amber-200'}`}>Ký hiệu:</span>
       {SYMBOL_LEGEND.map((item) => (
         <span key={item.label} className="inline-flex items-center gap-1">
           <span
-            className={`inline-flex items-center justify-center w-4 h-4 rounded border border-amber-300/60 bg-white/10 font-bold text-[10px] ${item.cls ?? ''}`}
+            className={`inline-flex items-center justify-center w-4 h-4 rounded border font-bold text-[10px] ${
+              light ? 'border-amber-300 bg-amber-50' : 'border-amber-300/60 bg-white/10'
+            } ${(light && item.cls ? LIGHT_SYMBOL_CLS[item.cls] : undefined) ?? item.cls ?? ''}`}
           >
             {item.symbol}
           </span>

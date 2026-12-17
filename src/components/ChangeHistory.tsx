@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useId, useState } from 'react';
+import { useDialog } from '../hooks/useDialog';
 import { History, RotateCcw, X } from 'lucide-react';
 import {
   CHANGE_SOURCE_LABELS,
@@ -200,6 +201,8 @@ export const ChangeHistoryModal: React.FC<ModalProps> = ({
   const [source, setSource] = useState('');
   const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [rows, setRows] = useState<MemberChange[]>([]);
+  const titleId = useId();
+  const dialogProps = useDialog(open, { onClose, closeOnEsc: true, labelledBy: titleId });
 
   const load = useCallback(async () => {
     setState('loading');
@@ -229,10 +232,10 @@ export const ChangeHistoryModal: React.FC<ModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-5 backdrop-blur-[1px]">
-      <div className="bg-[#fdfaf3] w-full max-w-3xl max-h-[92vh] rounded-2xl shadow-2xl border border-amber-900/20 flex flex-col overflow-hidden">
+      <div {...dialogProps} className="bg-[#fdfaf3] w-full max-w-3xl max-h-[92vh] rounded-2xl shadow-2xl border border-amber-900/20 flex flex-col overflow-hidden outline-none">
         <div className="px-5 py-3.5 bg-gradient-to-r from-stone-900 to-red-900 text-white flex items-center justify-between">
           <div>
-            <h2 className="text-base font-bold flex items-center gap-2">
+            <h2 id={titleId} className="text-base font-bold flex items-center gap-2">
               <History className="w-5 h-5 text-amber-300" /> Lịch sử thay đổi
             </h2>
             <p className="text-xs text-amber-200/90">

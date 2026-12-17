@@ -182,8 +182,8 @@ function buildEmail(
     'Kính gửi Admin (trưởng họ),',
     '',
     due.length === 1
-      ? 'Gia phả dòng tộc xin nhắc ngày giỗ sắp tới:'
-      : `Gia phả dòng tộc xin nhắc ${due.length} ngày giỗ sắp tới:`,
+      ? 'Gia phả Đại tộc Nguyễn Văn xin nhắc ngày giỗ sắp tới:'
+      : `Gia phả Đại tộc Nguyễn Văn xin nhắc ${due.length} ngày giỗ sắp tới:`,
     '',
     ...lines,
     '',
@@ -358,7 +358,7 @@ export async function GET(request: Request): Promise<Response> {
 
   // 7. Gửi 1 email cho tất cả lần giỗ tới mốc nhắc.
   const { subject, text } = buildEmail(due, today, unreadable, siteLink(), mocs);
-  const from = process.env.REMINDER_FROM_EMAIL || 'Gia phả dòng tộc <onboarding@resend.dev>';
+  const from = process.env.REMINDER_FROM_EMAIL || 'Gia phả Đại tộc Nguyễn Văn <onboarding@resend.dev>';
   try {
     const sendRes = await fetch('https://api.resend.com/emails', {
       method: 'POST',

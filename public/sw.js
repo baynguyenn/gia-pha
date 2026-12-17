@@ -1,7 +1,8 @@
 // Service worker: giúp cài trang như một ứng dụng và mở lại nhanh hơn.
 // Chỉ lưu tạm các tệp giao diện của chính trang này. Dữ liệu gia phả
 // (Supabase) và /api/ luôn đi thẳng lên mạng, không bao giờ lưu ở đây.
-const CACHE_NAME = 'gia-pha-v2';
+// v3: đổi ảnh biển tên gia phả (12/2026); đổi số để máy đã cài bỏ ảnh cũ.
+const CACHE_NAME = 'gia-pha-v3';
 const APP_SHELL = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {

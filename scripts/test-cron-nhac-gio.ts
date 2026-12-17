@@ -386,7 +386,7 @@ async function main(): Promise<void> {
   );
   check(
     'nội dung thư: lời chào, ngày hôm nay (dương + âm), lưu ý ô ngày giỗ chưa đọc được, chữ ký tự động',
-    mail.text.startsWith('Kính gửi Admin (trưởng họ),\n\nGia phả dòng tộc xin nhắc 4 ngày giỗ sắp tới:\n\n- ') &&
+    mail.text.startsWith('Kính gửi Admin (trưởng họ),\n\nGia phả Đại tộc Nguyễn Văn xin nhắc 4 ngày giỗ sắp tới:\n\n- ') &&
       mail.text.includes('\nHôm nay là Thứ Hai, ngày 24/8/2026 dương lịch, tức ngày 12/7 âm lịch.\n') &&
       mail.text.includes('Lưu ý: còn 1 người có ngày giỗ ghi chưa đúng dạng nên chưa được nhắc. Admin (trưởng họ) mở mục') &&
       mail.text.includes('mỗi ngày giỗ được nhắc khi còn 3, 1 ngày và sáng ngày giỗ.') &&

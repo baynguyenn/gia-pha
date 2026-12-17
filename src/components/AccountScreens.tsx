@@ -6,13 +6,14 @@ import { Clock, KeyRound, Lock, LogOut, Mail, RefreshCw, UserRound } from 'lucid
 import type { AccountInfo } from '../types/genealogy';
 import { accountLoginLabel, isValidEmail } from '../lib/account';
 import { PasswordInput } from './PasswordInput';
+import { SITE_TITLE_SENTENCE } from '../siteTitle';
 
 const AuthShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="min-h-dvh w-screen flex flex-col items-center justify-center bg-[#f7ead0] text-stone-900 px-4 py-8">
     <div className="relative w-full max-w-xl">
       <img
         src="/images/ui-title-banner.png"
-        alt="Gia phả dòng tộc"
+        alt={SITE_TITLE_SENTENCE}
         className="w-full h-auto rounded-xl shadow-lg border-2 border-amber-700/40"
       />
     </div>
@@ -159,7 +160,8 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
 
   return (
     <AuthShell>
-      <h1 className="font-display font-bold text-xl text-red-900 text-center">Gia phả dòng tộc</h1>
+      {/* Tên gia phả đã ghi trên ảnh biển ngay trên (alt cùng tên). */}
+      <h1 className="font-display font-bold text-xl text-red-900 text-center">Đăng nhập</h1>
       <p className="mt-2 text-sm text-stone-600 leading-relaxed text-center">
         {sharedEnabled
           ? 'Gia phả chỉ dành cho người trong họ. Con cháu vào bằng mật khẩu dùng chung do trưởng họ gửi.'

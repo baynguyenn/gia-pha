@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useId, useMemo } from 'react';
+import { useDialog } from '../hooks/useDialog';
 import { X, BarChart3 } from 'lucide-react';
 import type { Member } from '../types/genealogy';
 import { isMartyr } from '../utils/dataRules.mjs';
@@ -19,6 +20,8 @@ function martyrYears(m: Member): string {
 }
 
 export function StatisticsModal({ open, onClose, members }: Props) {
+  const titleId = useId();
+  const dialogProps = useDialog(open, { onClose, closeOnEsc: true, labelledBy: titleId });
   const stats = useMemo(() => {
     const byGeneration = new Map<number, { xuat_dinh: number; vo_dau: number; con_gai: number }>();
     let total = 0;
@@ -56,11 +59,12 @@ export function StatisticsModal({ open, onClose, members }: Props) {
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[88vh] overflow-y-auto"
+        {...dialogProps}
+        className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[88vh] overflow-y-auto outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-3 border-b border-stone-200 sticky top-0 bg-white rounded-t-2xl">
-          <h2 className="flex items-center gap-2 font-bold text-lg text-red-900">
+          <h2 id={titleId} className="flex items-center gap-2 font-bold text-lg text-red-900">
             <BarChart3 className="w-5 h-5" /> Thống kê gia phả
           </h2>
           <button

@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
+import { useDialog } from '../hooks/useDialog';
 import { BookOpen, Calendar, ChevronDown, ChevronUp, Flame, Search, X } from 'lucide-react';
 import { Member } from '../types/genealogy';
 import { buildLunarAnniversaryCalendar, LUNAR_MONTH_NAMES } from '../utils/genealogyRules';
@@ -46,6 +47,8 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
   tenHo = '',
   onOpenVanKhan,
 }) => {
+  const titleId = useId();
+  const dialogProps = useDialog(open, { onClose, closeOnEsc: true, labelledBy: titleId });
   const [tab, setTab] = useState<LunarCalendarTab>(initialTab);
   useEffect(() => {
     if (open) setTab(initialTab);
@@ -93,13 +96,13 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-3 sm:p-6 backdrop-blur-[1px]">
-      <div className="bg-[#fdfaf3] w-full max-w-4xl max-h-[90vh] rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden flex flex-col">
+      <div {...dialogProps} className="bg-[#fdfaf3] w-full max-w-4xl max-h-[90vh] rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden flex flex-col outline-none">
         {/* Header */}
         <div className="px-5 py-4 bg-gradient-to-r from-red-900 via-red-800 to-amber-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <Flame className="w-6 h-6 text-amber-300" />
             <div>
-              <h2 className="text-lg font-bold">{tab === 'gio' ? 'Lịch giỗ âm lịch' : 'Các ngày cúng trong năm'}</h2>
+              <h2 id={titleId} className="text-lg font-bold">{tab === 'gio' ? 'Lịch giỗ âm lịch' : 'Các ngày cúng trong năm'}</h2>
               <p className="text-xs text-amber-100/90">
                 {tab === 'gio'
                   ? `Tổng hợp ${totalWithLunar} ngày giỗ Âm lịch từ Tháng Giêng → Tháng Chạp`

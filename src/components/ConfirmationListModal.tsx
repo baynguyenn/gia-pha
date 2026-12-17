@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
+import { useDialog } from '../hooks/useDialog';
 import { Search, ShieldCheck, X } from 'lucide-react';
 import type { Member } from '../types/genealogy';
 import { confirmerLabel, untickNote } from '../utils/confirmation';
@@ -20,6 +21,8 @@ interface Props {
 export function ConfirmationListModal({ open, members, onOpenMember, onClose }: Props) {
   const [filter, setFilter] = useState<'da' | 'chua'>('da');
   const [query, setQuery] = useState('');
+  const titleId = useId();
+  const dialogProps = useDialog(open, { onClose, closeOnEsc: true, labelledBy: titleId });
 
   const confirmed = useMemo(
     () =>
@@ -41,11 +44,12 @@ export function ConfirmationListModal({ open, members, onOpenMember, onClose }: 
   return (
     <div className="fixed inset-0 z-[60] bg-black/50 flex items-end sm:items-center justify-center" onClick={onClose}>
       <div
-        className="bg-white w-full sm:max-w-2xl max-h-[92dvh] rounded-t-2xl sm:rounded-2xl shadow-xl flex flex-col"
+        {...dialogProps}
+        className="bg-white w-full sm:max-w-2xl max-h-[92dvh] rounded-t-2xl sm:rounded-2xl shadow-xl flex flex-col outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sticky top-0 z-10 bg-white flex items-center justify-between px-4 py-3 border-b border-stone-200">
-          <h2 className="flex items-center gap-2 font-extrabold text-lg text-red-900">
+          <h2 id={titleId} className="flex items-center gap-2 font-extrabold text-lg text-red-900">
             <ShieldCheck className="w-5 h-5 text-emerald-700" />
             Xác nhận: {confirmed.length} / {members.length}
           </h2>

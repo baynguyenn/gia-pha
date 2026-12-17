@@ -7,6 +7,7 @@
 // tháng thiếu dời về 29 như phong tục cúng giỗ (khớp upcomingAnniversaries).
 import type { Member } from '../types/genealogy';
 import { formatGioAm, gioSolarDate, parseGioAm, solarToLunar, type GioAm } from './lunar';
+import { SITE_TITLE_SENTENCE } from '../siteTitle';
 
 // Giữ tên xuất cũ: nơi khác vẫn import parseGioAm từ file này.
 export { parseGioAm };
@@ -201,7 +202,7 @@ export function googleCalendarGioUrl(
     dates: `${yyyymmdd(solar)}/${yyyymmdd(plusDays(solar, 1))}`,
     details:
       `Ngày giỗ Âm lịch ${gioLunarText(member)} của ${member.ho_ten} (Đời ${member.doi}) — ` +
-      `Gia phả dòng tộc. Nhắc giỗ: khi lưu sự kiện này, đặt thông báo ${describeGioMocs(mocs)}.`,
+      `${SITE_TITLE_SENTENCE}. Nhắc giỗ: khi lưu sự kiện này, đặt thông báo ${describeGioMocs(mocs)}.`,
     ctz: 'Asia/Ho_Chi_Minh',
   });
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
@@ -293,7 +294,7 @@ export function buildGioIcs(
         `DTEND;VALUE=DATE:${yyyymmdd(plusDays(solar, 1))}`,
         `SUMMARY:${icsEscape(gioEventTitle(member))}`,
         `DESCRIPTION:${icsEscape(
-          `Ngày giỗ Âm lịch ${gioLunarText(member)} của ${member.ho_ten} (Đời ${member.doi}) — Gia phả dòng tộc.`,
+          `Ngày giỗ Âm lịch ${gioLunarText(member)} của ${member.ho_ten} (Đời ${member.doi}) — ${SITE_TITLE_SENTENCE}.`,
         )}`,
         ...alarmMocs.flatMap((moc) => [
           'BEGIN:VALARM',

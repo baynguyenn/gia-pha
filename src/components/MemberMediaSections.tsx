@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useDialog } from '../hooks/useDialog';
 import {
   BookOpen,
   Camera,
@@ -260,8 +261,12 @@ function Lightbox({
 }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(photo.caption);
+  // Esc đóng ảnh, trừ lúc đang gõ chú thích (tránh mất chữ).
+  const dialogProps = useDialog(true, { onClose, closeOnEsc: !editing, label: 'Xem ảnh phóng to' });
   return (
     <div className="fixed inset-0 z-[60] bg-black/85 flex flex-col items-center justify-center p-4" onClick={onClose}>
+      {/* Ảnh không có khung riêng: bọc nút đóng, ảnh, chú thích vào một khung để làm hộp thoại. */}
+      <div {...dialogProps} className="w-full flex flex-col items-center outline-none">
       <button
         type="button"
         aria-label="Đóng"
@@ -328,6 +333,7 @@ function Lightbox({
             )}
           </>
         )}
+      </div>
       </div>
     </div>
   );
