@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Smartphone,
   Users,
+  Wallet,
   Wifi,
   WifiOff,
   Wrench,
@@ -48,6 +49,7 @@ import {
 } from './components/AccountScreens';
 import { hasLegacyPasswordLogin } from './lib/loginAccounts';
 import { AccountsModal } from './components/AccountsModal';
+import { QuyHoModal } from './components/QuyHoModal';
 import { EditorIdentityContext } from './lib/editorIdentity';
 import type { FinalExportReason } from './components/FinalExportSection';
 import { SymbolLegend } from './components/SymbolBadges';
@@ -59,6 +61,9 @@ import { isMartyr } from './utils/dataRules.mjs';
 import { foldVietnamese, matchesWords, searchWords } from './utils/textSearch';
 import { motherConfirmNote } from './utils/motherProposal';
 import { daysLeftLabel, upcomingAnniversaries } from './utils/lunar';
+
+/** Thành viên thường: không quản lý chi nào (sổ quỹ chỉ cho xem). */
+const NO_BRANCH: Set<string> = new Set();
 
 export function App() {
   const store = useGenealogyStore();
@@ -120,6 +125,7 @@ export function App() {
   const [lunarModalOpen, setLunarModalOpen] = useState(false);
   const [statsModalOpen, setStatsModalOpen] = useState(false);
   const [printModalOpen, setPrintModalOpen] = useState(false);
+  const [quyHoOpen, setQuyHoOpen] = useState(false);
   const [kinshipModalOpen, setKinshipModalOpen] = useState(false);
   const [kinshipInitialMember, setKinshipInitialMember] = useState<Member | null>(null);
   const [approvalModalOpen, setApprovalModalOpen] = useState(false);
@@ -792,6 +798,19 @@ export function App() {
               <span className="hidden sm:inline">In ấn</span>
             </button>
 
+            {/* Sổ quỹ họ (migration 101): ai đã được duyệt cũng xem; Admin, trưởng chi ghi thu */}
+            {store.isSupabaseConfigured && (
+              <button
+                type="button"
+                onClick={() => setQuyHoOpen(true)}
+                className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
+                title="Quỹ họ — thu đóng góp giỗ họ theo từng chi"
+              >
+                <Wallet className="w-3.5 h-3.5 text-amber-300" />
+                <span className="hidden sm:inline">Quỹ họ</span>
+              </button>
+            )}
+
             {/* Automatic Kinship Calculator */}
             <button
               type="button"
@@ -1463,6 +1482,19 @@ export function App() {
             onClose={() => setDirectEditState({ open: false, member: null, isNew: false })}
           />
         </>
+      )}
+
+      {store.isSupabaseConfigured && (
+        <QuyHoModal
+          open={quyHoOpen}
+          onClose={() => setQuyHoOpen(false)}
+          members={store.members}
+          isAdmin={store.role === 'admin'}
+          branchIds={store.role === 'admin' ? null : store.isTruongChi ? store.branchIds : NO_BRANCH}
+          myName={store.account?.ho_ten?.trim() || store.editorName}
+          tenHo={store.settings.ten_ho?.trim() || ''}
+          showToast={store.showToast}
+        />
       )}
 
       {store.canManageAccounts && (

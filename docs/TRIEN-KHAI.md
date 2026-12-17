@@ -238,7 +238,8 @@ Cách khuyên dùng: **khôi phục vào một project Supabase mới**.
 
 1. Tạo project Supabase mới.
 2. Trong **SQL Editor** chạy `supabase/schema.sql`, rồi
-   `supabase/migrations/100_tai_khoan_ca_nhan.sql` (như cài mới).
+   `supabase/migrations/100_tai_khoan_ca_nhan.sql`, rồi
+   `supabase/migrations/101_quy_ho.sql` (như cài mới).
 3. Cài `psql` trên máy (bản 15 trở lên), lấy chuỗi kết nối Session pooler của
    project **mới**.
 4. Giải nén file `...-chi-du-lieu.sql.gz` thành `.sql`, rồi chạy (một lệnh,
@@ -301,7 +302,12 @@ Thử trên bản `https://<ten>.vercel.app`:
     nghề nghiệp một người, máy kia thấy đổi trong vài giây mà không cần tải
     lại trang. Admin sửa SĐT một người: SĐT trên máy Admin vẫn đúng sau vài
     giây. Không thấy cập nhật thì báo lại để kiểm tra quyền realtime theo cột.
-13. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
+13. **Quỹ họ** ([QUY-HO.md](QUY-HO.md)): Admin tạo một đợt tên "THỬ", thấy
+    danh sách tự lập theo chi. Trưởng chi chỉ thấy chi mình, ghi thu được,
+    hủy được phiếu mình ghi. Thành viên chỉ thấy tổng cả họ và nhà mình.
+    Đợt đã có phiếu (kể cả phiếu đã hủy) không xóa được: thử xong thì hủy hết
+    phiếu rồi chốt đợt thử. Chưa ghi phiếu nào thì xóa được.
+14. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
     dụng Gmail, chuỗi kết nối database) không có trong repo, chat, hay ảnh chụp
     màn hình đã gửi người khác.
 

@@ -147,12 +147,14 @@ nguyên, không đưa vào `npm test`.
 ### Cài phần mở rộng lên Supabase
 
 1. SQL Editor: chạy `supabase/schema.sql` (nếu chưa), rồi
-   `supabase/migrations/100_tai_khoan_ca_nhan.sql`.
+   `supabase/migrations/100_tai_khoan_ca_nhan.sql`, rồi
+   `supabase/migrations/101_quy_ho.sql` (sổ quỹ họ).
 2. Authentication → Sign In / Providers: **bật** "Allow new users to sign up"
    (khác README gốc), bật Google; người lạ đăng nhập chỉ thấy màn chờ duyệt.
 3. Người làm Admin đăng nhập app một lần, rồi trong SQL Editor chạy:
    `select public.bootstrap_admin('email-cua-admin');`
-4. Mỗi lần chạy lại `schema.sql` phải chạy lại file migration.
+4. Mỗi lần chạy lại `schema.sql` phải chạy lại hai file migration theo thứ
+   tự 100 rồi 101.
 
 ## 4b. Đăng nhập (giai đoạn 2 — đã làm, chưa chạy với Supabase thật)
 
@@ -218,6 +220,13 @@ sau triển khai), `.github/workflows/sao-luu.yml` (pg_dump hằng tuần, giữ
 ngày, cần secret `SUPABASE_DB_URL`), `docs/HUONG-DAN-TRUONG-CHI.md`.
 
 Test thêm: `scripts/test-pham-vi-chi.ts` (31 kiểm tra), `scripts/test-in-pham-vi.ts`.
+
+## 4d. Quỹ họ, giai đoạn 1 (code xong, chưa chạy với Supabase thật)
+
+Thu đóng góp giỗ họ theo từng chi: đợt thu, danh sách phải thu tự lập từ cây
+(theo suất đinh hoặc theo hộ, tuổi bắt đầu, tuổi miễn), trưởng chi ghi thu,
+phiếu chỉ hủy chứ không sửa / xóa, nhật ký, in A4 và soạn tin Zalo theo chi.
+Chi tiết quy tắc, quyền, lộ trình các giai đoạn sau: [QUY-HO.md](QUY-HO.md).
 
 ## 5. Thay đổi giao diện
 
@@ -290,6 +299,8 @@ GitHub).
 | 4 (code xong, chờ chạy với Supabase thật) | Duyệt theo chi, danh tính người gửi, sửa theo phạm vi | |
 | 5 (xong) | In theo chi / theo đời | |
 | 6 (tài liệu, sao lưu, hướng dẫn xong; chờ bạn triển khai: [TRIEN-KHAI.md](TRIEN-KHAI.md)) | Triển khai Vercel, SMTP, sao lưu, hướng dẫn trưởng chi ([HUONG-DAN-TRUONG-CHI.md](HUONG-DAN-TRUONG-CHI.md)) | Tài khoản Vercel, Gmail riêng |
+| Quỹ họ 1 (code xong, chờ chạy với Supabase thật) | Đợt thu giỗ họ, danh sách theo chi, ghi thu, in, tin Zalo ([QUY-HO.md](QUY-HO.md)) | Chốt mức đóng, cách tính với họ |
+| Quỹ họ 2–4 | Phiếu chi, báo cáo công khai, QR chuyển khoản, thành viên tự báo | |
 | Song song | Nhập dữ liệu từ phả giấy | Ảnh chụp/scan sổ phả |
 
 ## 9. Bạn cần chuẩn bị (tài khoản do bạn tự tạo)

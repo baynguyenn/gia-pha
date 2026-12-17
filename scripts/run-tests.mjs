@@ -19,6 +19,7 @@ const mjsTests = [
   'scripts/test-xung-ho.mjs',
   'scripts/test-gan-me-thanh-vien.mjs',
   'scripts/test-tai-khoan.mjs',
+  'scripts/test-quy-ho.mjs',
 ];
 const tsTests = [
   'scripts/test-diff-compare.ts',
@@ -30,6 +31,7 @@ const tsTests = [
   'scripts/test-in-pham-vi.ts',
   'scripts/test-pham-vi-chi.ts',
   'scripts/test-tim-kiem-rieng-tu-liet-sy.ts',
+  'scripts/test-quy-ho-client.ts',
 ];
 
 const out = mkdtempSync(join(tmpdir(), 'gia-pha-test-'));

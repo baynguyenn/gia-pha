@@ -23,8 +23,10 @@ hay Client Secret của Google.
 1. Dán toàn bộ `supabase/schema.sql`, bấm **Run**.
 2. New query, dán toàn bộ `supabase/migrations/100_tai_khoan_ca_nhan.sql`,
    bấm **Run**.
+3. New query, dán toàn bộ `supabase/migrations/101_quy_ho.sql` (sổ quỹ họ,
+   xem [QUY-HO.md](QUY-HO.md)), bấm **Run**.
 
-Cả hai phải báo "Success. No rows returned".
+Cả ba phải báo "Success. No rows returned".
 
 ## 3. Lấy URL và key cho app
 
@@ -114,4 +116,5 @@ hoặc Resend) ở **Authentication → Emails → SMTP Settings** (giai đoạn
 ## Khi chạy lại schema.sql
 
 Mỗi lần chạy lại `supabase/schema.sql` (ví dụ khi lấy bản cập nhật từ repo
-gốc) phải chạy lại `supabase/migrations/100_tai_khoan_ca_nhan.sql`.
+gốc) phải chạy lại `supabase/migrations/100_tai_khoan_ca_nhan.sql`, rồi
+`supabase/migrations/101_quy_ho.sql`. Dữ liệu sổ quỹ không mất.
