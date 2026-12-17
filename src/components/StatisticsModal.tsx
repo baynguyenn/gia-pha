@@ -1,13 +1,16 @@
-import { useId, useMemo } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useDialog } from '../hooks/useDialog';
-import { X, BarChart3 } from 'lucide-react';
+import { X, BarChart3, Award, Copy, Check } from 'lucide-react';
 import type { Member } from '../types/genealogy';
 import { isMartyr } from '../utils/dataRules.mjs';
+import { buildBangVang, bangVangToText, countBangVang, isEmptyValue } from '../utils/bangVang';
 
 interface Props {
   open: boolean;
   onClose: () => void;
   members: Member[];
+  /** Nếu có, bấm tên trong Bảng vàng sẽ mở hồ sơ người đó. */
+  onOpenMember?: (m: Member) => void;
 }
 
 function martyrYears(m: Member): string {
@@ -19,7 +22,9 @@ function martyrYears(m: Member): string {
   return `${birth} – chưa rõ năm hi sinh`;
 }
 
-export function StatisticsModal({ open, onClose, members }: Props) {
+export function StatisticsModal({ open, onClose, members, onOpenMember }: Props) {
+  const [tab, setTab] = useState<'thong_ke' | 'bang_vang'>('thong_ke');
+  const [copied, setCopied] = useState(false);
   const titleId = useId();
   const dialogProps = useDialog(open, { onClose, closeOnEsc: true, labelledBy: titleId });
   const stats = useMemo(() => {
@@ -51,6 +56,25 @@ export function StatisticsModal({ open, onClose, members }: Props) {
     };
   }, [members]);
 
+  const bangVang = useMemo(() => buildBangVang(members), [members]);
+  const bangVangCount = countBangVang(bangVang);
+
+  const copyBangVang = async () => {
+    const text = bangVangToText(bangVang);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2500);
+  };
+
   if (!open) return null;
 
   return (
@@ -77,6 +101,84 @@ export function StatisticsModal({ open, onClose, members }: Props) {
           </button>
         </div>
         <div className="p-5">
+          <div role="tablist" className="mb-4 flex flex-wrap gap-2">
+            {([
+              ['thong_ke', 'Thống kê', BarChart3],
+              ['bang_vang', 'Bảng vàng khuyến học', Award],
+            ] as const).map(([k, label, Icon]) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={tab === k}
+                onClick={() => setTab(k)}
+                className={`flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-base font-semibold cursor-pointer ${
+                  tab === k ? 'bg-red-900 text-amber-50' : 'bg-stone-100 text-stone-800 hover:bg-stone-200'
+                }`}
+              >
+                <Icon className="w-5 h-5" /> {label}
+              </button>
+            ))}
+          </div>
+          {tab === 'bang_vang' && (
+            <div role="tabpanel">
+              {bangVangCount === 0 ? (
+                <p className="rounded-xl border border-stone-200 bg-stone-50 p-4 text-base text-stone-700">
+                  Chưa có ai được ghi học hàm, học vị hay giải thưởng. Hãy bổ sung ở hồ sơ từng người.
+                </p>
+              ) : (
+                <>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-base text-stone-700">{bangVangCount} người được vinh danh</span>
+                    <button
+                      type="button"
+                      onClick={copyBangVang}
+                      className="flex min-h-11 items-center gap-1.5 rounded-lg border border-red-900 px-4 text-base font-semibold text-red-900 hover:bg-red-50 cursor-pointer"
+                    >
+                      {copied ? <Check className="w-5 h-5" /> : <Copy className="w-5 h-5" />}
+                      {copied ? 'Đã chép' : 'Chép danh sách'}
+                    </button>
+                  </div>
+                  <div className="space-y-4">
+                    {bangVang.map((g) => (
+                      <section key={g.key} className="rounded-xl border border-amber-300 bg-amber-50/60 p-3">
+                        <h3 className="mb-2 text-lg font-bold text-red-900">
+                          {g.title} ({g.entries.length})
+                        </h3>
+                        <ul className="space-y-2.5">
+                          {g.entries.map((e) => {
+                            const work = [e.member.nghe_nghiep, e.member.noi_cong_tac]
+                              .filter((x) => !isEmptyValue(x))
+                              .map((x) => x.trim())
+                              .join(', ');
+                            return (
+                              <li key={e.member.id} className="text-base">
+                                {onOpenMember ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenMember(e.member)}
+                                    className="min-h-11 text-left font-bold text-red-900 underline underline-offset-2 cursor-pointer"
+                                  >
+                                    {e.member.ho_ten}
+                                  </button>
+                                ) : (
+                                  <span className="font-bold text-stone-900">{e.member.ho_ten}</span>
+                                )}
+                                <span className="ml-2 text-stone-600">Đời {e.member.doi}</span>
+                                <div className="text-stone-900">{e.items.join('; ')}</div>
+                                {work && <div className="text-stone-600">{work}</div>}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </section>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+          <div className={tab === 'thong_ke' ? '' : 'hidden'}>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-center">
               <div className="text-2xl font-extrabold text-stone-900">{stats.total}</div>
@@ -152,6 +254,7 @@ export function StatisticsModal({ open, onClose, members }: Props) {
           <p className="mt-3 text-xs text-stone-500">
             Thống kê tính trên toàn bộ gia phả hiện có (kể cả người đã mất).
           </p>
+          </div>
         </div>
       </div>
     </div>

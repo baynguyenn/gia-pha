@@ -19,7 +19,7 @@ jobs:
       - name: Kiểm tra đã đặt secret SUPABASE_DB_URL
         run: |
           if [ -z "$SUPABASE_DB_URL" ]; then
-            echo "::error title=Chưa đặt secret::Chưa có secret SUPABASE_DB_URL. Vào Settings > Secrets and variables > Actions của repo để thêm (xem docs/TRIEN-KHAI.md, mục Sao lưu)."
+            echo "::error title=Chưa đặt secret::Chưa có secret SUPABASE_DB_URL. Phải dùng chuỗi kết nối Session pooler (cổng 5432, host dạng aws-0-<vùng>.pooler.supabase.com, user postgres.<project-ref>), vì máy chạy GitHub không có IPv6 còn host trực tiếp db.<ref>.supabase.co chỉ có IPv6. Đặt bằng lệnh gh secret set SUPABASE_DB_URL (xem docs/TRIEN-KHAI.md, mục G)."
             exit 1
           fi
 
@@ -65,4 +65,58 @@ jobs:
           name: sao-luu-gia-pha
           path: sao-luu/*.sql.gz
           retention-days: 90
+          if-no-files-found: error
+
+  # Job độc lập với job database: lỗi ở đây không làm hỏng job kia.
+  sao-luu-anh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Cài thư viện
+        run: npm ci
+
+      - name: Kiểm tra đã đặt secret SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY
+        run: |
+          if [ -z "$SUPABASE_URL" ]; then
+            echo "::error title=Chưa đặt secret::Chưa có secret SUPABASE_URL. Đặt bằng lệnh gh secret set SUPABASE_URL (xem docs/TRIEN-KHAI.md, mục G)."
+            exit 1
+          fi
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::error title=Chưa đặt secret::Chưa có secret SUPABASE_SERVICE_ROLE_KEY. Đặt bằng lệnh gh secret set SUPABASE_SERVICE_ROLE_KEY (xem docs/TRIEN-KHAI.md, mục G)."
+            exit 1
+          fi
+
+      - name: Tải ảnh và ghi âm từ kho gia-pha-media
+        run: node scripts/sao-luu-kho-anh.mjs sao-luu-anh
+
+      - name: Nén tar.gz
+        run: |
+          set -euo pipefail
+          mkdir -p dong-goi
+          NGAY=$(date -u +%Y-%m-%d)
+          tar -czf "dong-goi/gia-pha-anh-${NGAY}.tar.gz" -C sao-luu-anh .
+          ls -l dong-goi
+          KB=$(du -k dong-goi/*.tar.gz | cut -f1)
+          if [ "$KB" -gt 409600 ]; then
+            echo "::warning title=Bản sao lưu ảnh lớn::Bản sao lưu ảnh đã trên 400 MB. Gói GitHub Free chỉ có khoảng 500 MB chỗ chứa artifact, hãy tải về và xóa bớt các lần chạy cũ."
+          fi
+
+      # Giữ 14 ngày (không phải 90 như database): repo riêng tư gói GitHub Free
+      # chỉ có khoảng 500 MB chỗ chứa artifact, mà ảnh nặng hơn database nhiều.
+      - name: Tải bản sao lưu ảnh lên (giữ 14 ngày)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sao-luu-anh-gia-pha
+          path: dong-goi/*.tar.gz
+          retention-days: 14
           if-no-files-found: error

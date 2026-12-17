@@ -29,6 +29,8 @@ thử**: dữ liệu chỉ lưu trong trình duyệt, không có Quỹ họ.
 | `app_settings` | Một dòng `default`: email nhận nhắc giỗ, số ngày nhắc, tên họ, câu đối trên bản in |
 | `print_editions`, `exports` | Lịch sử ấn bản in, lịch sử xuất tệp |
 | `gio_reminder_log` | Các mốc nhắc giỗ đã gửi email (chỉ khóa service đọc, ghi) |
+| `member_graves` | Mộ phần: nơi an táng, vị trí (tọa độ hoặc đường dẫn Google Maps), ghi chú. Mọi người đã duyệt đọc; ghi qua `save_member_grave()` (Admin, trưởng chi trong chi), mỗi ô đổi ghi một dòng `member_changes` (`mo_noi_an_tang`, `mo_vi_tri`, `mo_ghi_chu`) |
+| `client_errors` | Lỗi giao diện trên máy người dùng: ghi qua `log_client_error()` (đã đăng nhập, tối đa 30 dòng/người/ngày, 5000 dòng cả bảng, tự xóa sau 90 ngày, bỏ phần `?…#…` của địa chỉ); chỉ Admin đọc, xóa |
 | `quy_*` | Sổ quỹ họ (tệp 101), xem [QUY-HO.md](QUY-HO.md) |
 
 ## 3. Tài khoản, vai trò, phạm vi chi
@@ -139,7 +141,18 @@ Tệp `supabase/migrations/101_quy_ho.sql`, chạy sau `schema.sql`. Mọi bản
   chữ nhỏ nhất thì báo lỗi nói rõ vượt chiều nào; khi đó in theo chi hoặc
   theo đời.
 
-## 10. Kiểm thử
+## 10. Phiên bản database
+
+`schema_version()` (trong `schema.sql`) và `quy_schema_version()` (trong
+`101_quy_ho.sql`) trả một số dạng năm tháng ngày; ai cũng gọi được, kể cả
+chưa đăng nhập. `src/schemaVersion.ts` ghi số mà bản code cần. Khi Admin mở
+app, `AdminSystemBanner` so hai bên và hiện dải đỏ nếu database cũ hơn (hoặc
+`quy_schema_version()` mất quyền gọi vì chạy lại `schema.sql` mà chưa chạy
+tiếp 101). `scripts/trien-khai.mjs` cũng so trước khi đưa code lên. Sửa một
+trong hai tệp SQL thì tăng số ở tệp đó và ở `src/schemaVersion.ts`; test
+`test-mo-phan-va-phien-ban-db.mjs` kiểm hai nơi khớp nhau.
+
+## 11. Kiểm thử
 
 `npm test` chạy mọi `scripts/test-*.mjs` và `scripts/test-*.ts` (tệp `.ts`
 được đóng gói bằng esbuild rồi chạy bằng Node). Test database dùng PGlite

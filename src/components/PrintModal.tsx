@@ -136,6 +136,10 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
   const [offerHalfSize, setOfferHalfSize] = useState(false);
   // Dòng thông tin kỹ thuật của phương án in — chỉ Admin xem.
   const [planInfo, setPlanInfo] = useState('');
+  // Mã QR dẫn tới trang gia phả ở góc bản in khổ lớn (mặc định bật).
+  const [withQr, setWithQr] = useState(true);
+  const [qrSkipped, setQrSkipped] = useState(false);
+  const qrUrl = withQr ? `${window.location.origin}/` : undefined;
   const [editions, setEditions] = useState<PrintEdition[]>([]);
   const [editionsNote, setEditionsNote] = useState('');
   const [tabooQuery, setTabooQuery] = useState('');
@@ -286,8 +290,10 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
           ten_ho: tenHo,
           cau_doi_trai: cauDoiTrai,
           cau_doi_phai: cauDoiPhai,
+          qrUrl,
         });
         if (stale()) return;
+        setQrSkipped(Boolean(res.qrSkipped));
         const canvas = previewRef.current;
         if (canvas) {
           canvas.width = res.width;
@@ -315,7 +321,7 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
     return () => {
       cancelled = true;
     };
-  }, [open, scopeReady, scopeMembers, avatarUrls, calligraphyLeft, calligraphyRight, printChoice, tenHo, cauDoiTrai, cauDoiPhai, isAdmin]);
+  }, [open, scopeReady, scopeMembers, avatarUrls, calligraphyLeft, calligraphyRight, printChoice, tenHo, cauDoiTrai, cauDoiPhai, isAdmin, qrUrl]);
 
   // Đổi bản in / phạm vi thì lời báo và nút "bản nửa cỡ" của lần tải trước hết đúng.
   useEffect(() => {
@@ -371,6 +377,7 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
         ten_ho: tenHo,
         cau_doi_trai: cauDoiTrai,
         cau_doi_phai: cauDoiPhai,
+        qrUrl,
       });
       const baseName = scopedExportFileName(choiceInfo.fileName, scope, members);
       const fileName = half ? baseName.replace(/\.png$/i, '-nua-co.png') : baseName;
@@ -445,6 +452,7 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
         ten_ho: tenHo,
         cau_doi_trai: cauDoiTrai,
         cau_doi_phai: cauDoiPhai,
+        qrUrl,
       });
       // Phải có file thật rồi mới ghi nhật ký "đã xuất bản cuối".
       blob = await canvasToPngBlob(rendered.canvas);
@@ -638,6 +646,20 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
               Đang chọn: <b>{choiceInfo.title}</b> — khổ 120×240 cm{scopeKind === 'poster' ? ' đủ đời' : ` — ${scopeLabel}`} — <b>{scopeCount} người</b>
             </div>
             {isAdmin && planInfo && <div className="text-xs text-stone-500 mb-2">{planInfo}</div>}
+            <label className="flex items-center gap-3 min-h-[44px] mb-2 text-base text-stone-800 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={withQr}
+                onChange={(e) => setWithQr(e.target.checked)}
+                className="w-5 h-5 accent-red-800"
+              />
+              In mã QR dẫn tới trang gia phả
+            </label>
+            {withQr && qrSkipped && previewState.kind === 'ready' && (
+              <div className="text-sm text-amber-800 mb-2" role="status">
+                Bản in này kín chỗ nên không có chỗ đặt mã QR. Mã QR được bỏ qua.
+              </div>
+            )}
             <div className="rounded-xl border border-stone-200 bg-[#f7ead0] overflow-auto max-h-[46vh]">
               {previewState.kind === 'loading' && (
                 <div className="p-8 text-center text-sm text-stone-600" role="status">

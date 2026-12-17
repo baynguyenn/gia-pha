@@ -1,0 +1,189 @@
+// Sao lưu / khôi phục kho ảnh và ghi âm (Supabase Storage, kho gia-pha-media).
+// Sao lưu:   node scripts/sao-luu-kho-anh.mjs [thư-mục-ra]        (mặc định: sao-luu-anh)
+// Khôi phục: node scripts/sao-luu-kho-anh.mjs --khoi-phuc <thư-mục>
+// Cần biến môi trường SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY (không bao giờ in khóa ra log).
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+export const TEN_KHO = 'gia-pha-media';
+const TRANG = 1000;
+const SO_LAN_THU = 3;
+
+// Đường dẫn đối tượng hợp lệ: không rỗng, không có "..", không bắt đầu bằng / hay \,
+// không có ký tự điều khiển.
+export function duongDanAnToan(p) {
+  if (typeof p !== 'string' || p.length === 0) return false;
+  if (p.startsWith('/') || p.startsWith('\\')) return false;
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(p)) return false;
+  if (p.split(/[\\/]/).some((phan) => phan === '..')) return false;
+  return true;
+}
+
+// Trả về đường dẫn tuyệt đối trong thư mục đích, hoặc ném lỗi nếu không an toàn.
+export function duongDanDich(thuMuc, p) {
+  if (!duongDanAnToan(p)) throw new Error(`Đường dẫn không an toàn: ${JSON.stringify(p)}`);
+  const goc = resolve(thuMuc);
+  const dich = resolve(goc, ...p.split('/'));
+  if (!dich.startsWith(goc + sep)) {
+    throw new Error(`Đường dẫn nằm ngoài thư mục đích: ${JSON.stringify(p)}`);
+  }
+  return dich;
+}
+
+// Liệt kê đệ quy toàn bộ kho. Trả về mảng { path, size, updated_at, mimetype }.
+export async function lietKeDeQuy(client, kho = TEN_KHO, prefix = '') {
+  const ketQua = [];
+  const bucket = client.storage.from(kho);
+  let offset = 0;
+  for (;;) {
+    const { data, error } = await bucket.list(prefix, {
+      limit: TRANG,
+      offset,
+      sortBy: { column: 'name', order: 'asc' },
+    });
+    if (error) throw new Error(`Không liệt kê được "${prefix}": ${error.message}`);
+    const muc = data ?? [];
+    for (const m of muc) {
+      const duong = prefix ? `${prefix}/${m.name}` : m.name;
+      if (m.id === null) {
+        ketQua.push(...(await lietKeDeQuy(client, kho, duong)));
+      } else {
+        ketQua.push({
+          path: duong,
+          size: m.metadata?.size ?? null,
+          updated_at: m.updated_at ?? null,
+          mimetype: m.metadata?.mimetype ?? null,
+        });
+      }
+    }
+    if (muc.length < TRANG) break;
+    offset += TRANG;
+  }
+  return ketQua;
+}
+
+async function thuLai(viec) {
+  let loiCuoi;
+  for (let i = 1; i <= SO_LAN_THU; i++) {
+    try {
+      return await viec();
+    } catch (e) {
+      loiCuoi = e;
+      if (i < SO_LAN_THU) await new Promise((r) => setTimeout(r, 500 * i));
+    }
+  }
+  throw loiCuoi;
+}
+
+export async function saoLuu(client, thuMucRa, nhat = console.log) {
+  const danhSach = await lietKeDeQuy(client);
+  const bucket = client.storage.from(TEN_KHO);
+  const daLuu = [];
+  let loi = 0;
+  let tongByte = 0;
+  for (const t of danhSach) {
+    try {
+      const dich = duongDanDich(thuMucRa, t.path);
+      const buf = await thuLai(async () => {
+        const { data, error } = await bucket.download(t.path);
+        if (error) throw new Error(error.message);
+        return Buffer.from(await data.arrayBuffer());
+      });
+      await mkdir(dirname(dich), { recursive: true });
+      await writeFile(dich, buf);
+      tongByte += buf.length;
+      daLuu.push({
+        path: t.path,
+        size: buf.length,
+        sha256: createHash('sha256').update(buf).digest('hex'),
+        updated_at: t.updated_at,
+        mimetype: t.mimetype,
+      });
+    } catch (e) {
+      loi++;
+      nhat(`LỖI tệp ${t.path}: ${e.message}`);
+    }
+  }
+  await mkdir(resolve(thuMucRa), { recursive: true });
+  await writeFile(
+    join(resolve(thuMucRa), 'danh-sach.json'),
+    JSON.stringify({ kho: TEN_KHO, tao_luc: new Date().toISOString(), tep: daLuu }, null, 2),
+  );
+  nhat(`Đã sao lưu ${daLuu.length} tệp, tổng ${(tongByte / 1048576).toFixed(2)} MB, lỗi ${loi}.`);
+  return { soTep: daLuu.length, tongByte, loi };
+}
+
+export async function khoiPhuc(client, thuMuc, nhat = console.log) {
+  const goc = resolve(thuMuc);
+  const ds = JSON.parse(await readFile(join(goc, 'danh-sach.json'), 'utf8'));
+  const bucket = client.storage.from(TEN_KHO);
+  let tai = 0;
+  let boQua = 0;
+  let loi = 0;
+  for (const t of ds.tep ?? []) {
+    try {
+      const nguon = duongDanDich(goc, t.path);
+      const buf = await readFile(nguon);
+      const sha = createHash('sha256').update(buf).digest('hex');
+      if (t.sha256 && sha !== t.sha256) throw new Error('sha256 không khớp, tệp sao lưu bị hỏng');
+      const { error } = await thuLai(async () => {
+        const r = await bucket.upload(t.path, buf, {
+          upsert: false,
+          contentType: t.mimetype || undefined,
+        });
+        // Tệp đã có: không phải lỗi, không thử lại.
+        if (r.error && !/already exists|Duplicate/i.test(r.error.message)) {
+          throw new Error(r.error.message);
+        }
+        return r;
+      });
+      if (error) {
+        boQua++;
+      } else {
+        tai++;
+      }
+    } catch (e) {
+      loi++;
+      nhat(`LỖI tệp ${t.path}: ${e.message}`);
+    }
+  }
+  nhat(`Khôi phục xong: tải lên ${tai}, bỏ qua (đã có) ${boQua}, lỗi ${loi}.`);
+  return { tai, boQua, loi };
+}
+
+async function main() {
+  const url = process.env.SUPABASE_URL;
+  const khoa = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const thieu = [];
+  if (!url) thieu.push('SUPABASE_URL');
+  if (!khoa) thieu.push('SUPABASE_SERVICE_ROLE_KEY');
+  if (thieu.length) {
+    console.error(`Thiếu biến môi trường: ${thieu.join(', ')}.`);
+    process.exit(1);
+  }
+  const { createClient } = await import('@supabase/supabase-js');
+  const client = createClient(url, khoa, { auth: { persistSession: false } });
+  const args = process.argv.slice(2);
+  try {
+    if (args[0] === '--khoi-phuc') {
+      if (!args[1]) {
+        console.error('Cách dùng: node scripts/sao-luu-kho-anh.mjs --khoi-phuc <thư-mục>');
+        process.exit(1);
+      }
+      const r = await khoiPhuc(client, args[1]);
+      process.exit(r.loi > 0 ? 1 : 0);
+    }
+    const r = await saoLuu(client, args[0] ?? 'sao-luu-anh');
+    process.exit(r.loi > 0 ? 1 : 0);
+  } catch (e) {
+    console.error(`Lỗi: ${e.message}`);
+    process.exit(1);
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await main();
+}

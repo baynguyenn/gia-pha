@@ -11,6 +11,7 @@ import {
   FolderTree,
   History,
   KeyRound,
+  MapPin,
   Printer,
   Search,
   Send,
@@ -67,6 +68,9 @@ import { detectDataWarnings, hasOcrWarningText } from './utils/genealogyRules';
 import { motherConfirmNote } from './utils/motherProposal';
 import { daysLeftLabel, upcomingAnniversaries } from './utils/lunar';
 import { ngayCungSapToi } from './utils/ngayCung';
+import { useGraves } from './lib/graves';
+import { GraveListModal } from './components/GraveListModal';
+import { AdminSystemBanner } from './components/AdminSystemBanner';
 
 /** Thành viên thường: không quản lý chi nào (sổ quỹ chỉ cho xem). */
 const NO_BRANCH: Set<string> = new Set();
@@ -149,6 +153,9 @@ export function App() {
   // Văn khấn tự điền: null = đóng; có giá trị = mở với bài / người / ngày đã chọn.
   const [vanKhanRequest, setVanKhanRequest] = useState<VanKhanRequest | null>(null);
   const [statsModalOpen, setStatsModalOpen] = useState(false);
+  const [graveListOpen, setGraveListOpen] = useState(false);
+  // Mộ phần: tải khi đã đăng nhập vào database thật (bản chạy thử không có).
+  const graves = useGraves(store.isSupabaseConfigured && store.role !== 'guest');
   const [printModalOpen, setPrintModalOpen] = useState(false);
   const [quyHoOpen, setQuyHoOpen] = useState(false);
   const [kinshipModalOpen, setKinshipModalOpen] = useState(false);
@@ -942,12 +949,25 @@ export function App() {
               <span>Văn khấn</span>
             </button>
 
+            {/* Mộ phần: danh sách đi tảo mộ (bảng member_graves) */}
+            {store.isSupabaseConfigured && (
+              <button
+                type="button"
+                onClick={() => setGraveListOpen(true)}
+                className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
+                title="Mộ phần: nơi an táng, bản đồ, danh sách đi tảo mộ"
+              >
+                <MapPin className="w-3.5 h-3.5 text-amber-300" />
+                <span>Mộ phần</span>
+              </button>
+            )}
+
             {/* Clan Statistics */}
             <button
               type="button"
               onClick={() => setStatsModalOpen(true)}
               className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
-              title="Thống kê dòng họ"
+              title="Thống kê dòng họ và Bảng vàng khuyến học"
             >
               <BarChart3 className="w-3.5 h-3.5 text-amber-300" />
               <span>Thống kê</span>
@@ -1165,6 +1185,8 @@ export function App() {
           </div>
         )}
       </header>
+
+      {store.role === 'admin' && store.isSupabaseConfigured && <AdminSystemBanner />}
 
       {/* Collapsible Filter Bar (for Guest, Member, Admin on Org Chart) */}
       {showFilterBar && activeTab === 'ORG_CHART' && (
@@ -1549,6 +1571,9 @@ export function App() {
         pendingRequests={store.pendingOnly}
         role={store.role}
         canDirectEdit={selectedMember ? store.canEditMember(selectedMember.id) : false}
+        grave={selectedMember ? graves.graves.get(selectedMember.id) : undefined}
+        graveAvailable={graves.available}
+        onSaveGrave={graves.save}
         media={selectedMember ? store.media.filter((x) => x.member_id === selectedMember.id) : []}
         stories={selectedMember ? store.stories.filter((x) => x.member_id === selectedMember.id) : []}
         mediaAvailable={store.mediaAvailable}
@@ -1672,7 +1697,24 @@ export function App() {
       <StatisticsModal
         open={statsModalOpen}
         members={store.members}
+        onOpenMember={(member) => {
+          setStatsModalOpen(false);
+          jumpAndFocusMember(member, true);
+        }}
         onClose={() => setStatsModalOpen(false)}
+      />
+
+      <GraveListModal
+        open={graveListOpen}
+        members={store.members}
+        graves={graves.graves}
+        available={graves.available}
+        loading={graves.loading}
+        onOpenMember={(member) => {
+          setGraveListOpen(false);
+          jumpAndFocusMember(member, true);
+        }}
+        onClose={() => setGraveListOpen(false)}
       />
 
       <PrintModal

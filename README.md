@@ -19,7 +19,9 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
   "cần kiểm tra lại".
 - Bảng chi tiết từng người: thông tin, gia đình (kể cả nhiều vợ, con theo
   mẹ), ảnh đại diện, kho ảnh tư liệu, bài kể có ghi âm.
-- **Xưng hô**: tra cách gọi giữa hai người trong họ. **Thống kê** theo đời.
+- **Xưng hô**: tra cách gọi giữa hai người trong họ. **Thống kê** theo đời và
+  **Bảng vàng khuyến học** (học hàm, học vị, giải thưởng; chép danh sách để
+  đọc ở buổi họp họ).
 
 **Ngày giỗ và lễ**
 
@@ -32,6 +34,10 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
   Calendar hoặc tải tệp lịch `.ics`.
 - Nhắc giỗ qua email (tùy chọn): mỗi sáng máy chủ gửi thư tới một địa chỉ do
   Admin đặt, ở các mốc 7, 3, 1 ngày trước và sáng ngày giỗ.
+- **Mộ phần**: nơi an táng, vị trí trên bản đồ (bấm **Lấy vị trí của tôi**
+  khi đứng ở mộ), ghi chú đường đi. Danh sách cả họ gom theo nghĩa trang để
+  đi tảo mộ, có nút mở Google Maps và chép gửi Zalo. Admin và trưởng chi (trong
+  chi mình) ghi; mọi người đã duyệt xem được.
 
 **Đóng góp và duyệt**
 
@@ -52,6 +58,9 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
 - Xuất ảnh PNG khổ 120×240 cm, hai kiểu: **Xuất bản in gia phả** (hàng ngang)
   và **Xuất phả đồ trực quan** (theo cành). In cả cây, theo chi hoặc một đời.
   Cây quá lớn so với khổ giấy thì app báo rõ thay vì in chữ quá nhỏ.
+- Bản in có **mã QR** (khoảng 9 cm, góc dưới khung) dẫn tới trang gia phả.
+  Mỗi chi có **mã QR xác nhận** riêng (thẻ người gốc chi → **Mã QR của chi
+  này**), tải thành ảnh để in dán hoặc gửi Zalo.
 - Lịch sử ấn bản và tra cứu phạm húy khi đặt tên con.
 - Nên xuất ảnh khổ lớn trên máy tính; trên điện thoại, iPad ảnh có thể ra
   trắng hoặc thiếu nét (app có cảnh báo).
@@ -69,6 +78,15 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
 - Admin xuất CSV (mở bằng Excel), sao lưu và khôi phục bằng tệp JSON, nhập
   CSV có màn **So sánh trước khi lưu**.
 - Cài ra màn hình chính như một app (PWA).
+- Gửi đường dẫn trang qua Zalo, Facebook có ảnh xem trước
+  (`public/images/og-image.png`).
+
+**Cho Admin**
+
+- Dải đỏ báo ngay khi database chưa chạy SQL mới (hoặc quên chạy tiếp
+  `101_quy_ho.sql`).
+- Lỗi giao diện trên máy người dùng tự ghi về máy chủ (giữ 90 ngày); dải vàng
+  báo khi có lỗi mới, bấm **Xem lỗi** để đọc chi tiết.
 
 ## Vai trò và quyền
 
@@ -125,7 +143,8 @@ api/                        Hàm Vercel: keep-alive, remind-gio,
 supabase/
   schema.sql                Bảng, hàm, quyền, kho ảnh (chạy lại được)
   migrations/101_quy_ho.sql Quỹ họ (chạy sau schema.sql)
-scripts/                    Bài kiểm thử test-*, kiểm tra CSV, bộ chạy test
+scripts/                    Bài kiểm thử test-*, kiểm tra CSV, bộ chạy test,
+                            triển khai (trien-khai.mjs), sao lưu ảnh
 data/gia-pha-mau.csv        Dữ liệu giả để chạy thử
 docs/                       Hướng dẫn chi tiết
 public/                     Ảnh, phông chữ, icon, manifest, service worker
@@ -155,6 +174,7 @@ dữ liệu thật.
 | `npm run build` | Kiểm tra CSV mẫu, kiểm kiểu TypeScript, dựng bản chạy thật vào `dist/` |
 | `npm run validate -- <tệp.csv>` | Kiểm tra một tệp CSV trước khi nhập (bỏ trống thì kiểm tệp mẫu) |
 | `npm run preview` | Xem bản đã dựng |
+| `npm run trien-khai` | Kiểm CI, database rồi đưa `origin/main` lên production |
 
 ## Biến môi trường
 
@@ -211,7 +231,9 @@ Làm khi dựng project mới:
 
 Mỗi khi bản mới có sửa `schema.sql` hoặc `101_quy_ho.sql`: chạy lại
 `schema.sql` rồi đến `101_quy_ho.sql` (đúng thứ tự này) trên Supabase
-**trước** khi đưa code lên.
+**trước** khi đưa code lên. Người sửa một trong hai tệp phải tăng số trong hàm
+`schema_version()` (hoặc `quy_schema_version()`) và trong
+`src/schemaVersion.ts`; test kiểm hai nơi khớp nhau.
 
 ## Triển khai
 
@@ -220,8 +242,20 @@ nguyenvandaitoc.com. Dự án Vercel **không nối với GitHub**: đẩy code 
 `main` không tự triển khai. Biến môi trường đã đặt sẵn trên Vercel và bản dựng
 chạy trên Vercel.
 
-Triển khai từ một worktree sạch, để các tệp ngoài Git (`.env`, dữ liệu thật
-trong `data/`…) không bị gửi lên:
+Cách nên dùng, một lệnh từ thư mục repo:
+
+```powershell
+npm run trien-khai
+```
+
+Script `scripts/trien-khai.mjs` đưa `origin/main` lên (hoặc nhánh ghi sau
+`--`), và dừng nếu: commit chưa đẩy lên GitHub, CI chưa xanh, bản mới không
+chứa bản đang chạy, hoặc database chưa chạy SQL mới (so `schema_version()`
+với `src/schemaVersion.ts`). Chi tiết ở [docs/TRIEN-KHAI.md](docs/TRIEN-KHAI.md),
+mục A2.
+
+Làm tay thì triển khai từ một worktree sạch, để các tệp ngoài Git (`.env`, dữ
+liệu thật trong `data/`…) không bị gửi lên:
 
 ```bash
 # Chạy từ thư mục repo chính (Git Bash)
@@ -255,13 +289,19 @@ mọi đường dẫn không thuộc `/api/` về `index.html`.
   request, GitHub chạy `npm test` và `npm run build`. Thấy dấu đỏ ở tab
   Actions thì đừng triển khai bản đó.
 - `.github/workflows/sao-luu.yml`: 01:00 sáng thứ Hai giờ Việt Nam (chạy tay
-  được ở tab Actions), `pg_dump` schema `public` ra hai tệp: bản đầy đủ để
-  khôi phục nguyên trạng và bản chỉ dữ liệu (bỏ bảng `accounts`) để nạp vào
-  project mới. Tệp được giữ 90 ngày ở mục Artifacts. Cần secret
-  `SUPABASE_DB_URL`.
-- Trong app, Admin vào **Sao lưu** để xuất JSON hoặc CSV bất cứ lúc nào.
-- Ảnh và ghi âm nằm trong Supabase Storage, không có trong bản `pg_dump` hằng
-  tuần.
+  được ở tab Actions), gồm hai việc độc lập:
+  - Database: `pg_dump` schema `public` ra hai tệp, bản đầy đủ để khôi phục
+    nguyên trạng và bản chỉ dữ liệu (bỏ bảng `accounts`) để nạp vào project
+    mới. Giữ 90 ngày ở mục Artifacts.
+  - Ảnh và ghi âm: tải toàn bộ kho Storage `gia-pha-media` bằng
+    `scripts/sao-luu-kho-anh.mjs`, nén `tar.gz`. Giữ 14 ngày.
+  - Cần ba secret: `SUPABASE_DB_URL` (chuỗi Session pooler),
+    `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`. Cách đặt và cách khôi phục
+    ảnh (`--khoi-phuc`) ở [docs/TRIEN-KHAI.md](docs/TRIEN-KHAI.md), mục G.
+- Admin nên tải hai bản sao lưu về Drive hoặc OneDrive mỗi tháng, vì GitHub
+  tự xóa sau 90 ngày (database) và 14 ngày (ảnh).
+- Trong app, Admin vào **Sao lưu** để xuất JSON hoặc CSV bất cứ lúc nào
+  (không gồm ảnh).
 
 ## Dữ liệu CSV
 
@@ -287,7 +327,9 @@ id_me, ten_khac
 ## Đổi tên hoặc hình ảnh
 
 Tên gia phả đặt ở `src/siteTitle.ts`. Tên còn nằm trong ảnh
-`public/images/ui-title-banner.png` (chữ vẽ trong ảnh), `index.html`,
+`public/images/ui-title-banner.png` và `public/images/og-image.png` (chữ vẽ
+trong ảnh; ảnh xem trước khi gửi link có cả tên miền), `index.html` (cả các
+thẻ `og:`),
 `public/manifest.json` và `api/remind-gio.ts`. Đổi ảnh hoặc icon thì tăng
 `CACHE_NAME` trong `public/sw.js` để máy đã cài app nhận ảnh mới.
 

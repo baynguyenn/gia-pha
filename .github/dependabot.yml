@@ -1,0 +1,22 @@
+# Dependabot: mỗi tháng mở pull request cập nhật thư viện (gom chung một PR
+# để đỡ ồn), và mở ngay khi có bản vá lỗi bảo mật. CI (kiem-tra.yml) chạy
+# test + build trên từng PR; xanh thì mới gộp, rồi triển khai như thường.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      thu-vien:
+        patterns: ['*']
+        update-types: [minor, patch]
+    commit-message:
+      prefix: 'Cap nhat thu vien'
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: 'Cap nhat GitHub Actions'

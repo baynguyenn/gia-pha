@@ -1210,6 +1210,8 @@ export interface PosterOptions {
   /** Bề ngang ảnh (px). Bỏ trống = đủ cỡ 9600; xem trước 1200; bản nửa cỡ 4800. */
   targetWidth?: number;
   ten_ho?: string; cau_doi_trai?: string; cau_doi_phai?: string;
+  /** Địa chỉ in thành mã QR ở góc bản in khổ lớn. Bỏ trống = không in mã. */
+  qrUrl?: string;
 }
 
 /** Tên hai bản in như hiện trong hộp thoại (dùng lại trong lời báo lỗi). */
@@ -1367,6 +1369,8 @@ export interface PosterRenderResult {
   label: string;
   width: number;
   height: number;
+  /** Có yêu cầu in mã QR nhưng không có chỗ trống nên đã bỏ qua. */
+  qrSkipped?: boolean;
 }
 
 /** Canvas khổ tranh đã kiểm vẽ được, hệ toạ độ mm, đã tô nền giấy + khung. */
@@ -1389,13 +1393,14 @@ export async function renderPosterCanvas(members: Member[], opts?: PosterOptions
   const layout = layoutPoster(members, choosePosterOptions(members));
   await ensurePosterFonts(layout.font);
   const { canvas, ctx, frameImg } = await preparePosterCanvas(opts);
-  drawPoster(ctx, layout, members, frameImg, new Date().toLocaleDateString('vi-VN'), opts);
+  const qr = drawPoster(ctx, layout, members, frameImg, new Date().toLocaleDateString('vi-VN'), opts, opts?.qrUrl);
   assertCanvasPainted(canvas, ctx);
   return {
     canvas,
     label: 'Cả cây — phả đồ trực quan (120×240 cm)',
     width: canvas.width,
     height: canvas.height,
+    ...(opts?.qrUrl && !qr ? { qrSkipped: true } : {}),
   };
 }
 
@@ -1439,12 +1444,13 @@ export async function renderHardPrintCanvas(members: Member[], opts?: PosterOpti
   // Font chưa tải được thì báo lỗi, không vẽ font dự phòng (lệnh 012 bước 6).
   await ensurePosterFonts(layout.font);
   const { canvas, ctx, frameImg } = await preparePosterCanvas(opts);
-  drawRowPoster(ctx, layout, members, frameImg, new Date().toLocaleDateString('vi-VN'), opts);
+  const qr = drawRowPoster(ctx, layout, members, frameImg, new Date().toLocaleDateString('vi-VN'), opts, opts?.qrUrl);
   assertCanvasPainted(canvas, ctx);
   return {
     canvas,
     label: 'Cả cây — bản in hàng ngang (120×240 cm)',
     width: canvas.width,
     height: canvas.height,
+    ...(opts?.qrUrl && !qr ? { qrSkipped: true } : {}),
   };
 }

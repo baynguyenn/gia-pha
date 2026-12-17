@@ -52,12 +52,44 @@ Ghi chú:
 
 ### A2. Đưa bản mới lên
 
+**Cách nhanh (nên dùng):** một lệnh, chạy từ thư mục repo:
+
+```powershell
+npm run trien-khai
+```
+
+Mặc định đưa `origin/main` lên; muốn đưa nhánh khác thì
+`npm run trien-khai -- origin/ten-nhanh`. Script `scripts/trien-khai.mjs` tự
+làm các bước dưới đây và **dừng** khi có điều không ổn:
+
+1. Commit phải đã đẩy lên GitHub, và CI (**Kiểm tra mã**) của đúng commit đó
+   phải xanh.
+2. So với bản đang chạy (đọc `https://nguyenvandaitoc.com/phien-ban.json`, tệp
+   script ghi vào mỗi lần triển khai): in các commit sẽ lên; chặn nếu bản mới
+   không chứa bản đang chạy (sẽ mất tính năng), trừ khi thêm `--cho-phep-lui`.
+3. Database phải đã chạy SQL mới: gọi `schema_version()` và
+   `quy_schema_version()` trên Supabase, so với `src/schemaVersion.ts`. Chưa
+   chạy thì script báo chạy tệp nào. Script chỉ dùng khóa công khai (anon)
+   đọc từ mã trang, không đọc khóa bí mật nào.
+4. Hỏi lại (gõ `co`), rồi tạo worktree sạch trong thư mục tạm ngoài OneDrive,
+   `vercel link`, `vercel deploy --prod`, chờ trang trả đúng commit mới, dọn
+   worktree. `.vercelignore` cũng chặn `.env*` và dữ liệu thật trong `data/`.
+
+Cần sẵn: `gh` đã đăng nhập, `npx vercel` đã đăng nhập với quyền scope
+`baynguyenn`. Sau khi xong, mở trang và thử nhanh vài mục ở phần H. Admin đăng
+nhập mà thấy dải đỏ "Database chưa chạy bản SQL mới" nghĩa là code đã lên
+nhưng SQL chưa chạy: chạy ngay theo lời nhắc trên dải đỏ.
+
+**Cách làm tay** (khi không dùng được script):
+
 1. Mở tab **Actions** trên GitHub: lần chạy **Kiểm tra mã (test + build)** của
    commit định đưa lên phải có dấu xanh.
 2. So bản đang chạy với nhánh định đưa lên, để không đè mất tính năng đang có.
 3. Bản mới có sửa `supabase/schema.sql` hoặc `supabase/migrations/101_quy_ho.sql`
    thì chạy lại trên Supabase **trước**: `schema.sql` rồi đến `101_quy_ho.sql`
-   (SQL Editor → dán toàn bộ tệp → Run).
+   (SQL Editor → dán toàn bộ tệp → Run). Mỗi lần sửa một trong hai tệp thì tăng
+   số phiên bản trong tệp đó và trong `src/schemaVersion.ts` (test kiểm hai
+   nơi khớp nhau).
 4. Triển khai từ một worktree sạch, để các tệp ngoài Git (`.env`, dữ liệu thật
    trong `data/`…) không bị gửi lên. Chạy trong Git Bash, từ thư mục repo:
 
@@ -207,8 +239,16 @@ Có hai lớp sao lưu.
 ### G1. Tự động hằng tuần bằng GitHub Actions
 
 File `.github/workflows/sao-luu.yml` mỗi tuần (đêm Chủ nhật, giờ Việt Nam là
-sáng thứ Hai) chạy `pg_dump`, nén gzip, và lưu thành file tải về, **giữ 90
-ngày**. Mỗi lần ra hai file:
+sáng thứ Hai) chạy hai việc độc lập, việc này lỗi không làm hỏng việc kia:
+
+- **Database**: chạy `pg_dump`, nén gzip, lưu thành file tải về, **giữ 90
+  ngày** (artifact `sao-luu-gia-pha`).
+- **Ảnh và ghi âm**: tải toàn bộ kho Storage `gia-pha-media`, nén `tar.gz`,
+  **giữ 14 ngày** (artifact `sao-luu-anh-gia-pha`). Giữ ngắn vì repo riêng tư
+  gói GitHub Free chỉ có khoảng 500 MB chỗ chứa, ảnh nặng hơn database nhiều.
+  Bản trên 400 MB thì lần chạy có cảnh báo vàng.
+
+Việc database mỗi lần ra hai file:
 
 - `gia-pha-<ngày>-day-du.sql.gz`: cấu trúc + dữ liệu schema `public`.
 - `gia-pha-<ngày>-chi-du-lieu.sql.gz`: chỉ dữ liệu (trừ bảng tài khoản), để
@@ -219,40 +259,51 @@ khoản/vai trò của app nằm ở đó. Schema `auth` của Supabase chứa m
 băm và mã đăng nhập, nhạy cảm, không nên để trong file sao lưu; người dùng
 đăng nhập lại (Google/email) là tạo lại được.
 
-**Ảnh và ghi âm trong Supabase Storage (bucket `gia-pha-media`) KHÔNG nằm
-trong `pg_dump`.** Bản sao lưu này chỉ có dòng tham chiếu tới ảnh, không có
-file ảnh. Cách xử lý: ảnh gốc vẫn nên giữ trên máy/điện thoại; hoặc tải thủ
-công từ Supabase → **Storage → gia-pha-media**. Đây là giới hạn hiện tại.
+**Ảnh và ghi âm (bucket `gia-pha-media`) không nằm trong `pg_dump`**, nên có
+việc thứ hai ở trên lo riêng. File `.sql.gz` chỉ có dòng tham chiếu tới ảnh;
+file ảnh nằm trong bản `sao-luu-anh-gia-pha`. Muốn khôi phục đủ thì cần cả hai.
 
 #### Bước 1. Lấy chuỗi kết nối
 
 1. Supabase → project → bấm nút **Connect** ở thanh trên.
 2. Chọn thẻ **Connection string** (loại **URI**), mục **Session pooler**
-   (cổng **5432**). Chọn Session pooler vì máy chủ GitHub thường không có
-   IPv6, kết nối trực tiếp sẽ lỗi.
+   (cổng **5432**). Bắt buộc Session pooler: máy chạy GitHub không có IPv6,
+   còn host trực tiếp `db.<ref>.supabase.co` chỉ có IPv6 nên sẽ lỗi.
 3. Chép chuỗi, dạng
-   `postgresql://postgres.<project-ref>:[YOUR-PASSWORD]@<vùng>.pooler.supabase.com:5432/postgres`.
+   `postgresql://postgres.<project-ref>:[YOUR-PASSWORD]@aws-0-<vùng>.pooler.supabase.com:5432/postgres`.
 4. Thay `[YOUR-PASSWORD]` bằng **mật khẩu database**. Quên mật khẩu thì vào
    **Project Settings → Database → Reset database password**. Nếu mật khẩu có
    ký tự đặc biệt (`@ : / ? #`), phải mã hóa dạng `%40`, `%3A`...; cách dễ là
    đặt lại mật khẩu chỉ gồm chữ và số.
 
-#### Bước 2. Đặt secret trong GitHub
+#### Bước 2. Đặt ba secret trong GitHub
 
-1. Vào repo trên GitHub → **Settings → Secrets and variables → Actions**.
-2. Bấm **New repository secret**.
-3. **Name**: `SUPABASE_DB_URL`. **Secret**: dán chuỗi kết nối đầy đủ.
-4. Bấm **Add secret**.
+Cần ba secret. Chạy từng lệnh trong thư mục repo (đã cài và đăng nhập `gh`).
+Lệnh tự hỏi giá trị, bạn dán vào đó; không dán khóa vào dòng lệnh.
 
-Chuỗi này chứa mật khẩu database: chỉ dán vào đây. File sao lưu chạy không in
-chuỗi ra nhật ký.
+```
+gh secret set SUPABASE_DB_URL
+gh secret set SUPABASE_URL
+gh secret set SUPABASE_SERVICE_ROLE_KEY
+```
+
+- `SUPABASE_DB_URL`: chuỗi Session pooler ở Bước 1 (đã thay mật khẩu).
+- `SUPABASE_URL`: Supabase → **Project Settings → API → Project URL**.
+- `SUPABASE_SERVICE_ROLE_KEY`: cùng trang đó, khóa **service_role**. Khóa này
+  có toàn quyền với project: chỉ dán vào đây, không gửi cho ai.
+
+Cách khác không dùng lệnh: repo → **Settings → Secrets and variables →
+Actions → New repository secret**.
+
+Cả ba đều nhạy cảm. File sao lưu chạy không in chúng ra nhật ký.
 
 #### Bước 3. Chạy thử
 
 1. Repo → thẻ **Actions** → bên trái chọn **Sao lưu database hằng tuần**.
 2. Bấm **Run workflow → Run workflow**.
-3. Chờ 1-3 phút, thấy dấu tích xanh là thành công.
-4. Chưa đặt secret thì job báo đỏ với dòng "Chưa có secret SUPABASE_DB_URL".
+3. Chờ vài phút (ảnh nhiều thì lâu hơn), thấy dấu tích xanh ở cả hai việc
+   (`sao-luu` và `sao-luu-anh`) là thành công.
+4. Chưa đặt secret thì việc tương ứng báo đỏ, nêu rõ tên secret còn thiếu.
 5. Job đỏ vì bất kỳ lý do nào thì GitHub gửi email cho chủ repo.
    (Nếu không thấy email, kiểm tra Settings → Notifications trong tài khoản
    GitHub.)
@@ -263,9 +314,12 @@ chuỗi ra nhật ký.
 #### Bước 4. Tải bản sao lưu
 
 1. Actions → bấm vào lần chạy muốn lấy.
-2. Cuộn xuống mục **Artifacts**, bấm `sao-luu-gia-pha` để tải file zip.
-3. Giải nén, cất file `.sql.gz` ở nơi an toàn (ổ cá nhân, không để chung nơi
-   công khai). File chứa dữ liệu cá nhân của dòng họ.
+2. Cuộn xuống mục **Artifacts**: `sao-luu-gia-pha` (database) và
+   `sao-luu-anh-gia-pha` (ảnh, ghi âm). Bấm để tải file zip.
+3. Giải nén, cất file `.sql.gz` và `.tar.gz` ở nơi an toàn (ổ cá nhân, không
+   để chung nơi công khai). File chứa dữ liệu cá nhân của dòng họ.
+4. **Admin nên tải cả hai về Drive hoặc OneDrive mỗi tháng một lần.** GitHub
+   tự xóa bản database sau 90 ngày và bản ảnh sau 14 ngày.
 
 #### Bước 5. Khôi phục (cách an toàn)
 
@@ -300,6 +354,19 @@ project cũ, nên bản "chỉ dữ liệu" không chứa bảng này. Ở proje
    Vai trò cũ (ai là trưởng chi, gốc chi nào) xem trong file `...-day-du.sql.gz`
    (tìm đoạn `COPY public.accounts`).
 
+**Khôi phục ảnh và ghi âm.** Sau khi database đã nạp xong:
+
+1. Giải nén `gia-pha-anh-<ngày>.tar.gz` vào một thư mục, ví dụ `sao-luu-anh`
+   (trong đó có `danh-sach.json` và các thư mục ảnh).
+2. Trong thư mục repo, đặt `SUPABASE_URL` và `SUPABASE_SERVICE_ROLE_KEY` của
+   project **đích** vào biến môi trường (không dán lên chat hay nhật ký), rồi
+   chạy `node scripts/sao-luu-kho-anh.mjs --khoi-phuc sao-luu-anh`.
+3. Script tải từng tệp lên đúng đường dẫn cũ, **không ghi đè** tệp đã có. Cuối
+   cùng in số tệp tải lên, bỏ qua và lỗi. Có lỗi thì script thoát mã khác 0;
+   chạy lại được, tệp đã lên sẽ được bỏ qua.
+4. Kho `gia-pha-media` phải có sẵn ở project đích (do `supabase/schema.sql`
+   tạo).
+
 Phần khôi phục chưa thử trên Supabase thật: nên thử một lần vào project
 thử nghiệm khi chưa có sự cố.
 
@@ -311,7 +378,7 @@ database Postgres trống (không phải Supabase).
 Admin đăng nhập, bấm **Sao lưu**, dùng nút xuất tệp CSV 24 cột (mở được
 bằng Excel) hoặc xuất tệp JSON sao lưu (bản đầy đủ, nhập lại được). Nên xuất
 một lần mỗi quý và trước mỗi lần chỉnh sửa lớn, cất vào ổ cá nhân. File này dễ đọc cho người không chuyên kỹ thuật, nhưng
-không gồm ảnh.
+không gồm ảnh (ảnh nằm trong bản sao lưu ở G1).
 
 ---
 

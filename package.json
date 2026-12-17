@@ -9,7 +9,8 @@
     "validate": "node scripts/validate-csv.mjs",
     "build": "node scripts/validate-csv.mjs && tsc -b && vite build",
     "test": "node scripts/run-tests.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "trien-khai": "node scripts/trien-khai.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

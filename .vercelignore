@@ -1,2 +1,11 @@
 dist
 node_modules
+# Không bao giờ gửi lên Vercel: dữ liệu thật trên máy và tệp biến môi
+# trường (Vite sẽ đọc .env khi dựng, đè biến đã đặt trên Vercel).
+# Chỉ giữ tệp dữ liệu mẫu mà bước dựng (validate-csv) cần.
+data/*
+!data/gia-pha-mau.csv
+.env
+.env.*
+!.env.example
+.claude

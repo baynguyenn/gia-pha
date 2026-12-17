@@ -1874,3 +1874,12 @@ grant execute on function public.quy_ghi_sao_ke(uuid, jsonb) to authenticated;
 grant execute on function public.quy_bao_dong(uuid, text, bigint, text, date, text) to authenticated;
 grant execute on function public.quy_rut_bao(uuid) to authenticated;
 grant execute on function public.quy_xu_ly_bao(uuid, text, bigint, bigint, date, uuid, text) to authenticated;
+
+-- quy_schema_version: số phiên bản của tệp này (năm tháng ngày). App và
+-- scripts/trien-khai.mjs so với QUY_SCHEMA_VERSION trong src/schemaVersion.ts.
+-- Chạy lại schema.sql mà quên chạy lại tệp này thì hàm mất quyền gọi, app
+-- cũng báo để Admin chạy tiếp tệp này. Sửa tệp này thì tăng số ở cả hai nơi.
+create or replace function public.quy_schema_version() returns integer
+language sql immutable as $$ select 20261217 $$;
+revoke all on function public.quy_schema_version() from public;
+grant execute on function public.quy_schema_version() to anon, authenticated;
