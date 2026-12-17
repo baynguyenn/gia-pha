@@ -29,6 +29,7 @@ const tsTests = [
   'scripts/test-account-client.ts',
   'scripts/test-in-pham-vi.ts',
   'scripts/test-pham-vi-chi.ts',
+  'scripts/test-tim-kiem-rieng-tu-liet-sy.ts',
 ];
 
 const out = mkdtempSync(join(tmpdir(), 'gia-pha-test-'));

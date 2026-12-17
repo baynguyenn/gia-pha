@@ -55,6 +55,8 @@ import { TreeControlActions, TreeDisplayControls } from './components/TreeDispla
 import { useGenealogyStore } from './hooks/useGenealogyStore';
 import { CsvColumnKey, Member, MemberChange } from './types/genealogy';
 import { detectDataWarnings, hasOcrWarningText } from './utils/genealogyRules';
+import { isMartyr } from './utils/dataRules.mjs';
+import { foldVietnamese, matchesWords, searchWords } from './utils/textSearch';
 import { motherConfirmNote } from './utils/motherProposal';
 import { daysLeftLabel, upcomingAnniversaries } from './utils/lunar';
 
@@ -192,23 +194,36 @@ export function App() {
     [store.pendingOnly]
   );
 
-  // Live search matches
+  // Chỉ mục tìm kiếm không dấu, tính lại khi dữ liệu đổi (không phải mỗi lần gõ).
+  const searchIndex = useMemo(
+    () =>
+      store.members.map((m) => ({
+        m,
+        name: foldVietnamese(`${m.ho_ten} ${m.id}`),
+        rest: foldVietnamese(`${m.nam_sinh} ${m.ngay_gio_am} ${m.nghe_nghiep} ${m.ghi_chu}`),
+        address: foldVietnamese(m.dia_chi),
+      })),
+    [store.members]
+  );
+
+  // Live search matches: gõ không dấu vẫn ra, khớp tên xếp trước. Địa chỉ chỉ
+  // tìm được với người mình được xem địa chỉ (không lộ qua kết quả tìm).
+  const { canViewPrivate } = store;
   const searchResults = useMemo(() => {
-    const q = searchQuery.trim().toLocaleLowerCase('vi-VN');
-    if (!q) return [];
-    return store.members
-      .filter(
-        (m) =>
-          m.ho_ten.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.id.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.nam_sinh.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.ngay_gio_am.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.nghe_nghiep.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.dia_chi.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.ghi_chu.toLocaleLowerCase('vi-VN').includes(q)
-      )
-      .slice(0, 25);
-  }, [searchQuery, store.members]);
+    const words = searchWords(searchQuery);
+    if (words.length === 0) return [];
+    const byName: Member[] = [];
+    const byOther: Member[] = [];
+    for (const it of searchIndex) {
+      if (matchesWords(it.name, words)) {
+        byName.push(it.m);
+        continue;
+      }
+      const hay = `${it.name} ${it.rest}${canViewPrivate(it.m.id) ? ` ${it.address}` : ''}`;
+      if (matchesWords(hay, words)) byOther.push(it.m);
+    }
+    return [...byName, ...byOther].slice(0, 25);
+  }, [searchQuery, searchIndex, canViewPrivate]);
 
   // Multi-criteria Filter calculation
   const isAnyFilterActive =
@@ -223,10 +238,7 @@ export function App() {
       if (filterDoi !== 'all' && m.doi !== filterDoi) return false;
       if (filterStatus !== 'all' && m.trang_thai !== filterStatus) return false;
       if (filterAcademic === 'hoc_vi' && !m.hoc_vi.trim() && !m.hoc_ham.trim()) return false;
-      if (filterAcademic === 'liet_sy') {
-        const txt = `${m.giai_thuong} ${m.ghi_chu}`.toLocaleUpperCase('vi-VN');
-        if (!txt.includes('LIỆT SỸ') && !txt.includes('LIỆT SĨ')) return false;
-      }
+      if (filterAcademic === 'liet_sy' && !isMartyr(m)) return false;
       if (filterNeedsCheck && !warningMemberIds.has(m.id) && !hasOcrWarningText(m.ghi_chu)) {
         return false;
       }
@@ -414,7 +426,7 @@ export function App() {
     for (const m of store.members) {
       if (m.trang_thai === 'da_mat') deceased += 1;
       else alive += 1;
-      if ((m.ghi_chu || '').includes('LIỆT SỸ')) martyrs += 1;
+      if (isMartyr(m)) martyrs += 1;
     }
     return { alive, deceased, martyrs };
   }, [store.members]);
@@ -1257,6 +1269,7 @@ export function App() {
         pendingRequests={store.pendingOnly}
         role={store.role}
         canDirectEdit={selectedMember ? store.canEditMember(selectedMember.id) : false}
+        canViewPrivate={selectedMember ? store.canViewPrivate(selectedMember.id) : false}
         media={selectedMember ? store.media.filter((x) => x.member_id === selectedMember.id) : []}
         stories={selectedMember ? store.stories.filter((x) => x.member_id === selectedMember.id) : []}
         mediaAvailable={store.mediaAvailable}
@@ -1409,6 +1422,9 @@ export function App() {
         generateNextMemberId={store.generateNextMemberId}
         onSubmitProposal={store.submitPendingRequest}
         lockedSenderName={store.editorNameLocked ? store.editorName : undefined}
+        hidePrivateFields={
+          proposalState.member ? !store.canViewPrivate(proposalState.member.id) : true
+        }
         onApplyDirect={
           proposalState.member && store.canEditMember(proposalState.member.id)
             ? store.applyChangesDirect

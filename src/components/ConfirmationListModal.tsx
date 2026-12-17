@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Search, ShieldCheck, X } from 'lucide-react';
 import type { Member } from '../types/genealogy';
 import { confirmerLabel, untickNote } from '../utils/confirmation';
+import { matchesSearch } from '../utils/textSearch';
 
 interface Props {
   open: boolean;
@@ -33,9 +34,8 @@ export function ConfirmationListModal({ open, members, onOpenMember, onClose }: 
   );
   if (!open) return null;
 
-  const q = query.trim().toLocaleLowerCase('vi-VN');
-  const list = (filter === 'da' ? confirmed : notConfirmed).filter(
-    (m) => !q || m.ho_ten.toLocaleLowerCase('vi-VN').includes(q),
+  const list = (filter === 'da' ? confirmed : notConfirmed).filter((m) =>
+    matchesSearch(query, m.ho_ten),
   );
 
   return (

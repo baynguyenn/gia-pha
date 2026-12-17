@@ -1,4 +1,5 @@
 import { Member } from '../types/genealogy';
+import { isMartyr } from './dataRules.mjs';
 import { layoutPoster, measurePoster, POSTER_MM, type PosterLayoutOptions } from './posterLayout';
 import { POSTER_FONTS } from './posterFonts';
 import { drawPoster } from './posterDraw';
@@ -192,9 +193,8 @@ export function scopedExportFileName(baseFileName: string, scope: PrintScope, me
   return baseFileName.replace(/\.png$/i, `-${slug}.png`);
 }
 
-export function isMartyr(m: Member): boolean {
-  return (m.ghi_chu || '').includes('LIỆT SỸ');
-}
+// Nhận diện liệt sỹ dùng chung với bộ lọc, thống kê và kiểm R8.
+export { isMartyr };
 
 // --- Tra cứu phạm húy (B3) ---------------------------------------------------
 

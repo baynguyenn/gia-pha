@@ -5,7 +5,8 @@
 -- Chạy SAU supabase/schema.sql trong SQL Editor của Supabase. Chạy lại
 -- nhiều lần vẫn an toàn. Nếu chạy lại schema.sql (ví dụ khi cập nhật bản
 -- gốc) thì PHẢI chạy lại file này, vì schema.sql đặt lại
--- current_role_name() và save_members() về bản chỉ có Admin.
+-- current_role_name() và save_members() về bản chỉ có Admin, và cấp lại
+-- quyền đọc cột số điện thoại, địa chỉ cho mọi người (mục 11).
 --
 -- Vai trò:
 --   chờ duyệt  : đăng nhập được nhưng không đọc/ghi dữ liệu gia phả.
@@ -675,3 +676,138 @@ grant execute on function public.update_my_intro(text, text, text) to authentica
 grant execute on function public.approve_account(uuid, text) to authenticated;
 grant execute on function public.set_account_role(uuid, text, text[]) to authenticated;
 grant execute on function public.set_account_status(uuid, text) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- 11. Số điện thoại, địa chỉ: chỉ chính người đó, trưởng chi, Admin đọc
+-- ---------------------------------------------------------------------
+-- Luật Bảo vệ dữ liệu cá nhân. RLS chỉ lọc theo hàng, không che được từng
+-- cột, nên làm bốn việc:
+--   a) Thu quyền ĐỌC hai cột so_dien_thoai, dia_chi của authenticated
+--      (vẫn ghi được; RLS và cổng phạm vi mục 5 quyết định ai ghi). Gọi
+--      thẳng API "select *" trên members sẽ bị từ chối.
+--   b) list_members(): trả mọi người như "select *", riêng hai cột trên
+--      chỉ có với người mình được xem. App đọc qua hàm này.
+--   c) Nhật ký sửa: dòng ghi SĐT / địa chỉ chỉ người được xem mới đọc được.
+--   d) save_members: dòng gửi lên không có cột SĐT / địa chỉ thì giữ giá
+--      trị đang có, không ghi đè thành rỗng (app không biết SĐT của người
+--      mình không được xem).
+-- Realtime: Supabase chỉ gửi các cột người nhận có quyền đọc, nên bản tin
+-- thay đổi members không kèm hai cột này; app tự đọc lại qua list_members.
+
+-- Người đang đăng nhập được xem SĐT / địa chỉ của p_member_id không.
+create or replace function public.can_view_private(p_member_id text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if coalesce(p_member_id, '') = '' then
+    return false;
+  end if;
+  if public.is_system_context() or public.current_role_name() = 'admin' then
+    return true;
+  end if;
+  if exists (select 1 from public.accounts a
+              where a.user_id = auth.uid() and a.status = 'hoat_dong'
+                and a.member_id = p_member_id) then
+    return true;
+  end if;
+  return public.in_my_branch(p_member_id);
+end;
+$$;
+
+-- Đọc members cho app (mảng JSON, mỗi phần tử như một hàng "select *").
+-- p_ids rỗng = cả cây; có p_ids thì chỉ những người đó (app đọc lại sau
+-- bản tin realtime). Trả một giá trị JSON nên không bị giới hạn số hàng
+-- tối đa của API.
+create or replace function public.list_members(p_ids text[] default null)
+returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_all boolean;
+  v_self text;
+  v_branch text[] := '{}';
+begin
+  if not public.is_system_context()
+     and public.current_role_name() not in ('admin', 'member') then
+    raise exception 'Chua dang nhap hoac tai khoan chua duoc duyet'
+      using errcode = '42501';
+  end if;
+  v_all := public.is_system_context() or public.current_role_name() = 'admin';
+  if not v_all then
+    select a.member_id into v_self from public.accounts a
+     where a.user_id = auth.uid() and a.status = 'hoat_dong';
+    if public.my_role() = 'truong_chi' then
+      select coalesce(array_agg(b.id), '{}') into v_branch
+        from public.branch_member_ids(public.my_branch_roots()) as b(id);
+    end if;
+  end if;
+  v_self := coalesce(v_self, '');
+  return coalesce((
+    select jsonb_agg(
+             case when v_all or (v_self <> '' and m.id = v_self) or m.id = any (v_branch)
+                  then to_jsonb(m)
+                  else to_jsonb(m) - 'so_dien_thoai' - 'dia_chi' end
+             order by m.doi, m.thu_tu, m.id)
+      from public.members m
+     where p_ids is null or m.id = any (p_ids)
+  ), '[]'::jsonb);
+end;
+$$;
+
+-- a) Quyền đọc theo cột: mọi cột trừ hai cột riêng tư (tính theo bảng thật
+-- lúc chạy, nên cột mới thêm sau này cũng được đọc).
+revoke select on public.members from authenticated;
+do $$
+declare
+  v_cols text;
+begin
+  select string_agg(quote_ident(c.column_name), ', ' order by c.ordinal_position)
+    into v_cols
+    from information_schema.columns c
+   where c.table_schema = 'public' and c.table_name = 'members'
+     and c.column_name not in ('so_dien_thoai', 'dia_chi');
+  execute format('grant select (%s) on public.members to authenticated', v_cols);
+end $$;
+
+-- c) Nhật ký sửa: dòng SĐT / địa chỉ chỉ người được xem mới đọc được
+-- (CASE để hàm kiểm quyền chỉ chạy với đúng các dòng đó).
+drop policy if exists mch_read on public.member_changes;
+create policy mch_read on public.member_changes for select to authenticated
+  using (public.current_role_name() in ('admin', 'member')
+         and case when field in ('so_dien_thoai', 'dia_chi')
+                  then public.can_view_private(member_id)
+                  else true end);
+
+-- d) save_members giữ SĐT / địa chỉ khi dòng gửi lên không có cột đó. Vá
+-- đúng hai dòng gán trong thân hàm, như mục 6; không vá được thì dừng.
+do $$
+declare
+  v_src text;
+  v_col text;
+  v_old text;
+  v_new text;
+begin
+  foreach v_col in array array['so_dien_thoai', 'dia_chi'] loop
+    v_old := format('%1$s = coalesce(r ->> %2$L, %3$L)', v_col, v_col, '');
+    v_new := format('%1$s = case when r ? %2$L then coalesce(r ->> %2$L, %3$L) else %1$s end',
+                    v_col, v_col, '');
+    select p.prosrc into v_src from pg_proc p
+     where p.oid = 'public.save_members(jsonb)'::regprocedure;
+    if position(v_old in v_src) > 0 then
+      v_src := replace(v_src, v_old, v_new);
+      execute format(
+        'create or replace function public.save_members(rows jsonb) returns jsonb '
+        'language plpgsql security definer set search_path = public as %L', v_src);
+    end if;
+    select p.prosrc into v_src from pg_proc p
+     where p.oid = 'public.save_members(jsonb)'::regprocedure;
+    if position(v_new in v_src) = 0 then
+      raise exception 'Khong va duoc save_members (giu %): kiem tra lai schema.sql', v_col;
+    end if;
+  end loop;
+end $$;
+revoke all on function public.save_members(jsonb) from public, anon;
+grant execute on function public.save_members(jsonb) to authenticated;
+
+revoke all on function public.can_view_private(text) from public, anon;
+revoke all on function public.list_members(text[]) from public, anon;
+grant execute on function public.can_view_private(text) to authenticated;
+grant execute on function public.list_members(text[]) to authenticated;

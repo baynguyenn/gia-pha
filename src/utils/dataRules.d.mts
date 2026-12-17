@@ -34,6 +34,7 @@ export interface DataRulesResult {
 
 export const DATA_RULES: DataRuleDef[];
 export function extractYear(val: unknown): number | null;
+export function isMartyr(m: Pick<Member, 'giai_thuong' | 'ghi_chu'>): boolean;
 export function computeDataStats(members: Member[]): DataStats;
 export function checkStatsConsistency(
   members: Member[],

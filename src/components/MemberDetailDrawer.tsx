@@ -2,7 +2,13 @@ import { useState } from 'react';
 import { X, Users, Calendar, MapPin, Phone, ShieldCheck, Cake, Heart, Info, AlertTriangle, Clock, GitBranch, Pencil, UserPlus, HeartHandshake } from 'lucide-react';
 import type { Member, MemberChange, MemberMedia, MemberStory, PendingRequest, UserRole } from '../types/genealogy';
 import { MemberMediaSections } from './MemberMediaSections';
-import { VAI_TRO_LABELS, TRANG_THAI_LABELS, XAC_NHAN_LABELS } from '../types/genealogy';
+import {
+  PRIVATE_FIELDS,
+  PRIVATE_FIELDS_HIDDEN_NOTE,
+  TRANG_THAI_LABELS,
+  VAI_TRO_LABELS,
+  XAC_NHAN_LABELS,
+} from '../types/genealogy';
 import { confirmerLabel, untickNote } from '../utils/confirmation';
 import { canRemindGio } from '../utils/gioReminder';
 import { confirmationStatusBadgeClass } from './ConfirmationPage';
@@ -48,6 +54,8 @@ interface Props {
   onOpenDirectAdminEdit: (member: Member) => void;
   /** Được sửa trực tiếp người này (Admin, hoặc trưởng chi với người trong chi). */
   canDirectEdit?: boolean;
+  /** Xem được SĐT, địa chỉ: chính người này, trưởng chi (trong chi), Admin. */
+  canViewPrivate?: boolean;
   onOpenKinshipFromMember: (member: Member) => void;
   /** Nhật ký sửa: đọc lịch sử của người này + Admin khôi phục giá trị cũ. */
   fetchMemberChanges?: (memberId: string) => Promise<MemberChangesResult>;
@@ -89,6 +97,7 @@ export function MemberDetailDrawer({
   onOpenProposalModal,
   onOpenDirectAdminEdit,
   canDirectEdit,
+  canViewPrivate = false,
   onOpenKinshipFromMember,
   fetchMemberChanges,
   onRestoreChange,
@@ -407,10 +416,17 @@ export function MemberDetailDrawer({
               <InfoItem label="Học vị" value={member.hoc_vi || '—'} />
               <InfoItem label="Học hàm" value={member.hoc_ham || '—'} />
               <InfoItem label="Giải thưởng" value={member.giai_thuong || '—'} />
-              <InfoItem label="Địa chỉ" value={member.dia_chi || '—'} />
-              <InfoItem label="Số điện thoại" value={member.so_dien_thoai || '—'} />
+              {canViewPrivate && (
+                <>
+                  <InfoItem label="Địa chỉ" value={member.dia_chi || '—'} />
+                  <InfoItem label="Số điện thoại" value={member.so_dien_thoai || '—'} />
+                </>
+              )}
               <InfoItem label="Thông tin nhà chồng" value={member.thong_tin_chong || '—'} />
               <InfoItem label="Ghi chú" value={member.ghi_chu || '—'} />
+              {!canViewPrivate && (
+                <p className="text-[11px] text-stone-500 italic">{PRIVATE_FIELDS_HIDDEN_NOTE}</p>
+              )}
             </div>
           </section>
 
@@ -671,6 +687,7 @@ export function MemberDetailDrawer({
               role={role}
               fetchMemberChanges={fetchMemberChanges}
               onRestoreChange={onRestoreChange}
+              hiddenFields={canViewPrivate ? undefined : PRIVATE_FIELDS}
             />
           )}
 

@@ -33,6 +33,7 @@ import { OrgChartCanvas } from './OrgChartCanvas';
 import { ChangeContextFields } from './ChangeContextFields';
 import { DataHealthPanel } from './DataHealthPanel';
 import { canSaveWithChangeContext, changeContextLockReason } from '../utils/changeLog';
+import { matchesSearch } from '../utils/textSearch';
 
 interface AdminBranchEditorTabProps {
   members: Member[];
@@ -194,21 +195,13 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
   }, [brokenWarnings, genWarnings, ocrWarnings]);
 
   const excelRows = useMemo(() => {
-    const q = excelSearch.trim().toLocaleLowerCase('vi-VN');
     return members
       .filter((m) => {
         if (excelDoi !== 'all' && m.doi !== excelDoi) return false;
         if (excelWarningOnly !== 'none' && !warningIdsByCat[excelWarningOnly].has(m.id)) {
           return false;
         }
-        if (!q) return true;
-        return (
-          m.ho_ten.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.id.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.ghi_chu.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.nam_sinh.toLocaleLowerCase('vi-VN').includes(q) ||
-          m.nghe_nghiep.toLocaleLowerCase('vi-VN').includes(q)
-        );
+        return matchesSearch(excelSearch, m.ho_ten, m.id, m.ghi_chu, m.nam_sinh, m.nghe_nghiep);
       })
       .sort((a, b) => a.doi - b.doi || a.id.localeCompare(b.id, 'vi'));
   }, [excelDoi, excelSearch, excelWarningOnly, members, warningIdsByCat]);

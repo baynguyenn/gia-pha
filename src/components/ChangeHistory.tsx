@@ -87,6 +87,8 @@ interface SectionProps {
   fetchMemberChanges: (memberId: string) => Promise<MemberChangesResult>;
   /** Admin khôi phục old_value của một dòng (ghi mới, không xóa dòng cũ). */
   onRestoreChange?: (member: Member, change: MemberChange) => Promise<void>;
+  /** Trường không hiện trong lịch sử (SĐT, địa chỉ với người không được xem). */
+  hiddenFields?: readonly string[];
 }
 
 /** Mục "Lịch sử thay đổi" trong thẻ chi tiết một người. */
@@ -95,9 +97,13 @@ export const MemberHistorySection: React.FC<SectionProps> = ({
   role,
   fetchMemberChanges,
   onRestoreChange,
+  hiddenFields,
 }) => {
   const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
-  const [rows, setRows] = useState<MemberChange[]>([]);
+  const [allRows, setRows] = useState<MemberChange[]>([]);
+  const rows = hiddenFields?.length
+    ? allRows.filter((c) => !hiddenFields.includes(c.field))
+    : allRows;
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 

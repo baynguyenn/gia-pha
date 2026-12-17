@@ -3,6 +3,9 @@
 // mọi người nối tới qua id_bo, id_me, id_chong (con cháu và vợ/chồng).
 // Chỉ dùng để ẩn/hiện nút; quyền thật do database kiểm.
 import type { FieldDelta, Member, PendingRequest } from '../types/genealogy';
+import { foldVietnamese } from './textSearch';
+
+export { foldVietnamese };
 
 export function branchMemberIds(members: Member[], roots: string[]): Set<string> {
   const ids = new Set<string>();
@@ -65,15 +68,18 @@ export function memberLabel(m: Member, byId: Map<string, Member>): string {
   return `${m.ho_ten} · Đời ${m.doi}${rel ? ` · ${rel}` : ''} · ${m.id}`;
 }
 
-/** Bỏ dấu tiếng Việt, chữ thường, để tìm tên không dấu. */
-export function foldVietnamese(s: string): string {
-  return s
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .trim();
+/**
+ * Xem được số điện thoại, địa chỉ của `memberId` (Luật Bảo vệ dữ liệu cá
+ * nhân): Admin; trưởng chi với người trong chi (`branchIds` rỗng nếu không
+ * phải trưởng chi); chính người đó (`linkedMemberId` = người trên cây gắn với
+ * tài khoản đang hoạt động, rỗng nếu chưa gắn hoặc chưa được duyệt).
+ */
+export function canViewPrivateFields(
+  viewer: { isAdmin: boolean; branchIds: ReadonlySet<string>; linkedMemberId: string },
+  memberId: string,
+): boolean {
+  if (!memberId) return false;
+  return viewer.isAdmin || viewer.branchIds.has(memberId) || viewer.linkedMemberId === memberId;
 }
 
 /** Tìm người theo tên (không dấu) hoặc mã, tối đa `limit` kết quả. */

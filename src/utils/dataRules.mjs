@@ -37,14 +37,51 @@ export function extractYear(val) {
   return m ? Number(m[1]) : null;
 }
 
+// Từ chỉ quan hệ đứng ngay trước "liệt sỹ" (cùng cụm, chỉ cách bằng khoảng
+// trắng): "vợ liệt sỹ", "con của liệt sỹ", "gia đình liệt sỹ"… là thân nhân,
+// không phải chính người đó. So trên chữ đã bỏ dấu.
+const MARTYR_KIN_WORDS = new Set([
+  'vo', 'chong', 'con', 'me', 'bo', 'cha', 'chau', 'em', 'anh', 'chi', 'ong', 'ba',
+  'chu', 'bac', 'co', 'di', 'cau', 'thim', 'cua',
+]);
+const MARTYR_KIN_PHRASES = new Set(['than nhan', 'gia dinh', 'nguoi nha']);
+
+function foldText(s) {
+  return String(s ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase();
+}
+
+/**
+ * Liệt sỹ: ô "Giải thưởng / Danh hiệu" hoặc ghi chú có chữ "liệt sỹ" hay
+ * "liệt sĩ" (hoa hay thường, có dấu hay không), trừ khi ngay trước là từ chỉ
+ * quan hệ ("vợ liệt sỹ", "con của liệt sỹ", "gia đình liệt sỹ"…). Một chỗ
+ * duy nhất cho bộ lọc, số đầu trang, thống kê, kiểm R8 và bản in.
+ */
+export function isMartyr(m) {
+  const text = foldText(`${m?.giai_thuong ?? ''}\n${m?.ghi_chu ?? ''}`);
+  const re = /(^|[^a-z0-9])liet\s+s[iy](?![a-z0-9])/g;
+  let hit;
+  while ((hit = re.exec(text)) !== null) {
+    const before = text.slice(0, hit.index + hit[1].length);
+    const two = before.match(/(?:^|[^a-z0-9])([a-z0-9]+) +([a-z0-9]+) +$/);
+    if (two && MARTYR_KIN_PHRASES.has(`${two[1]} ${two[2]}`)) continue;
+    const one = before.match(/([a-z0-9]+) +$/);
+    if (one && MARTYR_KIN_WORDS.has(one[1])) continue;
+    return true;
+  }
+  return false;
+}
+
 /** Thống kê R8 tính thẳng từ members. */
 export function computeDataStats(members) {
   const total = members.length;
   const alive = members.filter((m) => m.trang_thai === 'con_song').length;
   const dead = members.filter((m) => m.trang_thai === 'da_mat').length;
-  const martyrs = members.filter((m) =>
-    String(m.ghi_chu ?? '').toUpperCase().includes('LIỆT SỸ'),
-  ).length;
+  const martyrs = members.filter(isMartyr).length;
   const generations = total ? Math.max(...members.map((m) => num(m.doi) || 0)) : 0;
   return { total, alive, dead, martyrs, generations };
 }

@@ -294,7 +294,14 @@ Thử trên bản `https://<ten>.vercel.app`:
 8. Tải lại một đường dẫn sâu (F5) vẫn vào được app (không lỗi 404).
 9. Vercel → Settings → Cron Jobs: `/api/keep-alive` chạy được (Run → ok).
 10. Actions → chạy tay **Sao lưu database hằng tuần**, thấy xanh, tải được file.
-11. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
+11. **SĐT/địa chỉ** (migration 100 mục 11): Admin nhập SĐT cho một người. Đăng
+    nhập bằng một Thành viên **khác chi**: thẻ chi tiết người đó không có SĐT,
+    địa chỉ. Đăng nhập bằng chính người đó hoặc trưởng chi của chi ấy: thấy.
+12. **Realtime vẫn chạy**: mở app trên hai máy (Admin và Thành viên), Admin sửa
+    nghề nghiệp một người, máy kia thấy đổi trong vài giây mà không cần tải
+    lại trang. Admin sửa SĐT một người: SĐT trên máy Admin vẫn đúng sau vài
+    giây. Không thấy cập nhật thì báo lại để kiểm tra quyền realtime theo cột.
+13. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
     dụng Gmail, chuỗi kết nối database) không có trong repo, chat, hay ảnh chụp
     màn hình đã gửi người khác.
 

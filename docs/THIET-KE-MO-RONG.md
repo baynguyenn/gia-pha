@@ -254,8 +254,30 @@ GitHub).
 - **Tên miền riêng:** không bắt buộc (dùng `ten-ho.vercel.app`), cần nếu gửi
   email qua Resend.
 - **Dữ liệu cá nhân:** số điện thoại, địa chỉ của người còn sống thuộc phạm vi
-  Luật Bảo vệ dữ liệu cá nhân (hiệu lực 01/01/2026). Đề xuất: chỉ hiện SĐT/địa
-  chỉ cho chính người đó, trưởng chi và Admin; ghi rõ mục đích ở màn chờ duyệt.
+  Luật Bảo vệ dữ liệu cá nhân (hiệu lực 01/01/2026). **Đã làm (17/12/2026):**
+  chỉ chính người đó (tài khoản gắn với người ấy trên cây), trưởng chi (người
+  trong chi) và Admin đọc được SĐT/địa chỉ, áp cho cả người đã mất. Chặn ở
+  database, migration 100 mục 11:
+  - thu quyền đọc hai cột `so_dien_thoai`, `dia_chi` của `authenticated`
+    (gọi API `select *` trên `members` bị từ chối; các cột khác vẫn đọc được);
+  - app đọc cây qua RPC `list_members()`: trả mọi người, hai cột trên chỉ có
+    với người mình được xem; trả một giá trị JSON nên không vướng giới hạn
+    1.000 hàng mỗi lần gọi API của Supabase;
+  - nhật ký sửa (`member_changes`): dòng SĐT/địa chỉ chỉ người được xem đọc
+    được (`can_view_private()`);
+  - `save_members`: dòng gửi lên không có cột SĐT/địa chỉ thì giữ giá trị
+    đang lưu; app không gửi hai cột này với người nó không biết SĐT, nên
+    không xóa nhầm;
+  - realtime: Supabase chỉ gửi cột người nhận được đọc, nên bản tin thay đổi
+    không kèm SĐT/địa chỉ; app giữ giá trị đang có và đọc lại qua
+    `list_members()` (chỉ với người mình được xem). **Chưa kiểm trên
+    Supabase thật**: xem mục H trong `TRIEN-KHAI.md`;
+  - nạp dữ liệu mẫu chuyển sang `save_members` (upsert thẳng bảng cần quyền
+    đọc mọi cột).
+  Giao diện cũng ẩn SĐT/địa chỉ ở thẻ chi tiết, lịch sử sửa, form đề xuất và
+  kết quả tìm kiếm. Test: `scripts/test-tai-khoan.mjs` mục 11,
+  `scripts/test-tim-kiem-rieng-tu-liet-sy.ts`. Còn lại: ghi rõ mục đích thu
+  thập ở màn chờ duyệt.
 
 ## 8. Lộ trình
 

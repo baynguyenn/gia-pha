@@ -31,6 +31,7 @@ import {
   MemberMedia,
   MemberStory,
   PendingRequest,
+  PRIVATE_FIELDS,
   UndoAction,
   UserRole,
   XacNhanStatus,
@@ -48,7 +49,7 @@ import {
 } from '../utils/changeLog';
 import { reassignThuTuByAge, syncSpouseNoteName, canonicalWifeOfNote, canonicalSpouseLabelNote } from '../utils/genealogyRules';
 import { motherConfirmRows } from '../utils/motherProposal';
-import { branchMemberIds, requestInBranch } from '../utils/branchScope';
+import { branchMemberIds, canViewPrivateFields, requestInBranch } from '../utils/branchScope';
 import type { SelectedWritePlan } from '../utils/diffCompare';
 import { compressImage, deleteMediaFile, resolveMediaUrls, signedMediaUrl, uploadMediaFile } from '../utils/media';
 import {
@@ -66,6 +67,9 @@ import {
   saveGioRemindDays,
   saveGioSelected,
 } from '../utils/gioReminder';
+
+/** Tập rỗng dùng chung (không phải trưởng chi thì không có người trong chi). */
+const EMPTY_ID_SET: ReadonlySet<string> = new Set<string>();
 
 // Khóa localStorage của bản mẫu.
 const LS_MEMBERS_KEY = 'gia_pha_mau_members_v3';
@@ -229,6 +233,26 @@ function normalizeMemberChangeRow(row: any): MemberChange {
     batch_id: row.batch_id ? String(row.batch_id) : null,
     created_at: String(row.created_at ?? ''),
   };
+}
+
+/** Lỗi "chưa có hàm RPC" (project chưa chạy migration mới). */
+function isMissingRpcError(error: { code?: string; message?: string } | null, fn: string): boolean {
+  if (!error) return false;
+  const msg = error.message ?? '';
+  return (
+    error.code === 'PGRST202' ||
+    error.code === '42883' ||
+    (msg.includes(fn) && /could not find|does not exist|schema cache/i.test(msg))
+  );
+}
+
+/**
+ * Hàng đọc được có kèm SĐT / địa chỉ không. list_members() (migration 100
+ * mục 11) bỏ hai cột này với người mình không được xem; đọc thẳng bảng
+ * (chưa chạy migration) thì luôn có.
+ */
+function rowHasPrivateFields(row: unknown): boolean {
+  return typeof row === 'object' && row !== null && 'so_dien_thoai' in row;
 }
 
 function normalizeMemberRow(row: any): Member {
@@ -546,6 +570,96 @@ export function useGenealogyStore() {
     (id: string) => role === 'admin' || (isTruongChi && branchIds.has(id)),
     [role, isTruongChi, branchIds],
   );
+  /**
+   * Xem được số điện thoại, địa chỉ của người này: Admin, trưởng chi với người
+   * trong chi, và chính người đó. Cùng quy tắc với can_view_private() ở
+   * database (migration 100 mục 11); database mới là nơi chặn thật.
+   */
+  const linkedMemberId = accountActive ? (account?.member_id ?? '') : '';
+  const canViewPrivate = useCallback(
+    (id: string) =>
+      canViewPrivateFields(
+        { isAdmin: role === 'admin', branchIds: isTruongChi ? branchIds : EMPTY_ID_SET, linkedMemberId },
+        id,
+      ),
+    [role, isTruongChi, branchIds, linkedMemberId],
+  );
+  const canViewPrivateRef = useRef(canViewPrivate);
+  canViewPrivateRef.current = canViewPrivate;
+
+  // ===== SĐT / địa chỉ che theo quyền (migration 100 mục 11) =====
+  // Id những người app KHÔNG biết SĐT / địa chỉ (không được xem, hoặc vừa có
+  // bản tin realtime chưa đọc lại). Lưu người đã có thì không gửi hai cột
+  // này, để save_members giữ nguyên giá trị trên máy chủ thay vì ghi rỗng.
+  const privateHiddenIdsRef = useRef<Set<string>>(new Set());
+  const rememberPrivateVisibility = useCallback((rows: unknown[], replaceAll: boolean) => {
+    const hidden = replaceAll ? new Set<string>() : privateHiddenIdsRef.current;
+    for (const row of rows) {
+      const id = String((row as { id?: unknown })?.id ?? '');
+      if (!id) continue;
+      if (rowHasPrivateFields(row)) hidden.delete(id);
+      else hidden.add(id);
+    }
+    privateHiddenIdsRef.current = hidden;
+  }, []);
+
+  /**
+   * Đọc members: qua list_members() (đã che SĐT / địa chỉ theo quyền); chưa
+   * có hàm (chưa chạy migration) thì đọc thẳng bảng như bản gốc.
+   */
+  const fetchMemberRows = useCallback(
+    async (ids?: string[]): Promise<{ data: any[] | null; error: { message: string } | null }> => {
+      if (!supabase) return { data: null, error: null };
+      const rpc = await supabase.rpc('list_members', ids ? { p_ids: ids } : {});
+      if (!rpc.error) return { data: Array.isArray(rpc.data) ? rpc.data : [], error: null };
+      if (!isMissingRpcError(rpc.error, 'list_members')) return { data: null, error: rpc.error };
+      const base = supabase.from('members').select('*').order('doi', { ascending: true });
+      const res = ids ? await base.in('id', ids) : await base.limit(5000);
+      return { data: res.data ?? null, error: res.error };
+    },
+    [],
+  );
+
+  // Bản tin realtime của members không kèm SĐT / địa chỉ (Supabase chỉ gửi cột
+  // người nhận được đọc): gom id trong 400 ms rồi đọc lại một lần.
+  const privateRefreshIdsRef = useRef<Set<string>>(new Set());
+  const privateRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flushPrivateRefresh = useCallback(async () => {
+    privateRefreshTimerRef.current = null;
+    const ids = [...privateRefreshIdsRef.current];
+    privateRefreshIdsRef.current = new Set();
+    if (ids.length === 0) return;
+    const { data, error } = await fetchMemberRows(ids);
+    if (error || !data) return;
+    rememberPrivateVisibility(data, false);
+    const priv = new Map<string, { so_dien_thoai: string; dia_chi: string }>();
+    for (const row of data) {
+      if (!rowHasPrivateFields(row)) continue;
+      priv.set(String(row.id), {
+        so_dien_thoai: String(row.so_dien_thoai ?? '').trim(),
+        dia_chi: String(row.dia_chi ?? '').trim(),
+      });
+    }
+    if (priv.size > 0) {
+      setMembers((prev) => prev.map((m) => (priv.has(m.id) ? { ...m, ...priv.get(m.id)! } : m)));
+    }
+  }, [fetchMemberRows, rememberPrivateVisibility]);
+  const schedulePrivateRefresh = useCallback(
+    (id: string) => {
+      privateRefreshIdsRef.current.add(id);
+      if (!privateRefreshTimerRef.current) {
+        privateRefreshTimerRef.current = setTimeout(() => void flushPrivateRefresh(), 400);
+      }
+    },
+    [flushPrivateRefresh],
+  );
+  useEffect(
+    () => () => {
+      if (privateRefreshTimerRef.current) clearTimeout(privateRefreshTimerRef.current);
+    },
+    [],
+  );
+
   const canReviewRequests = role === 'admin' || isTruongChi;
   /** Đề xuất người đang đăng nhập được duyệt (trưởng chi: trong chi). */
   const reviewRequests = useMemo(() => {
@@ -733,7 +847,7 @@ export function useGenealogyStore() {
       setLoading(true);
       try {
         const [membersRes, reqsRes, settingsRes] = await Promise.all([
-          supabase.from('members').select('*').order('doi', { ascending: true }).limit(5000),
+          fetchMemberRows(),
           supabase.from('pending_requests').select('*').order('ts', { ascending: true }).limit(2000),
           supabase.from('app_settings').select('*').eq('id', 'default').maybeSingle(),
         ]);
@@ -747,6 +861,7 @@ export function useGenealogyStore() {
             'error'
           );
         } else if (membersRes.data && membersRes.data.length > 0) {
+          rememberPrivateVisibility(membersRes.data, true);
           setMembers(membersRes.data.map(normalizeMemberRow));
           setSupabaseNeedsSeed(false);
         } else {
@@ -869,14 +984,23 @@ export function useGenealogyStore() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'members' }, (payload) => {
         if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
           const incoming = normalizeMemberRow(payload.new);
+          // Không kèm SĐT / địa chỉ: giữ giá trị đang có, coi như chưa biết
+          // (không gửi đè khi lưu) cho tới khi đọc lại xong.
+          const hasPrivate = rowHasPrivateFields(payload.new);
+          rememberPrivateVisibility([payload.new], false);
           setSupabaseNeedsSeed(false);
           setMembers((prev) => {
             const idx = prev.findIndex((m) => m.id === incoming.id);
             if (idx === -1) return [...prev, incoming];
             const copy = [...prev];
-            copy[idx] = incoming;
+            copy[idx] = hasPrivate
+              ? incoming
+              : { ...incoming, so_dien_thoai: prev[idx].so_dien_thoai, dia_chi: prev[idx].dia_chi };
             return copy;
           });
+          if (!hasPrivate && canViewPrivateRef.current(incoming.id)) {
+            schedulePrivateRefresh(incoming.id);
+          }
         } else if (payload.eventType === 'DELETE') {
           const oldId = (payload.old as any)?.id;
           if (oldId) {
@@ -922,7 +1046,7 @@ export function useGenealogyStore() {
       sb.removeChannel(channel);
       if (upgradeChannel) sb.removeChannel(upgradeChannel);
     };
-  }, [authReady, dataEpoch, bundledMembers, showToast]);
+  }, [authReady, dataEpoch, bundledMembers, showToast, fetchMemberRows, rememberPrivateVisibility, schedulePrivateRefresh]);
 
   const pushUndo = useCallback((label: string, snapshot: Member[]) => {
     setUndoStack((prev) => [
@@ -1046,7 +1170,14 @@ export function useGenealogyStore() {
       // 2) Ghi qua RPC save_members nếu đã chạy migration mục 2.
       const rpcRows = rows.map((m) => {
         const { version: _v, updated_at: _u, ...rest } = stripToDbMember(m, ctxFor(m));
-        return { ...rest, expected_version: expectedVersions.get(m.id) ?? null };
+        const expected = expectedVersions.get(m.id) ?? null;
+        const out: Record<string, unknown> = { ...rest, expected_version: expected };
+        // Người đã có mà app không biết SĐT / địa chỉ: không gửi hai cột này,
+        // máy chủ giữ giá trị đang lưu (migration 100 mục 11d).
+        if (expected !== null && privateHiddenIdsRef.current.has(m.id)) {
+          for (const col of PRIVATE_FIELDS) delete out[col];
+        }
+        return out;
       });
       const { data: rpcData, error: rpcError } = await supabase.rpc('save_members', {
         rows: rpcRows,
@@ -1202,16 +1333,13 @@ export function useGenealogyStore() {
   /** Đọc lại toàn bộ members mới nhất từ Supabase (sau lệch version). */
   const fetchFreshMembers = useCallback(async (): Promise<Member[]> => {
     if (!isSupabaseConfigured || !supabase) return members;
-    const { data, error } = await supabase
-      .from('members')
-      .select('*')
-      .order('doi', { ascending: true })
-      .limit(5000);
+    const { data, error } = await fetchMemberRows();
     if (error || !data) return members;
+    rememberPrivateVisibility(data, true);
     const fresh = data.map(normalizeMemberRow);
     setMembers(fresh);
     return fresh;
-  }, [members]);
+  }, [members, fetchMemberRows, rememberPrivateVisibility]);
 
   // ===== Mục 4: xác nhận cả họ =====
   // Ghi trạng thái xac_nhan qua đường ghi members thường (UPDATE từng
@@ -1660,10 +1788,27 @@ export function useGenealogyStore() {
 
   // Nạp dữ liệu mẫu kèm theo lên Supabase từ giao diện Admin
   const seedBundledCsvToSupabase = useCallback(async () => {
+    // Ghi qua save_members (kèm version đang có trên máy chủ) thay vì upsert
+    // thẳng bảng: upsert cần quyền đọc mọi cột, mà cột SĐT / địa chỉ đã thu
+    // quyền đọc (migration 100 mục 11).
+    let expected: Map<string, number | null> | undefined;
+    if (isSupabaseConfigured && supabase) {
+      const ids = bundledMembers.map((m) => m.id);
+      const { data, error } = await supabase.from('members').select('id, version').in('id', ids);
+      if (error) {
+        showToast(`Lỗi đọc dữ liệu trước khi nạp mẫu: ${error.message}`, 'error');
+        throw error;
+      }
+      const server = new Map<string, number>(
+        (data ?? []).map((r: any) => [String(r.id), Math.max(1, Number(r.version) || 1)]),
+      );
+      expected = new Map(ids.map((id) => [id, server.get(id) ?? null]));
+    }
     await upsertMembersBatch(
       bundledMembers,
       true,
       buildContext({ source: 'import_csv', confirmedBy: 'CSV gốc đóng gói trong app' }),
+      expected,
     );
     showToast(`Đã nạp thành công ${bundledMembers.length} thành viên lên Supabase!`, 'success');
   }, [buildContext, bundledMembers, showToast, upsertMembersBatch]);
@@ -2924,6 +3069,7 @@ export function useGenealogyStore() {
     isTruongChi,
     branchIds,
     canEditMember,
+    canViewPrivate,
     canReviewRequests,
     reviewRequests,
     canManageAccounts,

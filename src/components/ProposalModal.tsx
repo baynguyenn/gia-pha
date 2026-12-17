@@ -8,6 +8,7 @@ import {
   FieldDelta,
   Member,
   PendingRequest,
+  PRIVATE_FIELDS,
   REQUEST_TYPE_LABELS,
   RequestType,
   UserRole,
@@ -198,8 +199,10 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
     );
   }, [pendingRequests, targetMember]);
 
-  const editableFields = hidePrivateFields
-    ? EDITABLE_PROFILE_FIELDS.filter((c) => c !== 'so_dien_thoai' && c !== 'dia_chi')
+  // Chỉ ẩn khi sửa người đã có (không lộ SĐT/địa chỉ đang lưu); thêm người mới
+  // thì vẫn nhập được.
+  const editableFields = hidePrivateFields && mode === 'edit'
+    ? EDITABLE_PROFILE_FIELDS.filter((c) => !PRIVATE_FIELDS.includes(c))
     : EDITABLE_PROFILE_FIELDS;
 
   // Compute field-level delta in real-time

@@ -216,6 +216,16 @@ export const FIELD_LABELS: Record<CsvColumnKey, string> = {
   id_me: 'Mẹ',
 };
 
+/**
+ * Thông tin liên lạc của cá nhân (Luật Bảo vệ dữ liệu cá nhân): chỉ chính
+ * người đó, trưởng chi (người trong chi) và Admin xem được.
+ */
+export const PRIVATE_FIELDS: readonly CsvColumnKey[] = ['so_dien_thoai', 'dia_chi'];
+
+/** Ghi chú hiện thay cho SĐT/địa chỉ khi người xem không được xem. */
+export const PRIVATE_FIELDS_HIDDEN_NOTE =
+  'Số điện thoại và địa chỉ chỉ hiện với chính người này, trưởng chi và Admin.';
+
 export const VAI_TRO_LABELS: Record<VaiTro, string> = {
   xuat_dinh: 'Suất đinh',
   vo_dau: 'Vợ / Con dâu',

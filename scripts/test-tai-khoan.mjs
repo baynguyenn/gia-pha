@@ -188,7 +188,11 @@ ok(seen.includes('tca@ho.vn') && seen.includes('mem@ho.vn') && seen.includes('pe
   'TCA thay: minh, nguoi trong chi, nguoi cho duyet; khong thay chi khac: ' + JSON.stringify(seen));
 
 // save_members của trưởng chi: dòng đầy đủ lấy từ bảng + chỉnh vài trường.
-const rowOf = (id, patch) => `(select to_jsonb(m) - 'version' || jsonb_build_object('expected_version', m.version) || '${JSON.stringify(patch)}'::jsonb from public.members m where m.id = '${id}')`;
+// Dòng gửi save_members dựng như app: đọc qua list_members() bằng chính vai
+// trò đang chạy (đọc thẳng bảng "to_jsonb(m)" bị từ chối vì cột SĐT / địa
+// chỉ đã thu quyền đọc, mục 11). `drop` bỏ thêm các khóa khỏi dòng.
+const rowOf = (id, patch, drop = []) =>
+  `(select (j - 'version' ${drop.map((k) => `- '${k}' `).join('')}) || jsonb_build_object('expected_version', (j ->> 'version')::int) || '${JSON.stringify(patch)}'::jsonb from (select public.list_members(array['${id}']) -> 0 as j) s)`;
 const saveSql = (...rows) => `select public.save_members(jsonb_build_array(${rows.join(', ')}))`;
 
 x = await one(TCA, saveSql(rowOf('A1', { ho_ten: 'A1 ĐÃ SỬA', last_changed_by: 'Tên tự gõ giả' })));
@@ -301,6 +305,87 @@ const legacy = { role: 'authenticated', app_metadata: { role: 'member' } };
 ok((await one(legacy, `select public.current_role_name()`)).v === 'member', 'tai khoan dung chung kieu cu van chay');
 x = await one(legacy, saveSql(rowOf('A11', { nghe_nghiep: 'X' })));
 ok(x.e && /Chi Admin/.test(x.e), 'tai khoan dung chung Thanh vien van khong luu duoc');
+
+// ---- 11. Số điện thoại, địa chỉ: chỉ chính người đó, trưởng chi, Admin ----
+await sys(`update public.members set so_dien_thoai = '0911', dia_chi = 'Xóm Đông' where id in ('A1', 'A11', 'B1')`);
+x = await as(MEM, `select * from public.members`);
+ok(x.e && /permission denied/.test(x.e), 'thanh vien khong "select *" duoc members (cot SDT da thu quyen doc)');
+x = await as(MEM, `select so_dien_thoai from public.members where id = 'B1'`);
+ok(x.e && /permission denied/.test(x.e), 'thanh vien khong doc thang cot SDT');
+x = await as(TCA, `select dia_chi from public.members where id = 'A1'`);
+ok(x.e && /permission denied/.test(x.e), 'ke ca truong chi cung khong doc thang cot dia chi (phai qua list_members)');
+x = await as(MEM, `select id, ho_ten, nghe_nghiep, version from public.members where id = 'B1'`);
+ok(!x.e && x.rows.length === 1 && x.rows[0].nghe_nghiep === 'Nông dân', 'cac cot khac van doc thang duoc');
+x = await as(MEM, `select count(*)::int as n from public.members`);
+ok(!x.e && x.rows[0].n > 0, 'dem so nguoi van duoc');
+
+const listOf = async (claims, ids) => {
+  const r = await one(claims, ids
+    ? `select public.list_members(array[${ids.map((i) => `'${i}'`).join(', ')}])`
+    : `select public.list_members()`);
+  return r.e ? { e: r.e } : { rows: r.v, by: new Map(r.v.map((row) => [row.id, row])) };
+};
+const total = (await sys(`select count(*)::int as n from public.members`)).rows[0].n;
+const hasPriv = (row) => row && 'so_dien_thoai' in row && 'dia_chi' in row;
+const noPriv = (row) => row && !('so_dien_thoai' in row) && !('dia_chi' in row);
+
+let L = await listOf(MEM);
+ok(!L.e && L.rows.length === total, 'list_members tra du ca cay cho thanh vien ' + (L.e || ''));
+ok(L.by && L.by.get('A11').so_dien_thoai === '0911' && L.by.get('A11').dia_chi === 'Xóm Đông',
+  'thanh vien thay SDT, dia chi cua chinh minh');
+ok(L.by && noPriv(L.by.get('B1')) && noPriv(L.by.get('A1')), 'thanh vien khong thay SDT, dia chi nguoi khac');
+ok(L.by && L.by.get('B1').nghe_nghiep === 'Nông dân' && 'version' in L.by.get('B1'),
+  'thanh vien van thay cac thong tin khac');
+L = await listOf(TCA);
+ok(!L.e && hasPriv(L.by.get('A1')) && hasPriv(L.by.get('A11')) && L.by.get('A1').so_dien_thoai === '0911',
+  'truong chi thay SDT nguoi trong chi');
+ok(L.by && noPriv(L.by.get('B1')), 'truong chi khong thay SDT ngoai chi');
+L = await listOf(ADM);
+ok(!L.e && L.rows.every(hasPriv) && L.by.get('B1').dia_chi === 'Xóm Đông', 'Admin thay SDT moi nguoi');
+L = await listOf(OTH);
+ok(!L.e && hasPriv(L.by.get('B1')) && noPriv(L.by.get('A11')), 'nguoi gan voi B1 chi thay SDT cua B1');
+L = await listOf(legacy);
+ok(!L.e && L.rows.length === total && L.rows.every(noPriv), 'tai khoan dung chung Thanh vien kieu cu khong thay SDT ai');
+L = await listOf(TCA, ['A1', 'B1']);
+ok(!L.e && L.rows.length === 2 && hasPriv(L.by.get('A1')) && noPriv(L.by.get('B1')), 'list_members doc mot nhom id');
+L = await listOf(null);
+ok(!!L.e, 'anon khong goi duoc list_members');
+const U_NEW3 = '00000000-0000-0000-0000-000000000011';
+await sys(`insert into auth.users (id, email, raw_user_meta_data) values ('${U_NEW3}', 'new3@ho.vn', '{"full_name":"Người mới 3"}')`);
+L = await listOf(who(U_NEW3));
+ok(L.e && /chua duoc duyet/.test(L.e), 'nguoi cho duyet khong goi duoc list_members');
+const sysList = (await sys(`select public.list_members() as j`)).rows[0].j;
+ok(sysList.length === total && sysList.every(hasPriv), 'SQL Editor (khong JWT) thay du');
+
+// Nhật ký sửa: dòng SĐT / địa chỉ chỉ người được xem mới đọc được.
+const logCount = async (claims, id, priv) => {
+  const r = await as(claims, `select count(*)::int as n from public.member_changes where member_id = '${id}' and field ${priv ? '' : 'not '}in ('so_dien_thoai', 'dia_chi')`);
+  return r.e ? -1 : r.rows[0].n;
+};
+ok((await logCount(ADM, 'B1', true)) === 2, 'Admin doc nhat ky SDT, dia chi');
+ok((await logCount(MEM, 'B1', true)) === 0, 'thanh vien khong doc nhat ky SDT nguoi khac');
+ok((await logCount(MEM, 'B1', false)) >= 1, 'thanh vien van doc nhat ky cac truong khac');
+ok((await logCount(MEM, 'A11', true)) === 2, 'thanh vien doc nhat ky SDT cua chinh minh');
+ok((await logCount(TCA, 'A1', true)) === 2 && (await logCount(TCA, 'B1', true)) === 0,
+  'truong chi doc nhat ky SDT trong chi, khong doc ngoai chi');
+
+// save_members: không gửi cột SĐT / địa chỉ thì giữ giá trị đang có.
+const saveSrc = (await sys(`select prosrc from pg_proc where oid = 'public.save_members(jsonb)'::regprocedure`)).rows[0].prosrc;
+ok(saveSrc.includes("case when r ? 'so_dien_thoai'") && saveSrc.includes("case when r ? 'dia_chi'"),
+  'save_members da va giu SDT, dia chi khi dong gui len khong co');
+x = await one(TCA, saveSql(rowOf('A1', { nghe_nghiep: 'Thợ mộc' }, ['so_dien_thoai', 'dia_chi'])));
+m = (await sys(`select nghe_nghiep, so_dien_thoai, dia_chi from public.members where id = 'A1'`)).rows[0];
+ok(x.v && x.v[0].ok === true && m.nghe_nghiep === 'Thợ mộc' && m.so_dien_thoai === '0911' && m.dia_chi === 'Xóm Đông',
+  'luu khong kem SDT thi giu nguyen SDT, dia chi ' + (x.e || JSON.stringify(m)));
+x = await one(TCA, saveSql(rowOf('A1', { so_dien_thoai: '0922' })));
+m = (await sys(`select so_dien_thoai, dia_chi from public.members where id = 'A1'`)).rows[0];
+ok(x.v && x.v[0].ok === true && m.so_dien_thoai === '0922' && m.dia_chi === 'Xóm Đông', 'truong chi sua SDT trong chi duoc');
+x = await one(TCA, saveSql(rowOf('A1', { dia_chi: '' })));
+m = (await sys(`select dia_chi from public.members where id = 'A1'`)).rows[0];
+ok(x.v && x.v[0].ok === true && m.dia_chi === '', 'gui dia chi rong thi xoa duoc');
+x = await as(MEM, `update public.members set so_dien_thoai = '0999' where id = 'B1'`);
+m = (await sys(`select so_dien_thoai from public.members where id = 'B1'`)).rows[0];
+ok(m.so_dien_thoai === '0911', 'thanh vien khong ghi thang duoc SDT nguoi khac');
 
 console.log(`\n${pass} dat, ${fail} truot`);
 process.exit(fail ? 1 : 0);

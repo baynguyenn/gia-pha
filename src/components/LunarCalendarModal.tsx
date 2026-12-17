@@ -4,6 +4,7 @@ import { Member } from '../types/genealogy';
 import { buildLunarAnniversaryCalendar, LUNAR_MONTH_NAMES } from '../utils/genealogyRules';
 import type { GioRemindDays } from '../utils/gioReminder';
 import { GioReminderPanel } from './GioReminderPanel';
+import { matchesSearch } from '../utils/textSearch';
 
 interface LunarCalendarModalProps {
   open: boolean;
@@ -45,7 +46,6 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
   if (!open) return null;
 
   const totalWithLunar = Object.values(byMonth).reduce((sum, list) => sum + list.length, 0);
-  const qLower = query.trim().toLocaleLowerCase('vi-VN');
 
   const monthsToShow =
     selectedMonth === 'all'
@@ -119,10 +119,7 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
           )}
           {monthsToShow.map((m) => {
             const items = byMonth[m].filter(
-              (it) =>
-                !qLower ||
-                it.member.ho_ten.toLocaleLowerCase('vi-VN').includes(qLower) ||
-                it.rawText.toLocaleLowerCase('vi-VN').includes(qLower)
+              (it) => matchesSearch(query, it.member.ho_ten, it.rawText)
             );
             if (items.length === 0) return null;
 

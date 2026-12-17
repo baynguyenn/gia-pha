@@ -99,6 +99,7 @@ CSV để Admin nhập một lần (phả chữ Hán Nôm cần người đọc 
 ## 8. Giữ an toàn thông tin
 
 - Số điện thoại, địa chỉ của người còn sống là dữ liệu cá nhân: chỉ ghi khi
-  người đó đồng ý.
+  người đó đồng ý. App chỉ cho chính người đó, trưởng chi (người trong chi
+  mình) và Admin xem; Thành viên khác không thấy, kể cả khi tìm kiếm.
 - Không duyệt người mình không nhận ra; gọi điện hỏi lại trước.
 - Đổi máy, mất điện thoại: báo Admin khóa tài khoản cũ.

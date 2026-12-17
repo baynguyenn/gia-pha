@@ -3,6 +3,7 @@ import { ArrowLeft, Check, Pencil, Search, ShieldCheck, X } from 'lucide-react';
 import type { Member, PendingRequest } from '../types/genealogy';
 import { VAI_TRO_LABELS, XAC_NHAN_LABELS } from '../types/genealogy';
 import { branchMembers, confirmerLabel, untickNote } from '../utils/confirmation';
+import { matchesSearch } from '../utils/textSearch';
 import { XAC_NHAN_NOT_ACTIVATED_MSG } from '../hooks/useGenealogyStore';
 
 interface Props {
@@ -71,8 +72,7 @@ export function ConfirmationPage({
 
   const visible = branch.filter((m) => {
     if (filter !== 'all' && (m.xac_nhan === 'da_xac_nhan' ? 'da_xac_nhan' : 'chua') !== filter) return false;
-    const q = query.trim().toLocaleLowerCase('vi-VN');
-    return !q || m.ho_ten.toLocaleLowerCase('vi-VN').includes(q) || m.id.toLowerCase().includes(q);
+    return matchesSearch(query, m.ho_ten, m.id);
   });
 
   const handleDung = async (member: Member) => {
