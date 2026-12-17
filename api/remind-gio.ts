@@ -20,6 +20,11 @@
 //   một lần như bản cũ. Chưa có bảng nhật ký: chỉ nhắc đúng ngày của các mốc.
 // - Chưa cấu hình RESEND_API_KEY hoặc chưa có email nhận → trả 200 {skipped},
 //   không lỗi; app vẫn nhắc giỗ trong giao diện.
+// - Trưởng chi tự bật "nhận email nhắc giỗ của chi mình" (accounts.nhan_nhac_gio):
+//   mỗi người nhận một email riêng chỉ gồm các ngày giỗ trong chi của họ
+//   (cùng mốc nhắc), chống gửi trùng bằng bảng gio_reminder_log_chi
+//   (user_id, member_id, gio_date, moc). Phần Admin không đổi; thiếu cột/bảng
+//   của tính năng này thì coi như chưa có người nhận.
 // - Câu trả lời chỉ gồm số đếm, không có tên người hay địa chỉ email.
 //
 // Biến môi trường cần trên máy chủ triển khai (Production):
@@ -36,6 +41,7 @@
 //                         VERCEL_PROJECT_PRODUCTION_URL (Vercel tự có); không
 //                         có cả hai thì thư không có dòng đường dẫn.
 
+import { branchMemberIds, type BranchLink } from './_branch.js';
 import { cronSecret, hasCronBearer, json, unauthorized } from './_cron.js';
 import { describeMocs, mocForDaysLeft, reminderMocs } from './_gioMoc.js';
 import {
@@ -60,6 +66,26 @@ interface LogRow {
   moc?: number;
 }
 
+interface BranchRecipient {
+  user_id: string;
+  email: string;
+  ho_ten: string;
+  branch_roots: string[];
+}
+
+interface ChiLogRow {
+  user_id: string;
+  member_id: string;
+  gio_date: string;
+  moc: number;
+}
+
+interface ChiResult {
+  recipients: number;
+  sent: number;
+  failed: number;
+}
+
 interface RestFailure {
   status: number;
   code: string;
@@ -70,6 +96,10 @@ const PAGE_SIZE = 1000;
 /** Trần an toàn để vòng đọc trang không bao giờ chạy vô hạn. */
 const MAX_ROWS = 100000;
 const LOG_TABLE = 'gio_reminder_log';
+const CHI_LOG_TABLE = 'gio_reminder_log_chi';
+/** Trần an toàn số trưởng chi nhận mỗi lần chạy (mỗi người một email). */
+const MAX_CHI_RECIPIENTS = 200;
+const EMAIL_RE = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
 const WEEKDAYS = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
 
 const pad2 = (n: number): string => String(n).padStart(2, '0');
@@ -160,6 +190,11 @@ function buildEmail(
   unreadable: number,
   link: string,
   mocs: readonly number[],
+  /** Mặc định là thư của Admin; thư trưởng chi đổi lời chào và dòng cuối. */
+  variant: { greeting: string; footer: string } = {
+    greeting: 'Kính gửi Admin (trưởng họ),',
+    footer: 'Admin (trưởng họ) có thể đổi email nhận và số ngày nhắc lần đầu trong mục "Nhắc giỗ qua email" của ứng dụng.',
+  },
 ): { subject: string; text: string } {
   const lines = due.map((item) => {
     const doi = Number.isFinite(Number(item.member.doi)) ? ` (Đời ${item.member.doi})` : '';
@@ -179,7 +214,7 @@ function buildEmail(
       : `Nhắc giỗ dòng tộc: ${due.length} ngày giỗ sắp tới, gần nhất ${whenLabel(first.daysLeft)}`;
   const lunarToday = solarToLunar(today.getDate(), today.getMonth() + 1, today.getFullYear());
   const text = [
-    'Kính gửi Admin (trưởng họ),',
+    variant.greeting,
     '',
     due.length === 1
       ? 'Gia phả Đại tộc Nguyễn Văn xin nhắc ngày giỗ sắp tới:'
@@ -199,10 +234,197 @@ function buildEmail(
       : []),
     ...(link ? ['', `Xem chi tiết trên web gia phả: ${link}`] : []),
     '',
-    `Thư này do ứng dụng gia phả gửi tự động, mỗi ngày giỗ được nhắc ${describeMocs(mocs)}. ` +
-      'Admin (trưởng họ) có thể đổi email nhận và số ngày nhắc lần đầu trong mục "Nhắc giỗ qua email" của ứng dụng.',
+    `Thư này do ứng dụng gia phả gửi tự động, mỗi ngày giỗ được nhắc ${describeMocs(mocs)}. ` + variant.footer,
   ].join('\n');
   return { subject: subject.slice(0, 200), text };
+}
+
+/**
+ * Trưởng chi đã bật nhận email nhắc giỗ của chi mình (accounts.nhan_nhac_gio).
+ * Thiếu cột hoặc thiếu bảng (chưa chạy lại schema.sql) = chưa có người nhận;
+ * lỗi khác chỉ ghi log máy chủ, không làm hỏng phần Admin.
+ */
+async function loadBranchRecipients(
+  supabaseUrl: string,
+  headers: Record<string, string>,
+): Promise<BranchRecipient[]> {
+  const result = await fetchAllRows<Partial<BranchRecipient>>(
+    `${supabaseUrl}/rest/v1/accounts?select=user_id,email,ho_ten,branch_roots` +
+      '&role=eq.truong_chi&status=eq.hoat_dong&nhan_nhac_gio=is.true&ten_dang_nhap=eq.&order=user_id.asc',
+    headers,
+  );
+  if ('failure' in result) {
+    if (!isMissingColumn(result.failure) && !isMissingTable(result.failure)) {
+      console.error(
+        `remind-gio: không đọc được danh sách trưởng chi nhận thư (mã ${result.failure.status} ${result.failure.code})`,
+      );
+    }
+    return [];
+  }
+  const out: BranchRecipient[] = [];
+  for (const row of result.rows) {
+    const email = String(row.email ?? '').trim();
+    const roots = Array.isArray(row.branch_roots)
+      ? row.branch_roots.filter((x): x is string => typeof x === 'string' && x !== '')
+      : [];
+    if (!row.user_id || !EMAIL_RE.test(email) || roots.length === 0) continue;
+    out.push({ user_id: row.user_id, email, ho_ten: String(row.ho_ten ?? ''), branch_roots: roots });
+    if (out.length >= MAX_CHI_RECIPIENTS) break;
+  }
+  return out;
+}
+
+/**
+ * Resend nhận khoảng 2 thư mỗi giây: nghỉ giữa các thư gửi trưởng chi (thư
+ * Admin vừa gửi ngay trước cũng tính). REMIND_GIO_GAP_MS chỉ để test đặt 0.
+ */
+function resendGapMs(): number {
+  const v = Number(process.env.REMIND_GIO_GAP_MS);
+  return Number.isFinite(v) && v >= 0 ? v : 600;
+}
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Gửi một thư qua Resend; bị từ chối vì gửi quá nhanh (429) thì chờ rồi thử lại một lần. */
+async function postResend(resendKey: string, payload: Record<string, unknown>): Promise<Response> {
+  const send = (): Promise<Response> =>
+    fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${resendKey}`, 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  const first = await send();
+  if (first.status !== 429) return first;
+  await sleep(resendGapMs() * 2);
+  return send();
+}
+
+interface ChiSendContext {
+  recipients: BranchRecipient[];
+  members: MemberRow[];
+  candidates: UpcomingAnniversary<MemberRow>[];
+  mocs: number[];
+  mocOf: (item: UpcomingAnniversary<MemberRow>) => number;
+  daysBefore: number;
+  today: Date;
+  lastDay: Date;
+  link: string;
+  supabaseUrl: string;
+  headers: Record<string, string>;
+  resendKey: string;
+}
+
+/** Gửi cho mỗi trưởng chi một email các ngày giỗ trong chi của họ; một người lỗi không chặn người khác. */
+async function sendToBranchRecipients(ctx: ChiSendContext): Promise<ChiResult> {
+  const { recipients, candidates, mocs, mocOf, today, lastDay, supabaseUrl, headers } = ctx;
+  const result: ChiResult = { recipients: recipients.length, sent: 0, failed: 0 };
+  if (candidates.length === 0) return result;
+
+  // Quan hệ cả cây để tính chi (chỉ đọc khi có người nhận).
+  const linksResult = await fetchAllRows<BranchLink>(
+    `${supabaseUrl}/rest/v1/members?select=id,id_bo,id_chong,id_me&order=id.asc`,
+    headers,
+  );
+  if ('failure' in linksResult) {
+    console.error(
+      `remind-gio: không đọc được quan hệ gia đình để tính chi (mã ${linksResult.failure.status} ${linksResult.failure.code})`,
+    );
+    result.failed = recipients.length;
+    return result;
+  }
+  const links = linksResult.rows;
+
+  // Nhật ký đã gửi cho trưởng chi.
+  const logResult = await fetchAllRows<ChiLogRow>(
+    `${supabaseUrl}/rest/v1/${CHI_LOG_TABLE}?select=user_id,member_id,gio_date,moc` +
+      `&gio_date=gte.${isoDate(today)}&gio_date=lte.${isoDate(lastDay)}` +
+      '&order=user_id.asc,member_id.asc,gio_date.asc,moc.asc',
+    headers,
+  );
+  let hasLog = true;
+  const sentKeys = new Set<string>();
+  if ('failure' in logResult) {
+    if (!isMissingTable(logResult.failure)) {
+      console.error(
+        `remind-gio: không đọc được ${CHI_LOG_TABLE} (mã ${logResult.failure.status} ${logResult.failure.code})`,
+      );
+      result.failed = recipients.length;
+      return result;
+    }
+    // Chưa có bảng nhật ký: chỉ gửi đúng ngày của các mốc, không nhắc bù được.
+    hasLog = false;
+  } else {
+    for (const row of logResult.rows) {
+      sentKeys.add(`${row.user_id}|${row.member_id}|${String(row.gio_date).slice(0, 10)}|${Number(row.moc)}`);
+    }
+  }
+
+  const from = process.env.REMINDER_FROM_EMAIL || 'Gia phả Đại tộc Nguyễn Văn <onboarding@resend.dev>';
+  for (const person of recipients) {
+    try {
+      const ids = branchMemberIds(links, person.branch_roots);
+      let due = candidates.filter((item) => ids.has(item.member.id));
+      due = hasLog
+        ? due.filter(
+            (item) =>
+              !sentKeys.has(`${person.user_id}|${item.member.id}|${isoDate(item.solarDate)}|${mocOf(item)}`),
+          )
+        : due.filter((item) => mocs.includes(item.daysLeft));
+      if (due.length === 0) continue;
+
+      const name = person.ho_ten.replace(/\s+/g, ' ').trim();
+      const { subject, text } = buildEmail(due, today, 0, ctx.link, mocs, {
+        greeting: name ? `Kính gửi trưởng chi ${name},` : 'Kính gửi trưởng chi,',
+        footer: 'Bạn nhận thư này vì đã bật nhắc giỗ của chi mình; có thể tắt trong mục Tài khoản của ứng dụng.',
+      });
+      await sleep(resendGapMs());
+      const sendRes = await postResend(ctx.resendKey, { from, to: [person.email], subject, text });
+      if (!sendRes.ok) {
+        // Chi tiết lỗi của Resend có thể chứa địa chỉ email → chỉ ghi vào log máy chủ.
+        const detail = await sendRes.text().catch(() => '');
+        console.error(`remind-gio: Resend từ chối thư trưởng chi (mã ${sendRes.status}): ${detail.slice(0, 300)}`);
+        result.failed += 1;
+        continue;
+      }
+      result.sent += 1;
+
+      // Thư đã được nhận → ghi nhật ký để lần chạy sau không nhắc lại.
+      if (hasLog) {
+        try {
+          const logRes = await fetch(
+            `${supabaseUrl}/rest/v1/${CHI_LOG_TABLE}?on_conflict=user_id,member_id,gio_date,moc`,
+            {
+              method: 'POST',
+              headers: {
+                ...headers,
+                'content-type': 'application/json',
+                Prefer: 'resolution=ignore-duplicates,return=minimal',
+              },
+              body: JSON.stringify(
+                due.map((item) => ({
+                  user_id: person.user_id,
+                  member_id: item.member.id,
+                  gio_date: isoDate(item.solarDate),
+                  moc: mocOf(item),
+                })),
+              ),
+            },
+          );
+          if (!logRes.ok) {
+            const failure = await failureOf(logRes);
+            console.error(
+              `remind-gio: đã gửi thư trưởng chi nhưng không ghi được ${CHI_LOG_TABLE} (mã ${failure.status} ${failure.code}); lần chạy sau có thể nhắc lại`,
+            );
+          }
+        } catch (err: unknown) {
+          console.error(`remind-gio: đã gửi thư trưởng chi nhưng không ghi được ${CHI_LOG_TABLE}`, err);
+        }
+      }
+    } catch (err: unknown) {
+      console.error('remind-gio: gửi thư cho một trưởng chi bị lỗi', err);
+      result.failed += 1;
+    }
+  }
+  return result;
 }
 
 export async function GET(request: Request): Promise<Response> {
@@ -275,7 +497,10 @@ export async function GET(request: Request): Promise<Response> {
     console.error('remind-gio: không gọi được Supabase để đọc cài đặt', err);
     return json({ error: 'khong-doc-duoc-cai-dat' }, 502);
   }
-  if (!reminderEmail) {
+  // Trưởng chi đã bật nhận email nhắc giỗ của chi mình. Email Admin trống mà
+  // có người nhận này thì vẫn chạy tiếp; không ai nhận cả thì bỏ qua.
+  const recipients = await loadBranchRecipients(supabaseUrl, headers);
+  if (!reminderEmail && recipients.length === 0) {
     return json({ skipped: 'chua-co-email-nhan' });
   }
 
@@ -301,118 +526,152 @@ export async function GET(request: Request): Promise<Response> {
   const mocs = reminderMocs(daysBefore);
   const candidates = upcomingAnniversaries(members, daysBefore, today);
   const counts = { daysBefore, mocs, members: members.length, unreadable, candidates: candidates.length };
+  const withChi = (body: Record<string, unknown>, chi: ChiResult | null): Record<string, unknown> =>
+    chi ? { ...body, chi } : body;
   if (candidates.length === 0) {
-    return json({ ok: true, sent: 0, ...counts });
+    return json(
+      withChi({ ok: true, sent: 0, ...counts }, recipients.length > 0 ? { recipients: recipients.length, sent: 0, failed: 0 } : null),
+    );
   }
   /** Mốc đang tới hạn của từng ứng viên (luôn có vì 0 ≤ daysLeft ≤ daysBefore). */
   const mocOf = (item: UpcomingAnniversary<MemberRow>): number => mocForDaysLeft(item.daysLeft, mocs) ?? 0;
 
-  // 6. Bỏ các mốc đã nhắc (theo nhật ký).
   const lastDay = new Date(today.getFullYear(), today.getMonth(), today.getDate() + daysBefore);
-  const logQuery = (columns: string): string =>
-    `${supabaseUrl}/rest/v1/${LOG_TABLE}?select=${columns}` +
-    `&gio_date=gte.${isoDate(today)}&gio_date=lte.${isoDate(lastDay)}&order=member_id.asc,gio_date.asc`;
-  let logResult = await fetchAllRows<LogRow>(logQuery('member_id,gio_date,moc'), headers);
-  let logMode: 'theo-moc' | 'mot-lan' | 'khong-co' = 'theo-moc';
-  if ('failure' in logResult && isMissingColumn(logResult.failure)) {
-    // Bảng nhật ký bản cũ (khóa member_id, gio_date): mỗi lần giỗ chỉ nhắc một lần.
-    logMode = 'mot-lan';
-    logResult = await fetchAllRows<LogRow>(logQuery('member_id,gio_date'), headers);
-  }
-  let due: UpcomingAnniversary<MemberRow>[];
-  if ('failure' in logResult) {
-    if (!isMissingTable(logResult.failure)) {
-      // Không biết đã nhắc những gì → không gửi để khỏi nhắc trùng; lần chạy sau sẽ nhắc bù.
-      console.error(
-        `remind-gio: không đọc được ${LOG_TABLE} (mã ${logResult.failure.status} ${logResult.failure.code})`,
-      );
-      return json({ error: 'khong-doc-duoc-nhat-ky', status: logResult.failure.status }, 502);
+  // Phần Admin (bước 6-8) và phần trưởng chi (bước 9) độc lập: một bên lỗi
+  // không chặn bên kia.
+  const adminPart = async (): Promise<Response> => {
+    // 6. Bỏ các mốc đã nhắc (theo nhật ký).
+    const logQuery = (columns: string): string =>
+      `${supabaseUrl}/rest/v1/${LOG_TABLE}?select=${columns}` +
+      `&gio_date=gte.${isoDate(today)}&gio_date=lte.${isoDate(lastDay)}&order=member_id.asc,gio_date.asc`;
+    let logResult = await fetchAllRows<LogRow>(logQuery('member_id,gio_date,moc'), headers);
+    let logMode: 'theo-moc' | 'mot-lan' | 'khong-co' = 'theo-moc';
+    if ('failure' in logResult && isMissingColumn(logResult.failure)) {
+      // Bảng nhật ký bản cũ (khóa member_id, gio_date): mỗi lần giỗ chỉ nhắc một lần.
+      logMode = 'mot-lan';
+      logResult = await fetchAllRows<LogRow>(logQuery('member_id,gio_date'), headers);
     }
-    // Chưa có bảng nhật ký: chỉ gửi đúng ngày của các mốc, không nhắc bù được.
-    logMode = 'khong-co';
-    due = candidates.filter((item) => mocs.includes(item.daysLeft));
-  } else if (logMode === 'mot-lan') {
-    const sent = new Set(logResult.rows.map((row) => `${row.member_id}|${String(row.gio_date).slice(0, 10)}`));
-    due = candidates.filter((item) => !sent.has(`${item.member.id}|${isoDate(item.solarDate)}`));
-  } else {
-    // Dòng ghi trước khi có cột moc (moc = -1) coi như đã nhắc mốc đầu.
-    const sent = new Set(
-      logResult.rows.map((row) => {
-        const moc = Number(row.moc);
-        return `${row.member_id}|${String(row.gio_date).slice(0, 10)}|${moc >= 0 ? moc : mocs[0]}`;
-      }),
-    );
-    due = candidates.filter((item) => !sent.has(`${item.member.id}|${isoDate(item.solarDate)}|${mocOf(item)}`));
-  }
-  const mode =
-    logMode === 'theo-moc'
-      ? 'nhac-theo-moc'
-      : logMode === 'mot-lan'
-        ? 'nhac-bu-theo-nhat-ky'
-        : 'dung-ngay-chua-co-bang-nhat-ky';
-  const hasLog = logMode !== 'khong-co';
-  const alreadySent = hasLog ? candidates.length - due.length : 0;
-  if (due.length === 0) {
-    return json({ ok: true, sent: 0, ...counts, alreadySent, mode });
-  }
-
-  // 7. Gửi 1 email cho tất cả lần giỗ tới mốc nhắc.
-  const { subject, text } = buildEmail(due, today, unreadable, siteLink(), mocs);
-  const from = process.env.REMINDER_FROM_EMAIL || 'Gia phả Đại tộc Nguyễn Văn <onboarding@resend.dev>';
-  try {
-    const sendRes = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({ from, to: [reminderEmail], subject, text }),
-    });
-    if (!sendRes.ok) {
-      // Chi tiết lỗi của Resend có thể chứa địa chỉ email → chỉ ghi vào log máy chủ.
-      const detail = await sendRes.text().catch(() => '');
-      console.error(`remind-gio: Resend từ chối (mã ${sendRes.status}): ${detail.slice(0, 300)}`);
-      return json({ error: 'gui-email-that-bai', status: sendRes.status, ...counts, mode }, 502);
-    }
-  } catch (err: unknown) {
-    console.error('remind-gio: không gọi được Resend', err);
-    return json({ error: 'gui-email-that-bai', ...counts, mode }, 502);
-  }
-
-  // 8. Email đã được nhận → ghi nhật ký để các lần chạy sau không nhắc lại.
-  let logged = 0;
-  if (hasLog) {
-    try {
-      const byMoc = logMode === 'theo-moc';
-      const logRes = await fetch(
-        `${supabaseUrl}/rest/v1/${LOG_TABLE}?on_conflict=${byMoc ? 'member_id,gio_date,moc' : 'member_id,gio_date'}`,
-        {
-          method: 'POST',
-          headers: {
-            ...headers,
-            'content-type': 'application/json',
-            Prefer: 'resolution=ignore-duplicates,return=minimal',
-          },
-          body: JSON.stringify(
-            due.map((item) => ({
-              member_id: item.member.id,
-              gio_date: isoDate(item.solarDate),
-              ...(byMoc ? { moc: mocOf(item) } : {}),
-            })),
-          ),
-        },
-      );
-      if (logRes.ok) {
-        logged = due.length;
-      } else {
-        const failure = await failureOf(logRes);
+    let due: UpcomingAnniversary<MemberRow>[];
+    if ('failure' in logResult) {
+      if (!isMissingTable(logResult.failure)) {
+        // Không biết đã nhắc những gì → không gửi để khỏi nhắc trùng; lần chạy sau sẽ nhắc bù.
         console.error(
-          `remind-gio: đã gửi email nhưng không ghi được ${LOG_TABLE} (mã ${failure.status} ${failure.code}); lần chạy sau có thể nhắc lại`,
+          `remind-gio: không đọc được ${LOG_TABLE} (mã ${logResult.failure.status} ${logResult.failure.code})`,
         );
+        return json({ error: 'khong-doc-duoc-nhat-ky', status: logResult.failure.status }, 502);
+      }
+      // Chưa có bảng nhật ký: chỉ gửi đúng ngày của các mốc, không nhắc bù được.
+      logMode = 'khong-co';
+      due = candidates.filter((item) => mocs.includes(item.daysLeft));
+    } else if (logMode === 'mot-lan') {
+      const sent = new Set(logResult.rows.map((row) => `${row.member_id}|${String(row.gio_date).slice(0, 10)}`));
+      due = candidates.filter((item) => !sent.has(`${item.member.id}|${isoDate(item.solarDate)}`));
+    } else {
+      // Dòng ghi trước khi có cột moc (moc = -1) coi như đã nhắc mốc đầu.
+      const sent = new Set(
+        logResult.rows.map((row) => {
+          const moc = Number(row.moc);
+          return `${row.member_id}|${String(row.gio_date).slice(0, 10)}|${moc >= 0 ? moc : mocs[0]}`;
+        }),
+      );
+      due = candidates.filter((item) => !sent.has(`${item.member.id}|${isoDate(item.solarDate)}|${mocOf(item)}`));
+    }
+    const mode =
+      logMode === 'theo-moc'
+        ? 'nhac-theo-moc'
+        : logMode === 'mot-lan'
+          ? 'nhac-bu-theo-nhat-ky'
+          : 'dung-ngay-chua-co-bang-nhat-ky';
+    const hasLog = logMode !== 'khong-co';
+    const alreadySent = hasLog ? candidates.length - due.length : 0;
+    if (due.length === 0) {
+      return json({ ok: true, sent: 0, ...counts, alreadySent, mode });
+    }
+
+    // 7. Gửi 1 email cho tất cả lần giỗ tới mốc nhắc.
+    const { subject, text } = buildEmail(due, today, unreadable, siteLink(), mocs);
+    const from = process.env.REMINDER_FROM_EMAIL || 'Gia phả Đại tộc Nguyễn Văn <onboarding@resend.dev>';
+    try {
+      const sendRes = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ from, to: [reminderEmail], subject, text }),
+      });
+      if (!sendRes.ok) {
+        // Chi tiết lỗi của Resend có thể chứa địa chỉ email → chỉ ghi vào log máy chủ.
+        const detail = await sendRes.text().catch(() => '');
+        console.error(`remind-gio: Resend từ chối (mã ${sendRes.status}): ${detail.slice(0, 300)}`);
+        return json({ error: 'gui-email-that-bai', status: sendRes.status, ...counts, mode }, 502);
       }
     } catch (err: unknown) {
-      console.error(`remind-gio: đã gửi email nhưng không ghi được ${LOG_TABLE}; lần chạy sau có thể nhắc lại`, err);
+      console.error('remind-gio: không gọi được Resend', err);
+      return json({ error: 'gui-email-that-bai', ...counts, mode }, 502);
     }
+
+    // 8. Email đã được nhận → ghi nhật ký để các lần chạy sau không nhắc lại.
+    let logged = 0;
+    if (hasLog) {
+      try {
+        const byMoc = logMode === 'theo-moc';
+        const logRes = await fetch(
+          `${supabaseUrl}/rest/v1/${LOG_TABLE}?on_conflict=${byMoc ? 'member_id,gio_date,moc' : 'member_id,gio_date'}`,
+          {
+            method: 'POST',
+            headers: {
+              ...headers,
+              'content-type': 'application/json',
+              Prefer: 'resolution=ignore-duplicates,return=minimal',
+            },
+            body: JSON.stringify(
+              due.map((item) => ({
+                member_id: item.member.id,
+                gio_date: isoDate(item.solarDate),
+                ...(byMoc ? { moc: mocOf(item) } : {}),
+              })),
+            ),
+          },
+        );
+        if (logRes.ok) {
+          logged = due.length;
+        } else {
+          const failure = await failureOf(logRes);
+          console.error(
+            `remind-gio: đã gửi email nhưng không ghi được ${LOG_TABLE} (mã ${failure.status} ${failure.code}); lần chạy sau có thể nhắc lại`,
+          );
+        }
+      } catch (err: unknown) {
+        console.error(`remind-gio: đã gửi email nhưng không ghi được ${LOG_TABLE}; lần chạy sau có thể nhắc lại`, err);
+      }
+    }
+    return json({ ok: true, sent: due.length, ...counts, alreadySent, logged, mode });
+  };
+
+  let adminRes: Response | null = null;
+  if (reminderEmail) adminRes = await adminPart();
+  let chi: ChiResult | null = null;
+  if (recipients.length > 0) {
+    chi = await sendToBranchRecipients({
+      recipients,
+      members,
+      candidates,
+      mocs,
+      mocOf,
+      daysBefore,
+      today,
+      lastDay,
+      link: siteLink(),
+      supabaseUrl,
+      headers,
+      resendKey,
+    });
   }
-  return json({ ok: true, sent: due.length, ...counts, alreadySent, logged, mode });
+  if (adminRes) {
+    if (!chi) return adminRes;
+    const body = (await adminRes.json()) as Record<string, unknown>;
+    return json(withChi(body, chi), adminRes.status);
+  }
+  return json(withChi({ ok: true, sent: 0, ...counts }, chi));
 }

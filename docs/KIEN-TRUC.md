@@ -25,10 +25,11 @@ thử**: dữ liệu chỉ lưu trong trình duyệt, không có Quỹ họ.
 | `member_changes` | Nhật ký sửa: mỗi ô đổi một dòng, do trigger ghi, app chỉ đọc |
 | `member_confirmations` | Các lượt xác nhận "Đúng / Sai" |
 | `member_media`, `member_stories` | Ảnh đại diện, ảnh tư liệu, ghi âm; ký ức và lời kể |
-| `accounts` | Mỗi người đăng nhập một dòng: vai trò, trạng thái, gốc chi, người trên cây |
+| `accounts` | Mỗi người đăng nhập một dòng: vai trò, trạng thái, gốc chi, người trên cây; cột `nhan_nhac_gio` = trưởng chi tự bật nhận email nhắc giỗ của chi mình (đặt qua `set_my_gio_reminder()`) |
 | `app_settings` | Một dòng `default`: email nhận nhắc giỗ, số ngày nhắc, tên họ, câu đối trên bản in |
 | `print_editions`, `exports` | Lịch sử ấn bản in, lịch sử xuất tệp |
-| `gio_reminder_log` | Các mốc nhắc giỗ đã gửi email (chỉ khóa service đọc, ghi) |
+| `gio_reminder_log` | Các mốc nhắc giỗ đã gửi email cho Admin (chỉ khóa service đọc, ghi) |
+| `gio_reminder_log_chi` | Các mốc nhắc giỗ đã gửi email cho từng trưởng chi, khóa `(user_id, member_id, gio_date, moc)` (chỉ khóa service đọc, ghi) |
 | `member_graves` | Mộ phần: nơi an táng, vị trí (tọa độ hoặc đường dẫn Google Maps), ghi chú. Mọi người đã duyệt đọc; ghi qua `save_member_grave()` (Admin, trưởng chi trong chi), mỗi ô đổi ghi một dòng `member_changes` (`mo_noi_an_tang`, `mo_vi_tri`, `mo_ghi_chu`) |
 | `family_history` | Bài "Lịch sử dòng họ": mỗi lần lưu thêm một dòng (dòng mới nhất là bản đang dùng, giữ 30 bản). Không cấp quyền bảng: đọc qua `family_history()` (mọi người đã duyệt), Admin ghi qua `save_family_history()` (tối đa 30.000 ký tự) và xem bản cũ qua `family_history_versions()` |
 | `client_errors` | Lỗi giao diện trên máy người dùng: ghi qua `log_client_error()` (đã đăng nhập, tối đa 30 dòng/người/ngày, 5000 dòng cả bảng, tự xóa sau 90 ngày, bỏ phần `?…#…` của địa chỉ); chỉ Admin đọc, xóa |
@@ -115,7 +116,7 @@ trình duyệt trước khi tải lên: ảnh đại diện 512 px, ảnh tư li
 | Đường dẫn | Ai gọi | Việc |
 |---|---|---|
 | `/api/keep-alive` | Cron 00:00 UTC | Đọc một dòng `app_settings` để Supabase gói Free không tự tạm dừng |
-| `/api/remind-gio` | Cron 01:00 UTC | Gửi một thư nhắc giỗ qua Resend tới email Admin đặt, ở các mốc N ngày (mặc định 7), 3, 1 ngày trước và sáng ngày giỗ; ghi mốc đã gửi vào `gio_reminder_log`, lỡ ngày thì nhắc bù |
+| `/api/remind-gio` | Cron 01:00 UTC | Gửi một thư nhắc giỗ qua Resend tới email Admin đặt, ở các mốc N ngày (mặc định 7), 3, 1 ngày trước và sáng ngày giỗ; ghi mốc đã gửi vào `gio_reminder_log`, lỡ ngày thì nhắc bù. Mỗi trưởng chi đã bật `nhan_nhac_gio` nhận thêm một thư riêng chỉ gồm giỗ trong chi mình (chi tính trong `api/_branch.ts`, giống `branch_member_ids`), ghi vào `gio_reminder_log_chi` |
 | `/api/shared-account` | Admin (kèm phiên đăng nhập) | Tạo, đổi mật khẩu, tắt tài khoản dùng chung |
 | `/api/provision-account` | Admin (kèm phiên đăng nhập) | Cấp tài khoản, đặt lại mật khẩu |
 

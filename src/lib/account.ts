@@ -39,6 +39,7 @@ export function normalizeAccount(raw: unknown): AccountInfo {
     effective_role: effective,
     dung_chung: r.dung_chung === true,
     ten_dang_nhap: str(r.ten_dang_nhap),
+    nhan_nhac_gio: r.nhan_nhac_gio === true,
   };
 }
 
@@ -83,6 +84,10 @@ export function friendlyPermissionError(
     [/Ten dang nhap khong hop le/, 'Tên đăng nhập chỉ gồm chữ thường không dấu, số, dấu chấm, gạch dưới, gạch ngang (3 đến 30 ký tự).'],
     [/Tai khoan da duoc duyet truoc do/, 'Email này đã có tài khoản đang dùng. Hãy tìm trong thẻ Đang hoạt động hoặc Đã khóa.'],
     [/Chi may chu cap tai khoan/, 'Cấp tài khoản phải đi qua máy chủ của app. Hãy tải lại trang rồi thử lại.'],
+    [/Chi truong chi dang hoat dong moi nhan email nhac gio/, 'Chỉ trưởng chi đang hoạt động mới nhận được email nhắc giỗ của chi.'],
+    [/Tai khoan dang nhap bang ten khong co email nhan thu/, 'Tài khoản đăng nhập bằng tên nên không có email nhận thư. Nhờ Admin đổi sang đăng nhập bằng email.'],
+    [/Tai khoan chua co email nhan thu/, 'Tài khoản chưa có email để nhận thư. Hãy liên hệ Admin.'],
+    [/Truong chi chua duoc giao chi nao/, 'Bạn chưa được giao chi nào nên chưa bật được. Hãy nhờ Admin giao chi cho bạn.'],
     [/Tai khoan dung chung chi gui de xuat/, 'Tài khoản dùng chung chỉ gửi đề xuất, không sửa trực tiếp.'],
     [/Tai khoan dung chung khong sua thong tin tai khoan/, 'Tài khoản dùng chung không sửa được thông tin tài khoản.'],
     [/Tai khoan dung chung khong gan voi nguoi tren cay/, 'Tài khoản dùng chung không gắn với người nào trên cây.'],

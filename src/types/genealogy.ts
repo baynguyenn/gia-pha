@@ -327,6 +327,8 @@ export interface AccountInfo {
    * email kỹ thuật, không hiện cho người dùng.
    */
   ten_dang_nhap: string;
+  /** Trưởng chi đã bật nhận email nhắc giỗ của chi mình (accounts.nhan_nhac_gio). */
+  nhan_nhac_gio: boolean;
 }
 
 /** Một dòng trong màn quản lý tài khoản (bảng accounts). */

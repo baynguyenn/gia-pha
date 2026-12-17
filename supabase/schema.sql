@@ -287,6 +287,9 @@ create unique index if not exists accounts_dung_chung_uniq
 alter table public.accounts add column if not exists ten_dang_nhap text not null default '';
 create unique index if not exists accounts_ten_dang_nhap_uniq
   on public.accounts (ten_dang_nhap) where ten_dang_nhap <> '';
+-- Trưởng chi tự bật "nhận email nhắc giỗ của chi mình" (hàm
+-- set_my_gio_reminder); /api/remind-gio gửi mỗi ngày cho người đã bật.
+alter table public.accounts add column if not exists nhan_nhac_gio boolean not null default false;
 
 -- 1.11 gio_reminder_log: email nhắc giỗ đã gửi (hàm /api/remind-gio dùng
 -- để không gửi trùng và gửi bù khi lỡ một ngày). Chỉ khóa service đọc/ghi.
@@ -320,6 +323,18 @@ begin
     alter table public.gio_reminder_log add primary key (member_id, gio_date, moc);
   end if;
 end $$;
+
+-- 1.11b gio_reminder_log_chi: email nhắc giỗ đã gửi cho từng trưởng chi (khóa
+-- theo người nhận để mỗi trưởng chi được nhắc đủ các mốc, không gửi trùng).
+-- Chỉ khóa service đọc/ghi.
+create table if not exists public.gio_reminder_log_chi (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  member_id text not null,
+  gio_date date not null,
+  moc integer not null,
+  sent_at timestamptz not null default now(),
+  primary key (user_id, member_id, gio_date, moc)
+);
 
 -- 1.12 member_graves: mộ phần, mỗi người tối đa một dòng. Ghi qua hàm
 -- save_member_grave (Admin, trưởng chi trong chi); mọi người đã duyệt đọc.
@@ -997,6 +1012,40 @@ begin
   if not found then
     raise exception 'Khong tim thay tai khoan hoac tai khoan da bi khoa';
   end if;
+end;
+$$;
+
+-- Trưởng chi tự bật / tắt nhận email nhắc giỗ của chi mình (Cron
+-- /api/remind-gio gửi). Chỉ trưởng chi đang hoạt động, có email thật (tài
+-- khoản đăng nhập bằng tên mang email kỹ thuật, không nhận được thư) và đã
+-- được giao ít nhất một gốc chi mới bật được.
+create or replace function public.set_my_gio_reminder(p_on boolean)
+returns boolean
+language plpgsql security definer set search_path = public as $$
+declare
+  a public.accounts;
+  v_on boolean := coalesce(p_on, false);
+begin
+  if auth.uid() is null then
+    raise exception 'Chua dang nhap';
+  end if;
+  select * into a from public.accounts where user_id = auth.uid();
+  if not found or a.role <> 'truong_chi' or a.status <> 'hoat_dong' then
+    raise exception 'Chi truong chi dang hoat dong moi nhan email nhac gio';
+  end if;
+  if a.ten_dang_nhap <> '' then
+    raise exception 'Tai khoan dang nhap bang ten khong co email nhan thu';
+  end if;
+  if btrim(coalesce(a.email, '')) = '' then
+    raise exception 'Tai khoan chua co email nhan thu';
+  end if;
+  if v_on and coalesce(array_length(a.branch_roots, 1), 0) = 0 then
+    raise exception 'Truong chi chua duoc giao chi nao';
+  end if;
+  update public.accounts
+     set nhan_nhac_gio = v_on, updated_at = now()
+   where user_id = auth.uid();
+  return v_on;
 end;
 $$;
 
@@ -2283,7 +2332,7 @@ begin
     where schemaname = 'public'
       and tablename in ('members', 'pending_requests', 'app_settings', 'print_editions',
                         'member_media', 'member_stories', 'member_changes', 'exports',
-                        'member_confirmations', 'accounts', 'gio_reminder_log',
+                        'member_confirmations', 'accounts', 'gio_reminder_log', 'gio_reminder_log_chi',
                         'member_graves', 'client_errors', 'family_history')
   loop
     execute format('drop policy if exists %I on public.%I', r.policyname, r.tablename);
@@ -2321,7 +2370,7 @@ grant select on public.accounts to authenticated;
 grant select on public.member_graves to authenticated;
 -- Lỗi trên máy người dùng: Admin đọc và xóa, ghi qua log_client_error().
 grant select, delete on public.client_errors to authenticated;
--- gio_reminder_log: không cấp gì cho người dùng app; chỉ khóa service dùng.
+-- gio_reminder_log và gio_reminder_log_chi: không cấp gì cho người dùng app; chỉ khóa service dùng.
 -- Khóa service (các hàm /api/* trên Vercel) cần đọc/ghi mọi bảng.
 do $$
 begin
@@ -2437,6 +2486,7 @@ create policy acc_read_truong_chi on public.accounts for select to authenticated
 
 -- Không policy nào: người dùng app không đọc/ghi được.
 alter table public.gio_reminder_log enable row level security;
+alter table public.gio_reminder_log_chi enable row level security;
 
 alter table public.member_graves enable row level security;
 create policy mg_read on public.member_graves for select to authenticated
@@ -2468,6 +2518,7 @@ grant execute on function public.request_in_my_branch(text, jsonb) to authentica
 grant execute on function public.can_see_contact(text) to authenticated;
 grant execute on function public.my_account() to authenticated;
 grant execute on function public.update_my_intro(text, text, text) to authenticated;
+grant execute on function public.set_my_gio_reminder(boolean) to authenticated;
 grant execute on function public.approve_account(uuid, text) to authenticated;
 grant execute on function public.set_account_role(uuid, text, text[]) to authenticated;
 grant execute on function public.set_account_status(uuid, text) to authenticated;
