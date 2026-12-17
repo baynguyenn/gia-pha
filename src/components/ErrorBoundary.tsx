@@ -1,4 +1,5 @@
 import React from 'react';
+import { reportClientError } from '../lib/errorReport';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -29,6 +30,8 @@ export class ErrorBoundary extends React.Component<
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     console.error('[gia-pha] Lỗi giao diện:', error, info.componentStack);
+    // Gửi về máy chủ để Admin thấy (người dùng thường không báo lỗi).
+    reportClientError(error, info.componentStack ? `Thành phần:${info.componentStack}` : '');
   }
 
   componentDidUpdate(prevProps: ErrorBoundaryProps) {

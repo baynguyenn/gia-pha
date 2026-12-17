@@ -14,6 +14,7 @@ và cả Admin để biết trưởng chi làm được gì.
 | Duyệt đề xuất của con cháu trong chi | có | không | mọi đề xuất |
 | Duyệt người xin vào chi mình | có (ở vai trò Thành viên) | không | mọi người, mọi vai trò |
 | Khóa tài khoản Thành viên trong chi | có | không | mọi tài khoản |
+| Ghi mộ phần (nơi an táng, vị trí bản đồ) | người trong chi | không (xem) | mọi người |
 | Ghi thu tiền giỗ họ (Quỹ họ) | người trong chi | không (xem nhà mình, báo đã đóng) | mọi người |
 | Xác nhận thành viên báo đã đóng | người trong chi | không | mọi người |
 | Xóa người khỏi cây, tách người khỏi cây | không | không | có |
@@ -94,7 +95,32 @@ người trong chi sang người ngoài chi. Cần những việc đó thì báo
 Bấm **In ấn** → mục **Phạm vi in** đã chọn sẵn **Theo chi** với gốc chi của
 bạn.
 Có thể đổi sang **Một đời** hoặc **Cả cây**. Bản in khổ 120×240 cm mang ra
-tiệm in khổ lớn.
+tiệm in khổ lớn. Ô **In mã QR dẫn tới trang gia phả** (bật sẵn) in một mã QR
+khoảng 9 cm ở góc dưới khung: con cháu đứng trước bản in, quét bằng điện
+thoại là mở được trang gia phả. Cây quá kín, không còn chỗ trống thì app bỏ mã
+QR và báo dưới ô chọn.
+
+**Mã QR xác nhận của chi:** mở thẻ người gốc chi → **Mã QR của chi này** →
+**Tải ảnh mã QR**. In ảnh đó dán ở nhà thờ họ, hoặc gửi vào nhóm Zalo của
+chi trước buổi họp họ: con cháu quét là mở đúng danh sách của chi để rà và
+bấm xác nhận.
+
+## 6b. Mộ phần
+
+Mở thẻ một người đã mất, kéo xuống mục **Mộ phần** → **Thêm mộ phần**:
+
+- **Nơi an táng**: ví dụ "Nghĩa trang thôn Đông, xã Yên Phú". Ghi cùng một
+  cách cho các mộ cùng nghĩa trang để danh sách gom đúng nhóm.
+- **Vị trí trên bản đồ**: đang đứng ở mộ thì bấm **Lấy vị trí của tôi**
+  (điện thoại hỏi quyền vị trí, chọn Cho phép). Ở nhà thì mở Google Maps, giữ
+  ngón tay trên chỗ mộ, chép tọa độ (hoặc đường dẫn **Chia sẻ**) dán vào ô.
+  Ô này chỉ nhận tọa độ hoặc đường dẫn Google Maps.
+- **Ghi chú**: đường đi, hàng thứ mấy, hướng mộ, đã cải táng hay chưa.
+
+Nút **Mộ phần** trên thanh đỏ mở danh sách cả họ, gom theo nghĩa trang, có
+nút **Bản đồ** cho từng mộ và **Chép danh sách** để gửi Zalo trước Thanh minh
+hay cuối năm. Thẻ **Chưa có thông tin** liệt kê các cụ chưa ghi mộ để hỏi
+thêm. Mọi lần sửa mộ phần đều ghi vào lịch sử thay đổi của người đó.
 
 ## 7. Thu tiền giỗ họ (Quỹ họ)
 

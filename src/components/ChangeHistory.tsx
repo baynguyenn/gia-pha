@@ -36,9 +36,25 @@ export function formatChangeTime(iso: string): string {
   });
 }
 
+/** Ô ghi nhật ký nhưng không phải cột của bảng members (ghi qua hàm riêng). */
+const EXTRA_FIELD_LABELS: Record<string, string> = {
+  avatar_url: 'Ảnh đại diện',
+  mo_noi_an_tang: 'Mộ phần: nơi an táng',
+  mo_vi_tri: 'Mộ phần: vị trí',
+  mo_ghi_chu: 'Mộ phần: ghi chú',
+};
+
 function fieldLabel(field: string): string {
   if (field === '*') return 'Thêm / xóa người';
-  return FIELD_LABELS[field as CsvColumnKey] ?? field;
+  return FIELD_LABELS[field as CsvColumnKey] ?? EXTRA_FIELD_LABELS[field] ?? field;
+}
+
+/**
+ * Nút khôi phục ghi lại giá trị cũ vào bảng members, nên chỉ hiện với ô là
+ * cột của members. Ô ảnh đại diện, mộ phần sửa lại ở mục riêng trong hồ sơ.
+ */
+function isRestorableField(field: string): boolean {
+  return field !== '*' && field !== 'id' && Object.prototype.hasOwnProperty.call(FIELD_LABELS, field);
 }
 
 const ChangeRow: React.FC<{
@@ -75,7 +91,7 @@ const ChangeRow: React.FC<{
       )}
       
     </div>
-    {canRestore && change.field !== '*' && change.field !== 'id' && onRestore && (
+    {canRestore && isRestorableField(change.field) && onRestore && (
       <button
         type="button"
         disabled={restoring}

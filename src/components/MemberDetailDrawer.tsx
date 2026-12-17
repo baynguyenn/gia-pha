@@ -9,7 +9,11 @@ import { confirmationStatusBadgeClass } from './ConfirmationPage';
 import { computeEldestSonIds, getFamilyRelations, getPersonSymbols } from '../utils/genealogyRules';
 import { SymbolBadges } from './SymbolBadges';
 import { useDialog } from '../hooks/useDialog';
+import { QrCodeModal } from './QrCodeModal';
+import { qrFileName } from '../utils/qrImage';
 import { MemberHistorySection } from './ChangeHistory';
+import { MemberGraveSection } from './MemberGraveSection';
+import type { MemberGrave } from '../utils/moPhan';
 import type { MemberChangesResult } from '../hooks/useGenealogyStore';
 
 interface Props {
@@ -68,6 +72,10 @@ interface Props {
   canSeeContact?: boolean;
   /** Đang dùng tài khoản dùng chung: chỉ xem và gửi đề xuất. */
   isSharedAccount?: boolean;
+  /** Mộ phần của người này (bảng member_graves); chỉ hiện với người đã mất. */
+  grave?: MemberGrave;
+  graveAvailable?: boolean;
+  onSaveGrave?: (memberId: string, noiAnTang: string, viTri: string, ghiChu: string) => Promise<void>;
 }
 
 export function MemberDetailDrawer({
@@ -108,6 +116,9 @@ export function MemberDetailDrawer({
   onOpenVanKhan,
   canSeeContact = true,
   isSharedAccount = false,
+  grave,
+  graveAvailable = false,
+  onSaveGrave,
 }: Props) {
   const [avatarZoom, setAvatarZoom] = useState(false);
   const [assigningChildId, setAssigningChildId] = useState<string | null>(null);
@@ -129,6 +140,7 @@ export function MemberDetailDrawer({
   const [confirmError, setConfirmError] = useState('');
   const branchLinkInputId = useId();
   const [branchLinkManual, setBranchLinkManual] = useState('');
+  const [qrOpen, setQrOpen] = useState(false);
   const titleId = useId();
   const drawerDialog = useDialog(Boolean(member), { onClose, closeOnEsc: true, labelledBy: titleId });
   const avatarDialog = useDialog(avatarZoom, {
@@ -749,6 +761,21 @@ export function MemberDetailDrawer({
                 >
                   {branchLinkCopied ? 'Đã chép đường dẫn!' : 'Chép đường dẫn xác nhận của chi này'}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setQrOpen(true)}
+                  className="px-3 py-1.5 rounded-lg border border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-900 text-base font-bold cursor-pointer"
+                >
+                  Mã QR của chi này
+                </button>
+                <QrCodeModal
+                  open={qrOpen}
+                  onClose={() => setQrOpen(false)}
+                  url={`${window.location.origin}/xac-nhan/${encodeURIComponent(member.id)}`}
+                  title={`Xác nhận thông tin chi cụ ${member.ho_ten}`}
+                  subtitle="Quét mã để xem và xác nhận thông tin của chi này."
+                  fileName={qrFileName('ma-qr-xac-nhan', member.id)}
+                />
                 {branchLinkManual && (
                   <div className="w-full">
                     <label htmlFor={branchLinkInputId} className="block text-stone-600">
@@ -917,6 +944,16 @@ export function MemberDetailDrawer({
                 showToast={showToast}
               />
             )}
+
+          {graveAvailable && onSaveGrave && (
+            <MemberGraveSection
+              member={member}
+              grave={grave}
+              canEdit={Boolean(canDirectEdit) && !isSharedAccount}
+              onSave={onSaveGrave}
+              showToast={showToast}
+            />
+          )}
 
           {fetchMemberChanges && (
             <MemberHistorySection

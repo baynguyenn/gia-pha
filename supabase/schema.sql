@@ -321,6 +321,34 @@ begin
   end if;
 end $$;
 
+-- 1.12 member_graves: mộ phần, mỗi người tối đa một dòng. Ghi qua hàm
+-- save_member_grave (Admin, trưởng chi trong chi); mọi người đã duyệt đọc.
+-- vi_tri: '' | 'vĩ độ, kinh độ' | đường dẫn Google Maps (hàm kiểm).
+create table if not exists public.member_graves (
+  member_id text primary key,
+  noi_an_tang text not null default '',
+  vi_tri text not null default '',
+  ghi_chu text not null default '',
+  updated_by text not null default '',
+  updated_at timestamptz not null default now()
+);
+
+-- 1.13 client_errors: lỗi giao diện trên máy người dùng, để Admin biết mà
+-- sửa (người lớn tuổi ít khi báo lỗi). Ghi qua hàm log_client_error (có
+-- giới hạn số dòng), chỉ Admin đọc, tự xóa dòng cũ hơn 90 ngày.
+create table if not exists public.client_errors (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  user_id uuid,
+  ten text not null default '',
+  thong_bao text not null default '',
+  chi_tiet text not null default '',
+  trang text not null default '',
+  trinh_duyet text not null default ''
+);
+create index if not exists client_errors_created_idx on public.client_errors (created_at desc);
+create index if not exists client_errors_user_idx on public.client_errors (user_id, created_at desc);
+
 -- ---------------------------------------------------------------------
 -- 2. HÀM VAI TRÒ VÀ PHẠM VI CHI
 -- ---------------------------------------------------------------------
@@ -2039,11 +2067,131 @@ begin
 end;
 $$;
 
+-- 5.8 save_member_grave: lưu mộ phần của một người (Admin; trưởng chi với
+-- người trong chi). Ba ô đều trống thì xóa dòng. Mỗi ô đổi ghi một dòng
+-- nhật ký sửa (field mo_noi_an_tang / mo_vi_tri / mo_ghi_chu).
+-- Vị trí chỉ nhận tọa độ hoặc đường dẫn Google Maps: mọi người trong họ sẽ
+-- bấm vào đường dẫn này, nên không nhận địa chỉ trang lạ.
+create or replace function public.save_member_grave(
+  p_member_id text, p_noi_an_tang text, p_vi_tri text, p_ghi_chu text)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_role text := public.my_role();
+  v_name text;
+  v_noi text := left(trim(coalesce(p_noi_an_tang, '')), 300);
+  v_vi_tri text := trim(coalesce(p_vi_tri, ''));
+  v_ghi text := left(trim(coalesce(p_ghi_chu, '')), 1000);
+  v_lat numeric;
+  v_lng numeric;
+  v_old public.member_graves%rowtype;
+  v_out jsonb;
+begin
+  if v_role not in ('admin', 'truong_chi') then
+    raise exception 'Chi Admin hoac truong chi duoc sua mo phan';
+  end if;
+  if not exists (select 1 from public.members where id = p_member_id) then
+    raise exception 'Khong co nguoi nay';
+  end if;
+  if v_role = 'truong_chi' and not public.in_my_branch(p_member_id) then
+    raise exception 'Nguoi nay khong thuoc chi cua ban';
+  end if;
+  if v_vi_tri <> '' then
+    if v_vi_tri ~ '^-?[0-9]{1,2}(\.[0-9]+)?\s*,\s*-?[0-9]{1,3}(\.[0-9]+)?$' then
+      v_lat := trim(split_part(v_vi_tri, ',', 1))::numeric;
+      v_lng := trim(split_part(v_vi_tri, ',', 2))::numeric;
+      if abs(v_lat) > 90 or abs(v_lng) > 180 then
+        raise exception 'Toa do mo phan khong hop le';
+      end if;
+      v_vi_tri := v_lat::text || ', ' || v_lng::text;
+    elsif length(v_vi_tri) > 500
+       or v_vi_tri !~ '^https://(maps\.app\.goo\.gl/|goo\.gl/maps/|(www\.)?google\.com(\.vn)?/maps|maps\.google\.com(\.vn)?/)[^[:space:]<>"]*$' then
+      raise exception 'Vi tri mo phan phai la toa do (vi do, kinh do) hoac duong dan Google Maps';
+    end if;
+  end if;
+  v_name := public.my_display_name();
+  if v_name = '' then
+    v_name := case v_role when 'admin' then 'Admin' else 'Trưởng chi' end;
+  end if;
+
+  select * into v_old from public.member_graves g where g.member_id = p_member_id;
+  if not found then
+    v_old.noi_an_tang := '';
+    v_old.vi_tri := '';
+    v_old.ghi_chu := '';
+  end if;
+
+  if v_noi = '' and v_vi_tri = '' and v_ghi = '' then
+    delete from public.member_graves g where g.member_id = p_member_id;
+    v_out := null;
+  else
+    insert into public.member_graves as g (member_id, noi_an_tang, vi_tri, ghi_chu, updated_by, updated_at)
+    values (p_member_id, v_noi, v_vi_tri, v_ghi, v_name, now())
+    on conflict (member_id) do update
+      set noi_an_tang = excluded.noi_an_tang,
+          vi_tri = excluded.vi_tri,
+          ghi_chu = excluded.ghi_chu,
+          updated_by = excluded.updated_by,
+          updated_at = excluded.updated_at
+    returning to_jsonb(g) into v_out;
+  end if;
+
+  insert into public.member_changes(member_id, field, old_value, new_value, changed_by, source)
+  select p_member_id, f.field, f.old_value, f.new_value, v_name, 'mo_phan-' || v_role
+    from (values ('mo_noi_an_tang', v_old.noi_an_tang, v_noi),
+                 ('mo_vi_tri', v_old.vi_tri, v_vi_tri),
+                 ('mo_ghi_chu', v_old.ghi_chu, v_ghi)) as f(field, old_value, new_value)
+   where f.old_value is distinct from f.new_value;
+  return v_out;
+end;
+$$;
+
+-- 5.9 log_client_error: máy người dùng gửi một lỗi giao diện. Chỉ tài
+-- khoản đã đăng nhập (kể cả chờ duyệt). Mỗi tài khoản tối đa 30 dòng mỗi
+-- ngày, cả bảng tối đa 5000 dòng, dòng cũ hơn 90 ngày tự xóa. Bỏ phần
+-- ?… và #… của địa chỉ trang (có thể chứa mã đăng nhập).
+create or replace function public.log_client_error(
+  p_thong_bao text, p_chi_tiet text, p_trang text, p_trinh_duyet text)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := auth.uid();
+  v_msg text := left(trim(coalesce(p_thong_bao, '')), 500);
+begin
+  if v_uid is null or v_msg = '' then
+    return;
+  end if;
+  if (select count(*) from public.client_errors e
+       where e.user_id = v_uid and e.created_at > now() - interval '1 day') >= 30 then
+    return;
+  end if;
+  delete from public.client_errors e where e.created_at < now() - interval '90 days';
+  if (select count(*) from public.client_errors) >= 5000 then
+    return;
+  end if;
+  insert into public.client_errors(user_id, ten, thong_bao, chi_tiet, trang, trinh_duyet)
+  values (v_uid,
+          left(public.my_display_name(), 120),
+          v_msg,
+          left(coalesce(p_chi_tiet, ''), 4000),
+          left(regexp_replace(coalesce(p_trang, ''), '[?#].*$', ''), 300),
+          left(coalesce(p_trinh_duyet, ''), 300));
+end;
+$$;
+
+-- 5.10 schema_version: số phiên bản của tệp này (năm tháng ngày). App và
+-- scripts/trien-khai.mjs so với SCHEMA_VERSION trong src/schemaVersion.ts
+-- để biết database đã chạy bản SQL mới chưa. Sửa tệp này thì tăng số ở cả
+-- hai nơi (test kiểm hai số khớp nhau).
+create or replace function public.schema_version() returns integer
+language sql immutable as $$ select 20261217 $$;
+
 -- ---------------------------------------------------------------------
 -- 6. QUYỀN BẢNG + RLS
 -- ---------------------------------------------------------------------
 -- Chưa đăng nhập (anon): không đọc, không ghi bảng nào; chỉ gọi được
--- shared_login_email(), login_name_email(), login_names_enabled().
+-- shared_login_email(), login_name_email(), login_names_enabled(),
+-- schema_version().
 -- Đã đăng nhập: quyền theo policy bên dưới.
 -- Trong policy, hàm vai trò bọc trong (select ...) để Postgres tính một
 -- lần cho cả câu truy vấn thay vì một lần cho mỗi dòng.
@@ -2057,7 +2205,8 @@ begin
     where schemaname = 'public'
       and tablename in ('members', 'pending_requests', 'app_settings', 'print_editions',
                         'member_media', 'member_stories', 'member_changes', 'exports',
-                        'member_confirmations', 'accounts', 'gio_reminder_log')
+                        'member_confirmations', 'accounts', 'gio_reminder_log',
+                        'member_graves', 'client_errors')
   loop
     execute format('drop policy if exists %I on public.%I', r.policyname, r.tablename);
   end loop;
@@ -2090,6 +2239,10 @@ grant select, insert on public.exports to authenticated;
 -- Nhật ký sửa và bảng tài khoản: app chỉ đọc (ghi qua trigger / RPC).
 grant select on public.member_changes to authenticated;
 grant select on public.accounts to authenticated;
+-- Mộ phần: đọc thẳng bảng, ghi qua save_member_grave().
+grant select on public.member_graves to authenticated;
+-- Lỗi trên máy người dùng: Admin đọc và xóa, ghi qua log_client_error().
+grant select, delete on public.client_errors to authenticated;
 -- gio_reminder_log: không cấp gì cho người dùng app; chỉ khóa service dùng.
 -- Khóa service (các hàm /api/* trên Vercel) cần đọc/ghi mọi bảng.
 do $$
@@ -2207,6 +2360,16 @@ create policy acc_read_truong_chi on public.accounts for select to authenticated
 -- Không policy nào: người dùng app không đọc/ghi được.
 alter table public.gio_reminder_log enable row level security;
 
+alter table public.member_graves enable row level security;
+create policy mg_read on public.member_graves for select to authenticated
+  using ((select public.current_role_name()) in ('admin', 'member'));
+
+alter table public.client_errors enable row level security;
+create policy ce_admin_read on public.client_errors for select to authenticated
+  using ((select public.my_role()) = 'admin');
+create policy ce_admin_delete on public.client_errors for delete to authenticated
+  using ((select public.my_role()) = 'admin');
+
 -- Quyền gọi hàm: chỉ những hàm app cần. Hàm trigger và hàm nội bộ không
 -- cấp cho ai (trigger vẫn chạy; hàm security definer gọi nhau bằng quyền
 -- chủ hàm).
@@ -2238,6 +2401,9 @@ grant execute on function public.set_child_mother(text, jsonb, text, text, text)
 grant execute on function public.shared_login_email() to anon, authenticated;
 grant execute on function public.login_name_email(text) to anon, authenticated;
 grant execute on function public.login_names_enabled() to anon, authenticated;
+grant execute on function public.save_member_grave(text, text, text, text) to authenticated;
+grant execute on function public.log_client_error(text, text, text, text) to authenticated;
+grant execute on function public.schema_version() to anon, authenticated;
 -- provision_account: không cấp cho ai, chỉ khóa service (khối do $$ ở trên).
 
 -- ---------------------------------------------------------------------

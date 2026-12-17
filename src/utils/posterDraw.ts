@@ -4,6 +4,7 @@
 import type { Member } from '../types/genealogy';
 import { POSTER_MM, POSTER_TITLE_ZONE, POSTER_COUPLET_ZONE, type PosterLayout } from './posterLayout';
 import { POSTER_FONTS } from './posterFonts';
+import { drawQrIfFits, type QrPlacement } from './printQr';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Ctx = any;
@@ -62,7 +63,8 @@ export function drawPoster(
   frameImg: unknown | null,
   dateStr: string,
   text?: PosterTextSettings,
-) {
+  qrUrl?: string,
+): QrPlacement | null {
   const fontSpec = POSTER_FONTS[layout.font];
   ctx.fillStyle = '#f7ead0';
   ctx.fillRect(0, 0, POSTER_MM.w, POSTER_MM.h);
@@ -175,4 +177,6 @@ export function drawPoster(
     POSTER_MM.h - 38, // trên viền hoa văn, dưới vùng cây
   );
   ctx.textAlign = 'left';
+  // Mã QR (tuỳ chọn): chỉ vẽ ở chỗ trống thật, không đè cây; không có chỗ thì bỏ.
+  return qrUrl ? drawQrIfFits(ctx, layout, qrUrl) : null;
 }
