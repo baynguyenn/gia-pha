@@ -38,6 +38,7 @@ export function normalizeAccount(raw: unknown): AccountInfo {
     status,
     effective_role: effective,
     dung_chung: r.dung_chung === true,
+    ten_dang_nhap: str(r.ten_dang_nhap),
   };
 }
 
@@ -60,6 +61,7 @@ export function normalizeAccountRow(raw: unknown): AccountListItem {
     approved_at: str(r.approved_at),
     created_at: str(r.created_at),
     dung_chung: a.dung_chung,
+    ten_dang_nhap: a.ten_dang_nhap,
   };
 }
 
@@ -77,6 +79,10 @@ export function friendlyPermissionError(
     return 'Không kết nối được máy chủ gia phả. Kiểm tra mạng rồi thử lại.';
   }
   const rules: [RegExp, string | ((x: RegExpMatchArray) => string)][] = [
+    [/Ten dang nhap da dung/, 'Tên đăng nhập này đã có người dùng. Hãy chọn tên khác.'],
+    [/Ten dang nhap khong hop le/, 'Tên đăng nhập chỉ gồm chữ thường không dấu, số, dấu chấm, gạch dưới, gạch ngang (3 đến 30 ký tự).'],
+    [/Tai khoan da duoc duyet truoc do/, 'Email này đã có tài khoản đang dùng. Hãy tìm trong thẻ Đang hoạt động hoặc Đã khóa.'],
+    [/Chi may chu cap tai khoan/, 'Cấp tài khoản phải đi qua máy chủ của app. Hãy tải lại trang rồi thử lại.'],
     [/Tai khoan dung chung chi gui de xuat/, 'Tài khoản dùng chung chỉ gửi đề xuất, không sửa trực tiếp.'],
     [/Tai khoan dung chung khong sua thong tin tai khoan/, 'Tài khoản dùng chung không sửa được thông tin tài khoản.'],
     [/Tai khoan dung chung khong gan voi nguoi tren cay/, 'Tài khoản dùng chung không gắn với người nào trên cây.'],
@@ -175,6 +181,50 @@ export function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 }
 
+/**
+ * Tên đăng nhập hợp lệ: 3 đến 30 ký tự gồm chữ thường không dấu, số, dấu
+ * chấm, gạch dưới, gạch ngang; bắt đầu bằng chữ hoặc số. Giống
+ * valid_login_name() trong supabase/schema.sql và api/provision-account.ts.
+ */
+export const LOGIN_NAME_RE = /^[a-z0-9][a-z0-9._-]{2,29}$/;
+
+/** Chuẩn hóa tên người dùng gõ vào ô đăng nhập: bỏ khoảng trắng hai đầu, chữ thường. */
+export function normalizeLoginName(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+/**
+ * Gợi ý tên đăng nhập từ họ tên: bỏ dấu, nối các chữ bằng dấu chấm.
+ * "Nguyễn Văn Bảy" → "nguyen.van.bay". Họ tên rỗng → ''.
+ */
+export function suggestLoginName(hoTen: string): string {
+  const folded = hoTen
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '.')
+    .replace(/^\.+|\.+$/g, '')
+    .slice(0, 30)
+    .replace(/\.+$/, '');
+  return LOGIN_NAME_RE.test(folded) ? folded : '';
+}
+
+/** Cách hiện "tài khoản nào" cho người dùng: tên đăng nhập, hoặc email. */
+export function accountLoginLabel(a: { email: string; ten_dang_nhap?: string }): string {
+  return a.ten_dang_nhap ? `tên đăng nhập ${a.ten_dang_nhap}` : a.email;
+}
+
+/** Mật khẩu ngẫu nhiên dễ đọc qua điện thoại (bỏ các ký tự dễ nhầm 0/O, 1/l/I). */
+export function randomPassword(length = 10): string {
+  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const bytes = new Uint32Array(length);
+  crypto.getRandomValues(bytes);
+  let out = '';
+  for (let i = 0; i < length; i += 1) out += alphabet[bytes[i] % alphabet.length];
+  return `${out.slice(0, 5)}-${out.slice(5)}`;
+}
+
 /** Lỗi Supabase Auth / RPC tài khoản sang câu tiếng Việt dễ hiểu. */
 export function friendlyAuthError(message: string): string {
   const m = message || '';
@@ -190,6 +240,15 @@ export function friendlyAuthError(message: string): string {
     return 'Mã hoặc đường dẫn đăng nhập không đúng hoặc đã hết hạn. Hãy bấm gửi mã mới.';
   }
   if (/invalid login credentials/i.test(m)) return 'Mật khẩu không đúng.';
+  if (/different from the old password|same.*password/i.test(m)) {
+    return 'Mật khẩu mới phải khác mật khẩu đang dùng.';
+  }
+  if (/weak|password should|pwned|known to be/i.test(m) && /password/i.test(m)) {
+    return 'Mật khẩu này quá dễ đoán nên máy chủ không nhận. Hãy chọn mật khẩu khác.';
+  }
+  if (/reauthenticat/i.test(m)) {
+    return 'Máy chủ yêu cầu xác nhận qua email trước khi đổi mật khẩu. Hãy nhờ Admin đặt lại mật khẩu giúp.';
+  }
   if (/signups? not allowed|signup is disabled/i.test(m)) {
     return 'Dòng họ chưa mở đăng ký tài khoản mới. Hãy báo Admin (trưởng họ).';
   }

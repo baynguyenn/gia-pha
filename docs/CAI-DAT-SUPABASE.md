@@ -118,6 +118,12 @@ Muốn con cháu vào xem và gửi đề xuất bằng một mật khẩu chung
 trong app (Công cụ → Tài khoản → Dùng chung), không phải tạo tài khoản
 bằng tay trong Supabase.
 
+## 9. Admin cấp tài khoản cho người phụ trách (tùy chọn)
+
+Admin tạo sẵn tài khoản đã duyệt cho trưởng chi, đăng nhập bằng tên đăng
+nhập + mật khẩu hoặc bằng email: xem `docs/CAP-TAI-KHOAN.md`. Cũng làm trong
+app (Công cụ → Tài khoản → Cấp tài khoản).
+
 ## Khi cập nhật app
 
 Mỗi lần lấy bản cập nhật mà tệp `supabase/schema.sql` hoặc

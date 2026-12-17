@@ -13,8 +13,10 @@ import {
   isMissingRpc,
   isNetworkError,
   isValidEmail,
+  LOGIN_NAME_RE,
   normalizeAccount,
   normalizeAccountRow,
+  normalizeLoginName,
   uiRoleFromEffective,
   uiRoleFromLegacy,
 } from '../lib/account';
@@ -338,6 +340,8 @@ function sharedAccountApiError(status: number, code?: string): string {
       return 'Máy chủ chưa có khóa để tạo tài khoản (biến SUPABASE_SERVICE_ROLE_KEY trên Vercel). Xem README, mục tài khoản dùng chung.';
     case 'email-da-dung':
       return 'Email dành cho tài khoản dùng chung đang thuộc một tài khoản khác. Hãy đặt biến SHARED_ACCOUNT_EMAIL sang email khác.';
+    case 'email-sai':
+      return 'Máy chủ đăng nhập không nhận email kỹ thuật của tài khoản dùng chung. Hãy đặt biến SHARED_ACCOUNT_EMAIL trên Vercel sang một email khác rồi triển khai lại.';
     case 'chua-cap-nhat-csdl':
       return SCHEMA_OUTDATED_MSG;
     default:
@@ -346,6 +350,68 @@ function sharedAccountApiError(status: number, code?: string): string {
         : 'Máy chủ chưa xử lý được yêu cầu. Hãy thử lại sau ít phút.';
   }
 }
+
+/** Câu báo lỗi của /api/provision-account theo mã trả về. */
+function provisionApiError(status: number, code?: string, message?: string): string {
+  switch (code) {
+    case 'chua-dang-nhap':
+      return 'Phiên đăng nhập đã hết. Hãy đăng nhập lại.';
+    case 'khong-phai-admin':
+      return 'Chỉ Admin (trưởng họ) được cấp tài khoản và đặt lại mật khẩu.';
+    case 'thieu-ho-ten':
+      return 'Vui lòng nhập họ tên người được cấp tài khoản.';
+    case 'ho-ten-dai':
+      return 'Họ tên dài quá 120 ký tự.';
+    case 'thieu-goc-chi':
+      return 'Trưởng chi phải được giao ít nhất một người gốc chi.';
+    case 'ten-sai':
+      return 'Tên đăng nhập chỉ gồm chữ thường không dấu, số, dấu chấm, gạch dưới, gạch ngang (3 đến 30 ký tự), bắt đầu bằng chữ hoặc số.';
+    case 'ten-da-dung':
+      return 'Tên đăng nhập này đã có người dùng. Hãy chọn tên khác.';
+    case 'email-sai':
+      return 'Email chưa đúng, hoặc máy chủ đăng nhập không nhận địa chỉ này. Với tài khoản tên đăng nhập, xem biến LOGIN_NAME_EMAIL_DOMAIN trong docs/CAP-TAI-KHOAN.md.';
+    case 'email-da-dung':
+      return 'Email này đang là của tài khoản dùng chung, không cấp được cho người khác.';
+    case 'da-co-tai-khoan':
+      return 'Email này đã có tài khoản. Hãy tìm trong thẻ Đang hoạt động hoặc Đã khóa để sửa vai trò, mở khóa.';
+    case 'mat-khau-ngan':
+      return 'Mật khẩu cần ít nhất 8 ký tự.';
+    case 'mat-khau-dai':
+      return 'Mật khẩu dài tối đa 72 ký tự.';
+    case 'mat-khau-yeu':
+      return 'Mật khẩu này quá dễ đoán nên máy chủ không nhận. Hãy chọn mật khẩu khác.';
+    case 'khong-phai-tai-khoan-ten':
+      return 'Tài khoản này đăng nhập bằng email hoặc Google nên không có mật khẩu để đặt lại.';
+    case 'khong-tim-thay':
+      return 'Không tìm thấy tài khoản này (có thể đã bị xóa).';
+    case 'csdl-tu-choi':
+      return friendlyPermissionError(message ?? '') || 'Database chưa nhận yêu cầu. Hãy thử lại.';
+    case 'thieu-bien-moi-truong':
+      return 'Máy chủ chưa có khóa để tạo tài khoản (biến SUPABASE_SERVICE_ROLE_KEY trên Vercel). Xem docs/CAP-TAI-KHOAN.md.';
+    case 'chua-cap-nhat-csdl':
+      return SCHEMA_OUTDATED_MSG;
+    case 'yeu-cau-sai':
+      return 'Thông tin gửi lên chưa đúng. Hãy tải lại trang rồi thử lại.';
+    default:
+      return status === 404 || status === 0 || status === 200
+        ? 'Máy chủ chưa có chức năng cấp tài khoản. Hãy triển khai bản mới của app lên Vercel rồi thử lại.'
+        : 'Máy chủ chưa xử lý được yêu cầu. Hãy thử lại sau ít phút.';
+  }
+}
+
+/** Thông tin Admin nhập khi cấp tài khoản (thẻ "Cấp tài khoản"). */
+export interface ProvisionAccountInput {
+  kind: 'ten_dang_nhap' | 'email';
+  username?: string;
+  password?: string;
+  email?: string;
+  hoTen: string;
+  memberId: string;
+  role: AccountRole;
+  branchRoots: string[];
+}
+
+const WRONG_NAME_OR_PASSWORD = 'Tên đăng nhập hoặc mật khẩu không đúng.';
 
 export class RequestAlreadyDecidedError extends Error {
   constructor() {
@@ -810,7 +876,11 @@ export function useGenealogyStore() {
           .order('user_id', { ascending: true })
           .range(from, to) as any,
       );
-    let { data, error } = await read(`${ACCOUNT_COLUMNS}, dung_chung`);
+    let { data, error } = await read(`${ACCOUNT_COLUMNS}, dung_chung, ten_dang_nhap`);
+    if (error && /ten_dang_nhap/.test(error.message)) {
+      // Database bản cũ chưa có cột ten_dang_nhap.
+      ({ data, error } = await read(`${ACCOUNT_COLUMNS}, dung_chung`));
+    }
     if (error && /dung_chung/.test(error.message)) {
       // Database bản cũ chưa có cột dung_chung.
       ({ data, error } = await read(ACCOUNT_COLUMNS));
@@ -869,7 +939,7 @@ export function useGenealogyStore() {
 
   const accountName = (userId: string) => {
     const a = accounts.find((x) => x.user_id === userId);
-    return a ? a.ho_ten || a.email : 'tài khoản';
+    return a ? a.ho_ten || a.ten_dang_nhap || a.email : 'tài khoản';
   };
 
   /** Duyệt người xin vào, gắn với một người trên cây. */
@@ -1015,6 +1085,88 @@ export function useGenealogyStore() {
       await refreshSharedLoginEmail();
     },
     [refreshSharedLoginEmail, runAccountRpc],
+  );
+
+  // ===== Tài khoản Admin cấp sẵn (tên đăng nhập hoặc email) =====
+  /** Màn đăng nhập có ô "Tên đăng nhập" hay không (đã có tài khoản tên nào). */
+  const [loginNamesAvailable, setLoginNamesAvailable] = useState(false);
+  const refreshLoginNamesAvailable = useCallback(async () => {
+    if (!isSupabaseConfigured || !supabase) return;
+    const { data, error } = await supabase.rpc('login_names_enabled');
+    setLoginNamesAvailable(!error && data === true);
+  }, []);
+  useEffect(() => {
+    void refreshLoginNamesAvailable();
+  }, [refreshLoginNamesAvailable, dataEpoch]);
+
+  /** Gọi /api/provision-account kèm phiên Admin; lỗi thì báo và trả null. */
+  const callProvisionApi = useCallback(
+    async (payload: Record<string, unknown>): Promise<{ userId: string; created: boolean } | null> => {
+      if (!supabase) return null;
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) {
+        showToast('Phiên đăng nhập đã hết. Hãy đăng nhập lại.', 'error');
+        return null;
+      }
+      let status = 0;
+      let body: { ok?: boolean; userId?: string; created?: boolean; error?: string; message?: string } | null = null;
+      try {
+        const res = await fetch('/api/provision-account', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify(payload),
+        });
+        status = res.status;
+        body = await res.json().catch(() => null);
+      } catch {
+        showToast('Không kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.', 'error');
+        return null;
+      }
+      if (!body?.ok) {
+        showToast(provisionApiError(status, body?.error, body?.message), 'error');
+        return null;
+      }
+      return { userId: String(body.userId ?? ''), created: body.created === true };
+    },
+    [showToast],
+  );
+
+  /**
+   * Admin cấp sẵn tài khoản: duyệt ngay, đăng nhập bằng tên + mật khẩu hoặc
+   * bằng email / Google. Tạo người dùng cần khóa bí mật nên chạy ở máy chủ.
+   */
+  const provisionAccount = useCallback(
+    async (input: ProvisionAccountInput): Promise<boolean> => {
+      const result = await callProvisionApi({
+        action: 'create',
+        kind: input.kind,
+        username: input.kind === 'ten_dang_nhap' ? normalizeLoginName(input.username ?? '') : undefined,
+        password: input.kind === 'ten_dang_nhap' ? (input.password ?? '').trim() : undefined,
+        email: input.kind === 'email' ? (input.email ?? '').trim().toLowerCase() : undefined,
+        hoTen: input.hoTen.trim(),
+        memberId: input.memberId,
+        role: input.role,
+        branchRoots: input.role === 'truong_chi' ? input.branchRoots : [],
+      });
+      if (!result) return false;
+      await Promise.all([fetchAccounts(), refreshLoginNamesAvailable()]);
+      showToast(`Đã cấp tài khoản cho ${input.hoTen.trim()}.`, 'success');
+      return true;
+    },
+    [callProvisionApi, fetchAccounts, refreshLoginNamesAvailable, showToast],
+  );
+
+  /** Admin đặt lại mật khẩu của một tài khoản tên đăng nhập (người đó quên mật khẩu). */
+  const setAccountPassword = useCallback(
+    async (userId: string, password: string): Promise<boolean> => {
+      const result = await callProvisionApi({ action: 'set-password', userId, password: password.trim() });
+      if (!result) return false;
+      showToast(`Đã đặt mật khẩu mới cho ${accountName(userId)}.`, 'success');
+      return true;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [callProvisionApi, accounts, showToast],
   );
 
   // Local persistence + cross-tab sync when running without Supabase .env
@@ -2103,6 +2255,39 @@ export function useGenealogyStore() {
    * (VITE_ADMIN_EMAIL). Không đăng nhập được thì ném Error kèm câu báo
    * tiếng Việt để màn hình hiện ngay dưới ô mật khẩu.
    */
+  /**
+   * Phần chung sau khi đăng nhập bằng mật khẩu: vai trò lấy theo bảng tài
+   * khoản (không tin app_metadata của phiên). Chưa được duyệt, bị khóa, hoặc
+   * cần quyền Admin mà không có thì đăng xuất lại và ném Error tiếng Việt.
+   */
+  const finishPasswordLogin = useCallback(
+    async (session: Session, asAdmin: boolean): Promise<UserRole> => {
+      await resolveAccess(session);
+      const nextRole = accessRoleRef.current;
+      const acc = accountRef.current;
+      if (nextRole === 'guest' || (asAdmin && nextRole !== 'admin')) {
+        await supabase?.auth.signOut({ scope: 'local' }).catch(() => undefined);
+        throw new Error(
+          nextRole !== 'guest'
+            ? 'Tài khoản này không có quyền Admin.'
+            : acc?.status === 'khoa'
+              ? 'Tài khoản này đang bị khóa. Hãy báo Admin (trưởng họ).'
+              : 'Tài khoản này chưa được duyệt để xem gia phả. Hãy báo Admin (trưởng họ).',
+        );
+      }
+      showToast(
+        acc?.dung_chung
+          ? 'Đã đăng nhập tài khoản dùng chung.'
+          : nextRole === 'admin'
+            ? 'Đã đăng nhập quyền Admin.'
+            : 'Đã đăng nhập.',
+        'success',
+      );
+      return nextRole;
+    },
+    [resolveAccess, showToast],
+  );
+
   const loginWithPassword = useCallback(
     async (password: string, asAdmin = false): Promise<UserRole> => {
       if (!isSupabaseConfigured || !supabase) {
@@ -2129,31 +2314,80 @@ export function useGenealogyStore() {
         }
         throw new Error(error ? friendlyAuthError(error.message) : 'Chưa đăng nhập được. Hãy thử lại.');
       }
-      // Vai trò lấy theo bảng tài khoản (không tin app_metadata của phiên).
-      await resolveAccess(data.session);
-      const nextRole = accessRoleRef.current;
+      return finishPasswordLogin(data.session, asAdmin);
+    },
+    [finishPasswordLogin, setRole, sharedLoginEmail],
+  );
+
+  /**
+   * Đăng nhập bằng tên đăng nhập + mật khẩu (tài khoản Admin cấp sẵn).
+   * Database đổi tên sang email kỹ thuật của tài khoản rồi đăng nhập bằng
+   * email đó. Không đăng nhập được thì ném Error kèm câu báo tiếng Việt.
+   */
+  const loginWithUsername = useCallback(
+    async (username: string, password: string): Promise<UserRole> => {
+      if (!isSupabaseConfigured || !supabase) throw new Error('Chưa nối máy chủ gia phả.');
+      const name = normalizeLoginName(username);
+      if (!name) throw new Error('Hãy nhập tên đăng nhập.');
+      if (!password.trim()) throw new Error('Hãy nhập mật khẩu.');
+      if (!LOGIN_NAME_RE.test(name)) throw new Error(WRONG_NAME_OR_PASSWORD);
+      const { data: email, error: lookupError } = await supabase.rpc('login_name_email', { p_name: name });
+      if (lookupError) {
+        if (isNetworkError(lookupError)) {
+          throw new Error('Không kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.');
+        }
+        if (isMissingRpc(lookupError)) {
+          throw new Error('Máy chủ chưa bật đăng nhập bằng tên đăng nhập. Hãy báo Admin (trưởng họ).');
+        }
+        throw new Error(friendlyAuthError(lookupError.message));
+      }
+      if (typeof email !== 'string' || !email) throw new Error(WRONG_NAME_OR_PASSWORD);
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password: password.trim() });
+      if (error || !data.session) {
+        if (error && isNetworkError(error)) {
+          throw new Error('Không kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.');
+        }
+        if (error && /invalid login credentials/i.test(error.message)) throw new Error(WRONG_NAME_OR_PASSWORD);
+        throw new Error(error ? friendlyAuthError(error.message) : 'Chưa đăng nhập được. Hãy thử lại.');
+      }
+      return finishPasswordLogin(data.session, false);
+    },
+    [finishPasswordLogin],
+  );
+
+  /**
+   * Người dùng tài khoản tên đăng nhập tự đổi mật khẩu. Hỏi lại mật khẩu
+   * đang dùng (đăng nhập lại chính tài khoản này) để người cầm máy đang mở
+   * sẵn không tự đổi được.
+   */
+  const changeMyPassword = useCallback(
+    async (currentPassword: string, newPassword: string) => {
+      if (!supabase) throw new Error('Chưa nối máy chủ gia phả.');
       const acc = accountRef.current;
-      if (nextRole === 'guest' || (asAdmin && nextRole !== 'admin')) {
-        await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+      if (!acc?.ten_dang_nhap || acc.dung_chung || !acc.email) {
+        throw new Error('Tài khoản này không đăng nhập bằng tên đăng nhập và mật khẩu.');
+      }
+      const next = newPassword.trim();
+      if (next.length < 8) throw new Error('Mật khẩu mới cần ít nhất 8 ký tự.');
+      if (next.length > 72) throw new Error('Mật khẩu mới dài tối đa 72 ký tự.');
+      if (next === currentPassword.trim()) throw new Error('Mật khẩu mới phải khác mật khẩu đang dùng.');
+      const { error: checkError } = await supabase.auth.signInWithPassword({
+        email: acc.email,
+        password: currentPassword.trim(),
+      });
+      if (checkError) {
+        if (isNetworkError(checkError)) throw new Error('Không kết nối được máy chủ. Hãy kiểm tra mạng rồi thử lại.');
         throw new Error(
-          nextRole !== 'guest'
-            ? 'Tài khoản này không có quyền Admin.'
-            : acc?.status === 'khoa'
-              ? 'Tài khoản này đang bị khóa. Hãy báo Admin (trưởng họ).'
-              : 'Tài khoản này chưa được duyệt để xem gia phả. Hãy báo Admin (trưởng họ).',
+          /invalid login credentials/i.test(checkError.message)
+            ? 'Mật khẩu đang dùng không đúng.'
+            : friendlyAuthError(checkError.message),
         );
       }
-      showToast(
-        acc?.dung_chung
-          ? 'Đã đăng nhập tài khoản dùng chung.'
-          : nextRole === 'admin'
-            ? 'Đã đăng nhập quyền Admin.'
-            : 'Đã đăng nhập.',
-        'success',
-      );
-      return nextRole;
+      const { error } = await supabase.auth.updateUser({ password: next });
+      if (error) throw new Error(`Chưa đổi được mật khẩu: ${friendlyAuthError(error.message)}`);
+      showToast('Đã đổi mật khẩu. Lần đăng nhập sau dùng mật khẩu mới.', 'success');
     },
-    [resolveAccess, setRole, sharedLoginEmail, showToast],
+    [showToast],
   );
 
   const verifyAdminForEditTab = useCallback(
@@ -3422,6 +3656,8 @@ export function useGenealogyStore() {
     verifyEmailCode,
     updateMyIntro,
     loginWithPassword,
+    loginWithUsername,
+    changeMyPassword,
     verifyAdminForEditTab,
     verifyAdminPassword,
     logout,
@@ -3487,6 +3723,9 @@ export function useGenealogyStore() {
     adminPasswordLoginAvailable,
     saveSharedAccount,
     setAccountShared,
+    loginNamesAvailable,
+    provisionAccount,
+    setAccountPassword,
     fetchFreshRequests,
   };
 }

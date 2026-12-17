@@ -18,6 +18,9 @@
 --     nhiều người cùng dùng bằng một mật khẩu; chỉ xem cây và GỬI ĐỀ XUẤT,
 --     không sửa, không xác nhận, không xem SĐT/địa chỉ, không đọc lại các
 --     đề xuất đã gửi (nhiều người chung một tài khoản).
+--   Tài khoản Admin cấp sẵn (provision_account): duyệt ngay, đăng nhập
+--     bằng email / Google, hoặc bằng tên đăng nhập + mật khẩu
+--     (accounts.ten_dang_nhap).
 -- Chi = người gốc + con cháu (id_bo, id_me) + vợ/chồng (id_chong).
 --
 -- Riêng tư: cột so_dien_thoai và dia_chi của bảng members KHÔNG đọc thẳng
@@ -276,6 +279,14 @@ create index if not exists accounts_status_idx on public.accounts (status);
 -- Cả họ chỉ có tối đa một tài khoản dùng chung.
 create unique index if not exists accounts_dung_chung_uniq
   on public.accounts ((true)) where dung_chung;
+-- Tài khoản Admin cấp sẵn để đăng nhập bằng TÊN ĐĂNG NHẬP + mật khẩu, không
+-- cần email. Supabase Auth bắt buộc mỗi người dùng có email, nên tài khoản
+-- này mang một email kỹ thuật dạng tk.<tên>@<tên miền> (cột email) do
+-- /api/provision-account đặt; người dùng chỉ gõ tên. '' = đăng nhập bằng
+-- email hoặc Google như thường.
+alter table public.accounts add column if not exists ten_dang_nhap text not null default '';
+create unique index if not exists accounts_ten_dang_nhap_uniq
+  on public.accounts (ten_dang_nhap) where ten_dang_nhap <> '';
 
 -- 1.11 gio_reminder_log: email nhắc giỗ đã gửi (hàm /api/remind-gio dùng
 -- để không gửi trùng và gửi bù khi lỡ một ngày). Chỉ khóa service đọc/ghi.
@@ -1165,6 +1176,130 @@ language sql stable security definer set search_path = public as $$
     '')
 $$;
 
+-- Tên đăng nhập hợp lệ: 3 đến 30 ký tự gồm chữ thường không dấu, số, dấu
+-- chấm, gạch dưới, gạch ngang; bắt đầu bằng chữ hoặc số. Giống
+-- LOGIN_NAME_RE trong src/lib/account.ts và api/provision-account.ts.
+create or replace function public.valid_login_name(p_name text) returns boolean
+language sql immutable set search_path = public as $$
+  select coalesce(p_name, '') ~ '^[a-z0-9][a-z0-9._-]{2,29}$'
+$$;
+
+-- Admin cấp sẵn tài khoản: tài khoản vừa tạo (hoặc người đang chờ duyệt có
+-- đúng email đó) được duyệt ngay, kèm họ tên, người trên cây, vai trò, và
+-- tên đăng nhập nếu đăng nhập bằng tên. CHỈ khóa service gọi được: hàm
+-- /api/provision-account kiểm người gọi là Admin, tạo người dùng đăng nhập,
+-- rồi gọi hàm này với p_by là Admin đó.
+create or replace function public.provision_account(
+  p_by uuid, p_user_id uuid, p_ho_ten text, p_member_id text,
+  p_role text, p_branch_roots text[], p_ten_dang_nhap text)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  a public.accounts;
+  v_ten text := lower(trim(coalesce(p_ten_dang_nhap, '')));
+  v_member text := trim(coalesce(p_member_id, ''));
+  v_roots text[] := coalesce(p_branch_roots, '{}'::text[]);
+  v_missing text;
+begin
+  if not public.is_system_context() then
+    raise exception 'Chi may chu cap tai khoan';
+  end if;
+  -- Admin kiểu cũ (chưa có hàng accounts) vẫn cấp được, như các RPC khác.
+  if exists (select 1 from public.accounts
+              where user_id = p_by and not (role = 'admin' and status = 'hoat_dong')) then
+    raise exception 'Khong co quyen';
+  end if;
+  select * into a from public.accounts where user_id = p_user_id for update;
+  if not found then
+    raise exception 'Khong tim thay tai khoan';
+  end if;
+  if a.dung_chung then
+    raise exception 'Tai khoan dung chung khong gan voi nguoi tren cay';
+  end if;
+  if a.status <> 'cho_duyet' then
+    raise exception 'Tai khoan da duoc duyet truoc do';
+  end if;
+  if coalesce(trim(p_ho_ten), '') = '' then
+    raise exception 'Thieu ho ten';
+  end if;
+  if length(trim(p_ho_ten)) > 120 then
+    raise exception 'Thong tin qua dai';
+  end if;
+  if coalesce(p_role, '') not in ('member', 'truong_chi', 'admin') then
+    raise exception 'Vai tro khong hop le: %', p_role;
+  end if;
+  if p_role = 'truong_chi' then
+    if cardinality(v_roots) = 0 then
+      raise exception 'Truong chi phai co it nhat mot nguoi goc';
+    end if;
+    select r into v_missing from unnest(v_roots) as r
+     where not exists (select 1 from public.members m where m.id = r) limit 1;
+    if v_missing is not null then
+      raise exception 'Khong co nguoi % tren cay', v_missing;
+    end if;
+  else
+    v_roots := '{}'::text[];
+  end if;
+  if v_member <> '' then
+    if not exists (select 1 from public.members where id = v_member) then
+      raise exception 'Khong co nguoi % tren cay', v_member;
+    end if;
+    if exists (select 1 from public.accounts
+                where member_id = v_member and user_id <> p_user_id) then
+      raise exception 'Nguoi % da gan voi tai khoan khac', v_member;
+    end if;
+  end if;
+  if v_ten <> '' then
+    if not public.valid_login_name(v_ten) then
+      raise exception 'Ten dang nhap khong hop le';
+    end if;
+    if exists (select 1 from public.accounts
+                where ten_dang_nhap = v_ten and user_id <> p_user_id) then
+      raise exception 'Ten dang nhap da dung: %', v_ten;
+    end if;
+  end if;
+  update public.accounts
+     set ho_ten = trim(p_ho_ten),
+         member_id = v_member,
+         role = p_role,
+         branch_roots = v_roots,
+         ten_dang_nhap = v_ten,
+         status = 'hoat_dong',
+         approved_by = p_by,
+         approved_at = now(),
+         updated_at = now()
+   where user_id = p_user_id;
+end;
+$$;
+
+-- Email kỹ thuật của tài khoản đăng nhập bằng tên. Màn đăng nhập gọi trước
+-- khi đăng nhập nên người CHƯA đăng nhập gọi được. Tên chưa có vẫn trả về
+-- một email cùng dạng (tk.<tên>@<tên miền>): không dò được tên nào đang
+-- có, đăng nhập bằng tên đó chỉ báo sai tên hoặc mật khẩu.
+create or replace function public.login_name_email(p_name text) returns text
+language sql stable security definer set search_path = public as $$
+  with t as (select lower(trim(coalesce(p_name, ''))) as ten)
+  select case
+    when not public.valid_login_name(t.ten) then ''
+    else coalesce(
+      (select a.email from public.accounts a
+        where a.ten_dang_nhap = t.ten and not a.dung_chung limit 1),
+      'tk.' || t.ten || '@' || coalesce(
+        (select split_part(a.email, '@', 2) from public.accounts a
+          where a.ten_dang_nhap <> '' order by a.created_at desc limit 1),
+        'khong-co-tai-khoan.invalid'))
+  end
+  from t
+$$;
+
+-- Màn đăng nhập có hiện ô "Tên đăng nhập" không: chỉ khi đã có ít nhất
+-- một tài khoản tên đăng nhập đang hoạt động.
+create or replace function public.login_names_enabled() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.accounts
+                  where ten_dang_nhap <> '' and status = 'hoat_dong')
+$$;
+
 -- Tạo Admin đầu tiên. Chỉ chạy được từ SQL Editor / service_role.
 create or replace function public.bootstrap_admin(p_email text) returns void
 language plpgsql security definer set search_path = public as $$
@@ -1908,7 +2043,8 @@ $$;
 -- 6. QUYỀN BẢNG + RLS
 -- ---------------------------------------------------------------------
 -- Chưa đăng nhập (anon): không đọc, không ghi bảng nào; chỉ gọi được
--- shared_login_email(). Đã đăng nhập: quyền theo policy bên dưới.
+-- shared_login_email(), login_name_email(), login_names_enabled().
+-- Đã đăng nhập: quyền theo policy bên dưới.
 -- Trong policy, hàm vai trò bọc trong (select ...) để Postgres tính một
 -- lần cho cả câu truy vấn thay vì một lần cho mỗi dòng.
 
@@ -2100,6 +2236,9 @@ grant execute on function public.set_member_avatar(text, text, text) to authenti
 grant execute on function public.confirm_member(text, text, text, integer, text, text) to authenticated;
 grant execute on function public.set_child_mother(text, jsonb, text, text, text) to authenticated;
 grant execute on function public.shared_login_email() to anon, authenticated;
+grant execute on function public.login_name_email(text) to anon, authenticated;
+grant execute on function public.login_names_enabled() to anon, authenticated;
+-- provision_account: không cấp cho ai, chỉ khóa service (khối do $$ ở trên).
 
 -- ---------------------------------------------------------------------
 -- 7. KHO FILE (STORAGE)

@@ -155,12 +155,16 @@ khi bật. Hướng dẫn đầy đủ: `docs/TAI-KHOAN-DUNG-CHUNG.md`.
 
 ## Đăng nhập
 
-Có ba cách vào app:
+Có bốn cách vào app:
 
 - **Tài khoản riêng** bằng Google hoặc email (nhận mã qua thư). Lần đầu
   vào sẽ ở trạng thái chờ duyệt; Admin hoặc trưởng chi duyệt trong mục
   **Tài khoản** thì mới xem được gia phả. Nên dùng cách này cho Admin,
   trưởng chi và những người thường xuyên cập nhật.
+- **Tài khoản Admin cấp sẵn** cho người phụ trách gia phả (**Công cụ →
+  Tài khoản → Cấp tài khoản**): duyệt ngay, chọn một trong hai cách đăng
+  nhập là **tên đăng nhập + mật khẩu** (không cần email) hoặc **email /
+  Google**. Hướng dẫn: `docs/CAP-TAI-KHOAN.md`.
 - **Mật khẩu dùng chung** (nếu Admin đã bật): chỉ cần gõ mật khẩu, không
   cần đăng ký. Xem được gia phả và gửi đề xuất.
 - **Admin đăng nhập bằng mật khẩu** (tùy chọn): chỉ hiện khi đặt biến

@@ -1,11 +1,37 @@
 // Màn quản lý tài khoản (giai đoạn 3): duyệt người xin vào, gắn với một
 // người trên cây, đặt vai trò + gốc chi cho trưởng chi, khóa / mở khóa.
+// Admin còn cấp sẵn tài khoản (tên đăng nhập + mật khẩu, hoặc email) và đặt
+// lại mật khẩu cho tài khoản tên đăng nhập.
 // Admin thấy mọi tài khoản; trưởng chi thấy người đang xin vào và tài khoản
 // gắn với người trong chi mình (database lọc bằng RLS, quyền do RPC kiểm).
 import React, { useMemo, useState } from 'react';
-import { Check, KeyRound, Lock, RefreshCw, Search, ShieldCheck, Unlock, UserCheck, Users, X } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  KeyRound,
+  Lock,
+  Mail,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Shuffle,
+  Unlock,
+  UserCheck,
+  UserPlus,
+  UserRound,
+  Users,
+  X,
+} from 'lucide-react';
 import type { AccountListItem, AccountRole, Member } from '../types/genealogy';
-import { ROLE_LABELS } from '../lib/account';
+import type { ProvisionAccountInput } from '../hooks/useGenealogyStore';
+import {
+  LOGIN_NAME_RE,
+  ROLE_LABELS,
+  isValidEmail,
+  normalizeLoginName,
+  randomPassword,
+  suggestLoginName,
+} from '../lib/account';
 import { memberLabel, searchMembers } from '../utils/branchScope';
 import { matchesQuery } from '../utils/search';
 import { PasswordInput } from './PasswordInput';
@@ -32,10 +58,14 @@ interface Props {
   onSaveShared?: (password: string, signOutAll: boolean) => Promise<boolean>;
   /** Admin: tắt tài khoản dùng chung (shared = false). */
   onSetShared?: (userId: string, shared: boolean) => Promise<void>;
+  /** Admin: cấp sẵn tài khoản (true = xong). */
+  onProvision?: (input: ProvisionAccountInput) => Promise<boolean>;
+  /** Admin: đặt lại mật khẩu tài khoản tên đăng nhập (true = xong). */
+  onSetPassword?: (userId: string, password: string) => Promise<boolean>;
 }
 
 type StatusTab = 'cho_duyet' | 'hoat_dong' | 'khoa';
-type Tab = StatusTab | 'dung_chung';
+type Tab = StatusTab | 'dung_chung' | 'cap_moi';
 
 const TAB_LABELS: Record<StatusTab, string> = {
   cho_duyet: 'Chờ duyệt',
@@ -48,6 +78,121 @@ const formatDate = (iso: string) => {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('vi-VN');
 };
+
+/** "NGUYỄN VĂN BẢY" → "Nguyễn Văn Bảy" (tên trên cây thường viết hoa cả). */
+const titleCaseName = (name: string) =>
+  name
+    .trim()
+    .toLocaleLowerCase('vi')
+    .split(/\s+/)
+    .map((w) => w.charAt(0).toLocaleUpperCase('vi') + w.slice(1))
+    .join(' ');
+
+/** Chép chữ vào bộ nhớ tạm; trình duyệt không cho thì trả false. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Khung chữ để Admin chép gửi cho người được cấp tài khoản. */
+function CopyBox({ text }: { text: string }) {
+  const [copied, setCopied] = useState<'' | 'ok' | 'loi'>('');
+  return (
+    <div className="space-y-1.5">
+      <pre className="whitespace-pre-wrap break-words rounded-lg bg-white border border-stone-200 p-2.5 text-sm text-stone-800 font-sans">
+        {text}
+      </pre>
+      <button
+        type="button"
+        onClick={() => void copyText(text).then((ok) => setCopied(ok ? 'ok' : 'loi'))}
+        className="px-3 py-1.5 rounded-lg border border-stone-300 bg-white font-semibold text-stone-700 hover:bg-stone-50 inline-flex items-center gap-1.5 cursor-pointer"
+      >
+        <Copy className="w-4 h-4" /> {copied === 'ok' ? 'Đã chép' : 'Chép để gửi'}
+      </button>
+      {copied === 'loi' && (
+        <span className="ml-2 text-xs text-stone-500">Trình duyệt không cho chép, hãy bôi đen rồi chép tay.</span>
+      )}
+    </div>
+  );
+}
+
+/** Chọn vai trò; Trưởng chi thì chọn thêm các người gốc chi. */
+function RoleEditor({
+  role,
+  onRoleChange,
+  roots,
+  onRootsChange,
+  members,
+  byId,
+}: {
+  role: AccountRole;
+  onRoleChange: (role: AccountRole) => void;
+  roots: string[];
+  onRootsChange: (roots: string[]) => void;
+  members: Member[];
+  byId: Map<string, Member>;
+}) {
+  return (
+    <>
+      <div className="flex gap-2 flex-wrap">
+        {(['member', 'truong_chi', 'admin'] as AccountRole[]).map((r) => (
+          <button
+            key={r}
+            type="button"
+            onClick={() => onRoleChange(r)}
+            className={`px-3 py-1.5 rounded-lg border font-semibold cursor-pointer ${
+              role === r
+                ? 'bg-red-800 text-white border-red-800'
+                : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-50'
+            }`}
+          >
+            {ROLE_LABELS[r]}
+          </button>
+        ))}
+      </div>
+      {role === 'truong_chi' && (
+        <div className="space-y-1.5">
+          <label className="block font-semibold text-stone-700">
+            Người gốc của chi (trưởng chi quản lý người này và toàn bộ con cháu, dâu, rể)
+          </label>
+          {roots.length > 0 && (
+            <div className="flex gap-1.5 flex-wrap">
+              {roots.map((r) => (
+                <span
+                  key={r}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 border border-amber-300 text-amber-950 font-semibold"
+                >
+                  {byId.get(r) ? memberLabel(byId.get(r) as Member, byId) : r}
+                  <button
+                    type="button"
+                    aria-label="Bỏ gốc chi này"
+                    onClick={() => onRootsChange(roots.filter((x) => x !== r))}
+                    className="cursor-pointer text-amber-900 hover:text-rose-700"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          <MemberPicker
+            members={members}
+            byId={byId}
+            allowedIds={null}
+            takenBy={new Map()}
+            value=""
+            onChange={(id) => id && !roots.includes(id) && onRootsChange([...roots, id])}
+            placeholder="Thêm người gốc chi: gõ tên để tìm"
+          />
+        </div>
+      )}
+    </>
+  );
+}
 
 /** Ô tìm và chọn một người trên cây. */
 function MemberPicker({
@@ -153,7 +298,22 @@ function AccountCard({
   const [roots, setRoots] = useState<string[]>(account.branch_roots);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [resetOpen, setResetOpen] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [passwordSet, setPasswordSet] = useState('');
   const isSelf = account.user_id === myUserId;
+  const canResetPassword = isAdmin && Boolean(account.ten_dang_nhap) && Boolean(props.onSetPassword);
+  const saveNewPassword = () =>
+    run(async () => {
+      const pw = newPassword.trim();
+      if (pw.length < 8) throw new Error('Mật khẩu mới cần ít nhất 8 ký tự.');
+      const ok = await props.onSetPassword?.(account.user_id, pw);
+      if (ok) {
+        setPasswordSet(pw);
+        setNewPassword('');
+        setResetOpen(false);
+      }
+    });
   const linked = account.member_id ? byId.get(account.member_id) : undefined;
   const takenByOthers = useMemo(() => {
     const map = new Map(takenBy);
@@ -194,11 +354,17 @@ function AccountCard({
             {isSelf && <span className="ml-1.5 text-xs font-semibold text-stone-500">(bạn)</span>}
           </div>
           <div className="text-stone-600 break-all">
-            {account.email}
+            {account.ten_dang_nhap ? (
+              <span className="inline-flex items-center gap-1">
+                <UserRound className="w-3.5 h-3.5" /> Tên đăng nhập: <strong>{account.ten_dang_nhap}</strong>
+              </span>
+            ) : (
+              account.email
+            )}
             {account.so_dien_thoai && <> · {account.so_dien_thoai}</>}
           </div>
           <div className="text-xs text-stone-500">
-            Đăng ký {formatDate(account.created_at)}
+            {account.ten_dang_nhap ? 'Cấp' : 'Đăng ký'} {formatDate(account.created_at)}
             {account.approved_at && <> · duyệt {formatDate(account.approved_at)}</>}
           </div>
         </div>
@@ -264,64 +430,96 @@ function AccountCard({
       {isAdmin && account.status === 'hoat_dong' && (
         <div className="space-y-1.5 pt-1 border-t border-stone-100">
           <label className="block font-bold text-stone-700">Vai trò</label>
-          <div className="flex gap-2 flex-wrap">
-            {(['member', 'truong_chi', 'admin'] as AccountRole[]).map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => setRole(r)}
-                className={`px-3 py-1.5 rounded-lg border font-semibold cursor-pointer ${
-                  role === r
-                    ? 'bg-red-800 text-white border-red-800'
-                    : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-50'
-                }`}
-              >
-                {ROLE_LABELS[r]}
-              </button>
-            ))}
-          </div>
-          {role === 'truong_chi' && (
-            <div className="space-y-1.5">
-              <label className="block font-semibold text-stone-700">
-                Người gốc của chi (trưởng chi quản lý người này và toàn bộ con cháu, dâu, rể)
-              </label>
-              {roots.length > 0 && (
-                <div className="flex gap-1.5 flex-wrap">
-                  {roots.map((r) => (
-                    <span
-                      key={r}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 border border-amber-300 text-amber-950 font-semibold"
-                    >
-                      {byId.get(r) ? memberLabel(byId.get(r) as Member, byId) : r}
-                      <button
-                        type="button"
-                        aria-label="Bỏ gốc chi này"
-                        onClick={() => setRoots(roots.filter((x) => x !== r))}
-                        className="cursor-pointer text-amber-900 hover:text-rose-700"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-              <MemberPicker
-                members={members}
-                byId={byId}
-                allowedIds={null}
-                takenBy={new Map()}
-                value=""
-                onChange={(id) => id && !roots.includes(id) && setRoots([...roots, id])}
-                placeholder="Thêm người gốc chi: gõ tên để tìm"
+          <RoleEditor
+            role={role}
+            onRoleChange={setRole}
+            roots={roots}
+            onRootsChange={setRoots}
+            members={members}
+            byId={byId}
+          />
+        </div>
+      )}
+
+      {canResetPassword && resetOpen && (
+        <div className="space-y-1.5 pt-1 border-t border-stone-100">
+          <label className="block font-bold text-stone-700" htmlFor={`mk-moi-${account.user_id}`}>
+            Mật khẩu mới cho {account.ten_dang_nhap}
+          </label>
+          <div className="flex gap-2 flex-wrap items-start">
+            <div className="flex-1 min-w-[12rem]">
+              <PasswordInput
+                id={`mk-moi-${account.user_id}`}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={setNewPassword}
               />
             </div>
-          )}
+            <button
+              type="button"
+              onClick={() => setNewPassword(randomPassword())}
+              className="px-3 py-2.5 rounded-xl border border-stone-300 font-semibold text-stone-700 hover:bg-stone-50 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Shuffle className="w-4 h-4" /> Tạo ngẫu nhiên
+            </button>
+          </div>
+          <p className="text-xs text-stone-500">
+            Ít nhất 8 ký tự. Máy đang đăng nhập sẵn vẫn dùng tiếp; muốn chặn ngay thì khóa tài khoản.
+          </p>
+        </div>
+      )}
+      {passwordSet && (
+        <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 space-y-1.5">
+          <p className="font-semibold text-emerald-900">
+            Đã đặt mật khẩu mới. Báo cho người này (mật khẩu chỉ hiện lần này):
+          </p>
+          <CopyBox
+            text={`Tên đăng nhập: ${account.ten_dang_nhap}\nMật khẩu mới: ${passwordSet}`}
+          />
         </div>
       )}
 
       {error && <p className="font-semibold text-rose-700">{error}</p>}
 
       <div className="flex gap-2 flex-wrap justify-end pt-1">
+        {canResetPassword && account.status !== 'cho_duyet' && (
+          resetOpen ? (
+            <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setResetOpen(false);
+                  setNewPassword('');
+                }}
+                className="px-3.5 py-2 rounded-xl border border-stone-300 font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer disabled:opacity-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={busy || newPassword.trim().length < 8}
+                onClick={() => void saveNewPassword()}
+                className="px-3.5 py-2 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <KeyRound className="w-4 h-4" /> Lưu mật khẩu mới
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setResetOpen(true);
+                setPasswordSet('');
+                setError('');
+              }}
+              className="px-3.5 py-2 rounded-xl border border-stone-300 font-semibold text-stone-700 hover:bg-stone-100 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <KeyRound className="w-4 h-4" /> Đặt lại mật khẩu
+            </button>
+          )
+        )}
         {account.status === 'cho_duyet' && canLink && (
           <button
             type="button"
@@ -544,6 +742,326 @@ function SharedAccountPanel({
   );
 }
 
+/** Thẻ "Cấp tài khoản" (chỉ Admin): tạo sẵn tài khoản đã duyệt cho người phụ trách. */
+function ProvisionPanel({
+  members,
+  byId,
+  takenBy,
+  onProvision,
+}: {
+  members: Member[];
+  byId: Map<string, Member>;
+  takenBy: Map<string, string>;
+  onProvision: (input: ProvisionAccountInput) => Promise<boolean>;
+}) {
+  type Kind = ProvisionAccountInput['kind'];
+  const [kind, setKind] = useState<Kind>('ten_dang_nhap');
+  const [hoTen, setHoTen] = useState('');
+  const [username, setUsername] = useState('');
+  const [usernameTouched, setUsernameTouched] = useState(false);
+  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState('');
+  const [memberId, setMemberId] = useState('');
+  const [role, setRole] = useState<AccountRole>('truong_chi');
+  const [roots, setRoots] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState<{
+    kind: Kind;
+    hoTen: string;
+    username: string;
+    password: string;
+    email: string;
+    role: AccountRole;
+  } | null>(null);
+
+  // Chưa tự gõ tên đăng nhập thì gợi ý theo họ tên ("Nguyễn Văn Bảy" → nguyen.van.bay).
+  const shownUsername = usernameTouched ? username : suggestLoginName(hoTen);
+  const site = typeof window !== 'undefined' ? window.location.origin : '';
+
+  const pickMember = (id: string) => {
+    setMemberId(id);
+    const m = id ? byId.get(id) : undefined;
+    if (m && !hoTen.trim()) setHoTen(titleCaseName(m.ho_ten));
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    const name = normalizeLoginName(shownUsername);
+    if (!hoTen.trim()) return setError('Vui lòng nhập họ tên người được cấp tài khoản.');
+    if (kind === 'ten_dang_nhap') {
+      if (!LOGIN_NAME_RE.test(name)) {
+        return setError(
+          'Tên đăng nhập chỉ gồm chữ thường không dấu, số, dấu chấm, gạch dưới, gạch ngang (3 đến 30 ký tự), bắt đầu bằng chữ hoặc số.',
+        );
+      }
+      if (password.trim().length < 8) return setError('Mật khẩu cần ít nhất 8 ký tự.');
+    } else if (!isValidEmail(email)) {
+      return setError('Email chưa đúng định dạng.');
+    }
+    if (role === 'truong_chi' && roots.length === 0) {
+      return setError('Trưởng chi phải được giao ít nhất một người gốc chi.');
+    }
+    setError('');
+    setBusy(true);
+    try {
+      const ok = await onProvision({
+        kind,
+        username: name,
+        password: password.trim(),
+        email: email.trim().toLowerCase(),
+        hoTen: hoTen.trim(),
+        memberId,
+        role,
+        branchRoots: roots,
+      });
+      if (ok) {
+        setDone({
+          kind,
+          hoTen: hoTen.trim(),
+          username: name,
+          password: password.trim(),
+          email: email.trim().toLowerCase(),
+          role,
+        });
+        setHoTen('');
+        setUsername('');
+        setUsernameTouched(false);
+        setPassword('');
+        setEmail('');
+        setMemberId('');
+        setRoots([]);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Chưa cấp được tài khoản. Vui lòng thử lại.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (done) {
+    const message =
+      done.kind === 'ten_dang_nhap'
+        ? [
+            `Trang gia phả: ${site}`,
+            `Tên đăng nhập: ${done.username}`,
+            `Mật khẩu: ${done.password}`,
+            'Mở trang, chọn thẻ "Tên đăng nhập", gõ tên và mật khẩu ở trên rồi bấm Đăng nhập.',
+            'Vào được rồi nên đổi mật khẩu: bấm nút có hình chìa khóa ở góc trên bên phải, chọn "Đổi mật khẩu".',
+          ].join('\n')
+        : [
+            `Trang gia phả: ${site}`,
+            `Đăng nhập bằng email: ${done.email}`,
+            'Mở trang, chọn thẻ "Email" (hoặc bấm "Đăng nhập bằng Google" nếu đây là địa chỉ Gmail), gõ đúng email này rồi gõ mã số nhận được trong thư.',
+            'Tài khoản đã được duyệt sẵn, vào là xem được gia phả ngay.',
+          ].join('\n');
+    return (
+      <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3.5 space-y-3">
+        <p className="font-bold text-emerald-900 text-base">
+          Đã cấp tài khoản {ROLE_LABELS[done.role]} cho {done.hoTen}.
+        </p>
+        <p className="text-emerald-950">
+          Gửi cho người này qua kênh riêng (đưa tận tay, nhắn riêng hoặc gọi điện), không gửi vào nhóm chung:
+        </p>
+        <CopyBox text={message} />
+        {done.kind === 'ten_dang_nhap' && (
+          <p className="text-xs text-stone-600">
+            Mật khẩu chỉ hiện lần này. Người đó quên mật khẩu thì mở thẻ Đang hoạt động, bấm "Đặt lại mật khẩu".
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={() => setDone(null)}
+          className="px-3.5 py-2 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <UserPlus className="w-4 h-4" /> Cấp thêm tài khoản khác
+        </button>
+      </div>
+    );
+  }
+
+  const kindOptions: { value: Kind; title: string; text: string; Icon: typeof UserRound }[] = [
+    {
+      value: 'ten_dang_nhap',
+      title: 'Tên đăng nhập và mật khẩu',
+      text: 'Hợp với người không dùng email. Bạn đặt tên và mật khẩu rồi báo riêng cho người đó.',
+      Icon: UserRound,
+    },
+    {
+      value: 'email',
+      title: 'Email',
+      text: 'Người đó đăng nhập bằng email (nhận mã số trong thư) hoặc Google với đúng email này. Không cần mật khẩu.',
+      Icon: Mail,
+    },
+  ];
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      <p className="text-stone-600 leading-relaxed">
+        Tạo sẵn tài khoản cho người phụ trách gia phả (trưởng chi, người giúp ghi chép). Tài khoản được duyệt
+        ngay, người đó không phải chờ duyệt.
+      </p>
+
+      <fieldset className="space-y-2">
+        <legend className="font-bold text-stone-700 mb-1.5">Cách đăng nhập</legend>
+        <div className="grid sm:grid-cols-2 gap-2">
+          {kindOptions.map(({ value, title, text, Icon }) => (
+            <label
+              key={value}
+              className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer ${
+                kind === value
+                  ? 'border-red-800 bg-red-50/60 ring-1 ring-red-800'
+                  : 'border-stone-300 bg-white hover:bg-stone-50'
+              }`}
+            >
+              <input
+                type="radio"
+                name="cach-dang-nhap"
+                value={value}
+                checked={kind === value}
+                onChange={() => {
+                  setKind(value);
+                  setError('');
+                }}
+                className="mt-1 w-4 h-4 accent-red-800 cursor-pointer"
+              />
+              <span>
+                <span className="font-bold text-stone-900 inline-flex items-center gap-1.5">
+                  <Icon className="w-4 h-4" /> {title}
+                </span>
+                <span className="block text-xs text-stone-600 leading-relaxed mt-0.5">{text}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <div className="rounded-xl border border-stone-200 bg-white p-3.5 space-y-3">
+        <div className="space-y-1.5">
+          <label className="block font-bold text-stone-700">Gắn với người trên cây (không bắt buộc)</label>
+          <MemberPicker
+            members={members}
+            byId={byId}
+            allowedIds={null}
+            takenBy={takenBy}
+            value={memberId}
+            onChange={pickMember}
+            placeholder="Gõ tên (không cần dấu) để tìm"
+          />
+        </div>
+        <div>
+          <label className="block font-bold text-stone-700 mb-1" htmlFor="cap-ho-ten">
+            Họ và tên <span className="text-rose-700">*</span>
+          </label>
+          <input
+            id="cap-ho-ten"
+            value={hoTen}
+            maxLength={120}
+            onChange={(e) => setHoTen(e.target.value)}
+            placeholder="Nguyễn Văn Bảy"
+            className="w-full px-3 py-2.5 rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-red-800/40"
+          />
+          <p className="mt-1 text-xs text-stone-500">Tên này hiện trong lịch sử sửa gia phả.</p>
+        </div>
+
+        {kind === 'ten_dang_nhap' ? (
+          <>
+            <div>
+              <label className="block font-bold text-stone-700 mb-1" htmlFor="cap-ten-dang-nhap">
+                Tên đăng nhập <span className="text-rose-700">*</span>
+              </label>
+              <input
+                id="cap-ten-dang-nhap"
+                value={shownUsername}
+                maxLength={30}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                autoComplete="off"
+                onChange={(e) => {
+                  setUsername(e.target.value.toLowerCase().replace(/\s/g, ''));
+                  setUsernameTouched(true);
+                }}
+                placeholder="vd: chi2.vanbay"
+                className="w-full px-3 py-2.5 rounded-xl border border-stone-300 bg-white font-mono focus:outline-none focus:ring-2 focus:ring-red-800/40"
+              />
+              <p className="mt-1 text-xs text-stone-500">
+                Chữ thường không dấu, số, dấu chấm, gạch dưới, gạch ngang; 3 đến 30 ký tự. Nên ngắn, dễ đọc qua
+                điện thoại.
+              </p>
+            </div>
+            <div>
+              <label className="block font-bold text-stone-700 mb-1" htmlFor="cap-mat-khau">
+                Mật khẩu ban đầu <span className="text-rose-700">*</span>
+              </label>
+              <div className="flex gap-2 flex-wrap items-start">
+                <div className="flex-1 min-w-[12rem]">
+                  <PasswordInput id="cap-mat-khau" autoComplete="new-password" value={password} onChange={setPassword} />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPassword(randomPassword())}
+                  className="px-3 py-2.5 rounded-xl border border-stone-300 font-semibold text-stone-700 hover:bg-stone-50 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Shuffle className="w-4 h-4" /> Tạo ngẫu nhiên
+                </button>
+              </div>
+              <p className="mt-1 text-xs text-stone-500">Ít nhất 8 ký tự. Người đó tự đổi được sau khi đăng nhập.</p>
+            </div>
+          </>
+        ) : (
+          <div>
+            <label className="block font-bold text-stone-700 mb-1" htmlFor="cap-email">
+              Email <span className="text-rose-700">*</span>
+            </label>
+            <input
+              id="cap-email"
+              type="email"
+              inputMode="email"
+              autoComplete="off"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="ten@gmail.com"
+              className="w-full px-3 py-2.5 rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-red-800/40"
+            />
+            <p className="mt-1 text-xs text-stone-500">
+              Nếu người này đã tự đăng nhập bằng email đó và đang chờ duyệt, app duyệt luôn tài khoản ấy.
+            </p>
+          </div>
+        )}
+
+        <div className="space-y-1.5 pt-1 border-t border-stone-100">
+          <label className="block font-bold text-stone-700">Vai trò</label>
+          <RoleEditor
+            role={role}
+            onRoleChange={setRole}
+            roots={roots}
+            onRootsChange={setRoots}
+            members={members}
+            byId={byId}
+          />
+        </div>
+      </div>
+
+      {error && (
+        <p role="alert" className="font-semibold text-rose-700">
+          {error}
+        </p>
+      )}
+      <div className="flex justify-end">
+        <button
+          type="submit"
+          disabled={busy}
+          className="px-4 py-2.5 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+        >
+          <UserPlus className="w-4 h-4" /> {busy ? 'Đang cấp…' : 'Cấp tài khoản'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 export function AccountsModal(props: Props) {
   const { open, onClose, accounts, accountsAvailable, members, isAdmin, onRefresh } = props;
   const [tab, setTab] = useState<Tab>('cho_duyet');
@@ -567,10 +1085,15 @@ export function AccountsModal(props: Props) {
     return c;
   }, [personal]);
   const visible = useMemo(
-    () => personal.filter((a) => a.status === tab && matchesQuery(query, a.ho_ten, a.email, a.gioi_thieu)),
+    () =>
+      personal.filter(
+        (a) => a.status === tab && matchesQuery(query, a.ho_ten, a.email, a.ten_dang_nhap, a.gioi_thieu),
+      ),
     [personal, tab, query],
   );
   const showSharedTab = isAdmin && Boolean(props.onSaveShared);
+  const showProvisionTab = isAdmin && Boolean(props.onProvision);
+  const isListTab = tab !== 'dung_chung' && tab !== 'cap_moi';
 
   if (!open) return null;
 
@@ -584,7 +1107,7 @@ export function AccountsModal(props: Props) {
               <h2 className="text-base sm:text-lg font-bold">Quản lý tài khoản</h2>
               <p className="text-xs text-amber-100/85">
                 {isAdmin
-                  ? 'Duyệt người xin vào, gắn với người trên cây, giao trưởng chi, khóa tài khoản.'
+                  ? 'Cấp tài khoản, duyệt người xin vào, gắn với người trên cây, giao trưởng chi, khóa tài khoản.'
                   : 'Người đang xin vào và tài khoản của con cháu trong chi bạn quản lý.'}
               </p>
             </div>
@@ -620,6 +1143,19 @@ export function AccountsModal(props: Props) {
                   {TAB_LABELS[t]} ({counts[t]})
                 </button>
               ))}
+              {showProvisionTab && (
+                <button
+                  type="button"
+                  onClick={() => setTab('cap_moi')}
+                  className={`px-3 py-2 -mb-px border-b-2 font-bold cursor-pointer inline-flex items-center gap-1.5 ${
+                    tab === 'cap_moi'
+                      ? 'border-red-800 text-red-900'
+                      : 'border-transparent text-stone-500 hover:text-stone-800'
+                  }`}
+                >
+                  <UserPlus className="w-4 h-4" /> Cấp tài khoản
+                </button>
+              )}
               {showSharedTab && (
                 <button
                   type="button"
@@ -640,11 +1176,11 @@ export function AccountsModal(props: Props) {
                   </span>
                 </button>
               )}
-              <div className="ml-auto flex items-center gap-2 pb-2">
+              <div className={`ml-auto flex items-center gap-2 pb-2 ${isListTab ? '' : 'invisible'}`}>
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Tìm tên, email"
+                  placeholder="Tìm tên, email, tên đăng nhập"
                   className="px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white w-40 sm:w-52"
                 />
                 <button
@@ -662,6 +1198,14 @@ export function AccountsModal(props: Props) {
               </div>
             </div>
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              {tab === 'cap_moi' && showProvisionTab && props.onProvision && (
+                <ProvisionPanel
+                  members={members}
+                  byId={byId}
+                  takenBy={takenBy}
+                  onProvision={props.onProvision}
+                />
+              )}
               {tab === 'dung_chung' && showSharedTab && props.onSaveShared && (
                 <SharedAccountPanel
                   shared={sharedAccount}
@@ -675,7 +1219,7 @@ export function AccountsModal(props: Props) {
                   {!isAdmin && ' Bạn chỉ gắn được với người trong chi mình; người ở chi khác để trưởng chi đó hoặc Admin duyệt.'}
                 </p>
               )}
-              {tab === 'dung_chung' ? null : visible.length === 0 ? (
+              {!isListTab ? null : visible.length === 0 ? (
                 <p className="text-stone-500 py-6 text-center">Không có tài khoản nào.</p>
               ) : (
                 visible.map((a) => (

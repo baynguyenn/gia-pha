@@ -1,10 +1,10 @@
 // Màn hình trước khi vào gia phả (tài khoản cá nhân, giai đoạn 2):
-// đăng nhập Google / email, chờ duyệt, bị khóa. Chữ và nút to hơn phần còn
+// đăng nhập Google / email / tên đăng nhập do Admin cấp, chờ duyệt, bị khóa. Chữ và nút to hơn phần còn
 // lại của app vì nhiều người dùng lớn tuổi.
 import React, { useEffect, useRef, useState } from 'react';
-import { Clock, KeyRound, Lock, LogOut, Mail, RefreshCw } from 'lucide-react';
+import { Clock, KeyRound, Lock, LogOut, Mail, RefreshCw, UserRound } from 'lucide-react';
 import type { AccountInfo } from '../types/genealogy';
-import { isValidEmail } from '../lib/account';
+import { accountLoginLabel, isValidEmail } from '../lib/account';
 import { PasswordInput } from './PasswordInput';
 
 const AuthShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -49,9 +49,33 @@ interface SignInScreenProps {
   sharedEnabled: boolean;
   /** Ném Error kèm câu báo tiếng Việt khi không đăng nhập được. */
   onSharedLogin: (password: string) => Promise<unknown>;
+  /** Đã có tài khoản Admin cấp sẵn bằng tên đăng nhập: hiện thẻ "Tên đăng nhập". */
+  nameLoginEnabled: boolean;
+  /** Ném Error kèm câu báo tiếng Việt khi không đăng nhập được. */
+  onNameLogin: (username: string, password: string) => Promise<unknown>;
   /** Còn tài khoản Admin kiểu cũ: hiện lối đăng nhập Admin bằng mật khẩu. */
   adminPasswordEnabled: boolean;
   onOpenAdminPassword: () => void;
+}
+
+type LoginMethod = 'ten' | 'email';
+/** Máy này lần trước đăng nhập bằng cách nào (mở lại đúng thẻ đó). */
+const LOGIN_METHOD_KEY = 'gia-pha-cach-dang-nhap';
+
+function readLoginMethod(): LoginMethod {
+  try {
+    return localStorage.getItem(LOGIN_METHOD_KEY) === 'email' ? 'email' : 'ten';
+  } catch {
+    return 'ten';
+  }
+}
+
+function rememberLoginMethod(method: LoginMethod): void {
+  try {
+    localStorage.setItem(LOGIN_METHOD_KEY, method);
+  } catch {
+    // Trình duyệt chặn lưu: lần sau mở thẻ mặc định, không sao.
+  }
 }
 
 export const SignInScreen: React.FC<SignInScreenProps> = ({
@@ -61,9 +85,31 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
   onVerifyCode,
   sharedEnabled,
   onSharedLogin,
+  nameLoginEnabled,
+  onNameLogin,
   adminPasswordEnabled,
   onOpenAdminPassword,
 }) => {
+  const [method, setMethod] = useState<LoginMethod>(readLoginMethod);
+  const showNameForm = nameLoginEnabled && method === 'ten';
+  const [loginName, setLoginName] = useState('');
+  const [namePassword, setNamePassword] = useState('');
+  const [nameErr, setNameErr] = useState('');
+  const [nameBusy, setNameBusy] = useState(false);
+  const submitName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (nameBusy) return;
+    setNameBusy(true);
+    setNameErr('');
+    try {
+      await onNameLogin(loginName, namePassword);
+      rememberLoginMethod('ten');
+    } catch (error) {
+      setNameErr(error instanceof Error ? error.message : 'Chưa đăng nhập được. Hãy thử lại.');
+    } finally {
+      setNameBusy(false);
+    }
+  };
   const [sharedPassword, setSharedPassword] = useState('');
   const [sharedErr, setSharedErr] = useState('');
   const [sharedBusy, setSharedBusy] = useState(false);
@@ -97,6 +143,7 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
     const ok = await onSendEmail(target);
     setBusy(false);
     if (ok) {
+      rememberLoginMethod('email');
       setSentTo(target.trim().toLowerCase());
       setCode('');
       setCooldown(60);
@@ -159,7 +206,90 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
         </>
       )}
 
-      {googleEnabled ? (
+      {nameLoginEnabled && (
+        <div
+          role="tablist"
+          aria-label="Cách đăng nhập"
+          className={`${sharedEnabled ? 'mt-3' : 'mt-5'} grid grid-cols-2 gap-1 p-1 rounded-xl bg-stone-100`}
+        >
+          {(
+            [
+              ['ten', 'Tên đăng nhập', UserRound],
+              ['email', googleEnabled ? 'Email hoặc Google' : 'Email', Mail],
+            ] as const
+          ).map(([value, label, Icon]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={method === value}
+              onClick={() => setMethod(value)}
+              className={`py-2.5 px-2 rounded-lg text-sm font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                method === value ? 'bg-white text-red-900 shadow-sm' : 'text-stone-600 hover:text-stone-900'
+              }`}
+            >
+              <Icon className="w-4 h-4" /> {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {showNameForm && (
+        <form onSubmit={submitName} className="mt-4 space-y-3">
+          <div>
+            <label className="block text-sm font-bold text-stone-700 mb-1" htmlFor="login-name">
+              Tên đăng nhập
+            </label>
+            <input
+              id="login-name"
+              type="text"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={loginName}
+              onChange={(e) => {
+                setLoginName(e.target.value);
+                if (nameErr) setNameErr('');
+              }}
+              placeholder="Tên trưởng họ đã cấp cho bạn"
+              className="w-full px-3 py-3 rounded-xl border border-stone-300 text-base focus:outline-none focus:ring-2 focus:ring-red-800/40"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-bold text-stone-700 mb-1" htmlFor="login-name-password">
+              Mật khẩu
+            </label>
+            <PasswordInput
+              id="login-name-password"
+              value={namePassword}
+              onChange={(v) => {
+                setNamePassword(v);
+                if (nameErr) setNameErr('');
+              }}
+              placeholder="Mật khẩu của bạn"
+              className="py-3 text-base"
+            />
+          </div>
+          {nameErr && (
+            <p role="alert" className="text-sm text-red-700 font-semibold">
+              {nameErr}
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={nameBusy || !loginName.trim() || !namePassword.trim()}
+            className="w-full py-3 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold text-base shadow inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+          >
+            <KeyRound className="w-5 h-5" /> {nameBusy ? 'Đang vào…' : 'Đăng nhập'}
+          </button>
+          <p className="text-xs text-stone-500 leading-relaxed">
+            Dùng tên đăng nhập và mật khẩu trưởng họ cấp cho bạn. Quên mật khẩu thì báo trưởng họ đặt lại.
+          </p>
+        </form>
+      )}
+
+      {showNameForm ? null : googleEnabled ? (
         <>
           <button
             type="button"
@@ -168,7 +298,7 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
               setBusy(true);
               void onGoogle().finally(() => setBusy(false));
             }}
-            className={`${sharedEnabled ? 'mt-3' : 'mt-5'} w-full py-3 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-stone-800 font-bold text-base shadow-sm inline-flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50`}
+            className={`${nameLoginEnabled ? 'mt-4' : sharedEnabled ? 'mt-3' : 'mt-5'} w-full py-3 rounded-xl bg-white border border-stone-300 hover:bg-stone-50 text-stone-800 font-bold text-base shadow-sm inline-flex items-center justify-center gap-3 cursor-pointer disabled:opacity-50`}
           >
             <GoogleMark /> Đăng nhập bằng Google
           </button>
@@ -179,10 +309,10 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
         </>
       ) : (
         // Chưa bật Google: vào thẳng ô email, chỉ cần khoảng trống phía trên.
-        <div className={sharedEnabled ? 'mt-3' : 'mt-5'} />
+        <div className={nameLoginEnabled ? 'mt-4' : sharedEnabled ? 'mt-3' : 'mt-5'} />
       )}
 
-      {!sentTo ? (
+      {showNameForm ? null : !sentTo ? (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -332,7 +462,7 @@ export const PendingApprovalScreen: React.FC<PendingApprovalScreenProps> = ({
         <h1 className="font-bold text-lg">Tài khoản đang chờ duyệt</h1>
       </div>
       <p className="mt-2 text-sm text-stone-700 leading-relaxed">
-        Bạn đã đăng nhập bằng <strong>{account.email}</strong>. Để giữ thông tin trong họ, trưởng chi
+        Bạn đã đăng nhập bằng <strong>{accountLoginLabel(account)}</strong>. Để giữ thông tin trong họ, trưởng chi
         hoặc trưởng họ sẽ xác nhận bạn là người trong họ và gắn tài khoản với tên bạn trên cây gia phả.
       </p>
 
@@ -434,7 +564,7 @@ export const LockedScreen: React.FC<LockedScreenProps> = ({ account, onLogout })
       <h1 className="font-bold text-lg">Tài khoản đã bị khóa</h1>
     </div>
     <p className="mt-2 text-sm text-stone-700 leading-relaxed">
-      Tài khoản <strong>{account.email}</strong> đang bị khóa nên chưa xem được gia phả. Nếu có nhầm
+      Tài khoản <strong>{accountLoginLabel(account)}</strong> đang bị khóa nên chưa xem được gia phả. Nếu có nhầm
       lẫn, hãy liên hệ trưởng chi hoặc trưởng họ.
     </p>
     <button

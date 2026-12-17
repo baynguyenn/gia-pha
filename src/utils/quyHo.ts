@@ -266,6 +266,8 @@ export interface QuyTaiKhoan {
   user_id: string;
   ho_ten: string;
   email: string;
+  /** Tên đăng nhập (tài khoản Admin cấp sẵn); '' = đăng nhập bằng email. */
+  ten_dang_nhap: string;
   role: string;
   member_ho_ten: string;
   la_thu_quy: boolean;
@@ -560,6 +562,7 @@ export function normalizeTaiKhoan(raw: unknown): QuyTaiKhoan[] {
       user_id: str(r.user_id),
       ho_ten: str(r.ho_ten),
       email: str(r.email),
+      ten_dang_nhap: str(r.ten_dang_nhap),
       role: str(r.role),
       member_ho_ten: str(r.member_ho_ten),
       la_thu_quy: bool(r.la_thu_quy),

@@ -25,6 +25,14 @@ Mọi thay đổi đều ghi nhật ký với tên tài khoản thật; Admin xe
 
 ## 2. Đăng nhập lần đầu
 
+Nếu trưởng họ đã **cấp sẵn tài khoản** cho bạn (gửi riêng tên đăng nhập và
+mật khẩu, hoặc báo email được cấp): mở trang gia phả, chọn thẻ **Tên đăng
+nhập** (hoặc **Email**), đăng nhập là vào thẳng, không phải chờ duyệt. Dùng
+tên đăng nhập thì nên đổi mật khẩu ngay: bấm nút **Trưởng chi** ở góc trên
+bên phải → **Đổi mật khẩu**. Quên mật khẩu thì báo trưởng họ đặt lại.
+
+Nếu chưa được cấp sẵn:
+
 1. Mở địa chỉ web gia phả, bấm **Đăng nhập bằng Google** (hoặc nhập email rồi
    gõ mã số trong email).
 2. Điền họ tên và "con/cháu của ai", bấm **Gửi lời giới thiệu**.
