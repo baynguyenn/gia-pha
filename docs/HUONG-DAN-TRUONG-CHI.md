@@ -122,6 +122,15 @@ nút **Bản đồ** cho từng mộ và **Chép danh sách** để gửi Zalo t
 hay cuối năm. Thẻ **Chưa có thông tin** liệt kê các cụ chưa ghi mộ để hỏi
 thêm. Mọi lần sửa mộ phần đều ghi vào lịch sử thay đổi của người đó.
 
+## 6c. Nhận email nhắc giỗ của chi
+
+Muốn mỗi sáng được nhắc giỗ trong chi mình qua email: bấm nút vai trò (hình chìa khóa) trên thanh đỏ phía trên
+để mở **Tài khoản của bạn**, tích ô **Gửi email nhắc giỗ của chi tôi**. App
+gửi một thư tới email bạn đăng nhập, chỉ gồm các ngày giỗ trong chi bạn quản
+lý, khi còn 7, 3, 1 ngày và sáng ngày giỗ (theo số ngày Admin đặt). Bỏ tích
+là tắt. Tài khoản đăng nhập bằng tên không có email nhận thư, ô này bị khóa:
+nhờ Admin đổi sang đăng nhập bằng email.
+
 ## 7. Thu tiền giỗ họ (Quỹ họ)
 
 Admin mở đợt thu (ví dụ "Giỗ tổ 2027", 300.000 đ mỗi suất đinh), app tự lập

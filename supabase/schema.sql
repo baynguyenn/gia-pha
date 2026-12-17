@@ -287,6 +287,9 @@ create unique index if not exists accounts_dung_chung_uniq
 alter table public.accounts add column if not exists ten_dang_nhap text not null default '';
 create unique index if not exists accounts_ten_dang_nhap_uniq
   on public.accounts (ten_dang_nhap) where ten_dang_nhap <> '';
+-- Trưởng chi tự bật "nhận email nhắc giỗ của chi mình" (hàm
+-- set_my_gio_reminder); /api/remind-gio gửi mỗi ngày cho người đã bật.
+alter table public.accounts add column if not exists nhan_nhac_gio boolean not null default false;
 
 -- 1.11 gio_reminder_log: email nhắc giỗ đã gửi (hàm /api/remind-gio dùng
 -- để không gửi trùng và gửi bù khi lỡ một ngày). Chỉ khóa service đọc/ghi.
@@ -321,6 +324,18 @@ begin
   end if;
 end $$;
 
+-- 1.11b gio_reminder_log_chi: email nhắc giỗ đã gửi cho từng trưởng chi (khóa
+-- theo người nhận để mỗi trưởng chi được nhắc đủ các mốc, không gửi trùng).
+-- Chỉ khóa service đọc/ghi.
+create table if not exists public.gio_reminder_log_chi (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  member_id text not null,
+  gio_date date not null,
+  moc integer not null,
+  sent_at timestamptz not null default now(),
+  primary key (user_id, member_id, gio_date, moc)
+);
+
 -- 1.12 member_graves: mộ phần, mỗi người tối đa một dòng. Ghi qua hàm
 -- save_member_grave (Admin, trưởng chi trong chi); mọi người đã duyệt đọc.
 -- vi_tri: '' | 'vĩ độ, kinh độ' | đường dẫn Google Maps (hàm kiểm).
@@ -348,6 +363,18 @@ create table if not exists public.client_errors (
 );
 create index if not exists client_errors_created_idx on public.client_errors (created_at desc);
 create index if not exists client_errors_user_idx on public.client_errors (user_id, created_at desc);
+
+-- 1.14 family_history: bài "Lịch sử dòng họ" (nguồn gốc, quê gốc, nhà thờ
+-- họ, các chi, lệ họ). Admin viết, mọi người đã duyệt đọc. Mỗi lần lưu thêm
+-- một dòng; dòng mới nhất là bản đang dùng, giữ 30 bản gần nhất để lỡ xóa
+-- nhầm còn lấy lại được. Không cấp quyền bảng: đọc, ghi qua family_history(),
+-- family_history_versions(), save_family_history().
+create table if not exists public.family_history (
+  id bigint generated always as identity primary key,
+  noi_dung text not null default '',
+  luu_boi text not null default '',
+  luu_luc timestamptz not null default now()
+);
 
 -- ---------------------------------------------------------------------
 -- 2. HÀM VAI TRÒ VÀ PHẠM VI CHI
@@ -985,6 +1012,40 @@ begin
   if not found then
     raise exception 'Khong tim thay tai khoan hoac tai khoan da bi khoa';
   end if;
+end;
+$$;
+
+-- Trưởng chi tự bật / tắt nhận email nhắc giỗ của chi mình (Cron
+-- /api/remind-gio gửi). Chỉ trưởng chi đang hoạt động, có email thật (tài
+-- khoản đăng nhập bằng tên mang email kỹ thuật, không nhận được thư) và đã
+-- được giao ít nhất một gốc chi mới bật được.
+create or replace function public.set_my_gio_reminder(p_on boolean)
+returns boolean
+language plpgsql security definer set search_path = public as $$
+declare
+  a public.accounts;
+  v_on boolean := coalesce(p_on, false);
+begin
+  if auth.uid() is null then
+    raise exception 'Chua dang nhap';
+  end if;
+  select * into a from public.accounts where user_id = auth.uid();
+  if not found or a.role <> 'truong_chi' or a.status <> 'hoat_dong' then
+    raise exception 'Chi truong chi dang hoat dong moi nhan email nhac gio';
+  end if;
+  if a.ten_dang_nhap <> '' then
+    raise exception 'Tai khoan dang nhap bang ten khong co email nhan thu';
+  end if;
+  if btrim(coalesce(a.email, '')) = '' then
+    raise exception 'Tai khoan chua co email nhan thu';
+  end if;
+  if v_on and coalesce(array_length(a.branch_roots, 1), 0) = 0 then
+    raise exception 'Truong chi chua duoc giao chi nao';
+  end if;
+  update public.accounts
+     set nhan_nhac_gio = v_on, updated_at = now()
+   where user_id = auth.uid();
+  return v_on;
 end;
 $$;
 
@@ -2179,12 +2240,78 @@ begin
 end;
 $$;
 
+-- 5.10a Lịch sử dòng họ (bảng family_history).
+-- Bản đang dùng: mọi người đã duyệt (Admin, trưởng chi, thành viên) đọc.
+create or replace function public.family_history() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_out jsonb;
+begin
+  if public.current_role_name() not in ('admin', 'member') then
+    return null;
+  end if;
+  select jsonb_build_object('id', h.id, 'noi_dung', h.noi_dung,
+                            'luu_boi', h.luu_boi, 'luu_luc', h.luu_luc)
+    into v_out
+    from public.family_history h
+   order by h.id desc
+   limit 1;
+  return coalesce(v_out, jsonb_build_object('id', null, 'noi_dung', '',
+                                            'luu_boi', '', 'luu_luc', null));
+end;
+$$;
+
+-- Các bản đã lưu (mới nhất trước), để Admin lấy lại bản cũ.
+create or replace function public.family_history_versions() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if public.my_role() <> 'admin' then
+    raise exception 'Chi Admin xem duoc cac ban da luu cua lich su dong ho';
+  end if;
+  return coalesce(
+    (select jsonb_agg(jsonb_build_object('id', h.id, 'noi_dung', h.noi_dung,
+                                         'luu_boi', h.luu_boi, 'luu_luc', h.luu_luc)
+                      order by h.id desc)
+       from public.family_history h),
+    '[]'::jsonb);
+end;
+$$;
+
+-- Admin lưu bài mới: thêm một bản, giữ 30 bản gần nhất. Nội dung giống hệt
+-- bản đang dùng thì không thêm. Tối đa 30.000 ký tự.
+create or replace function public.save_family_history(p_noi_dung text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_text text := regexp_replace(replace(coalesce(p_noi_dung, ''), E'\r\n', E'\n'), '\s+$', '');
+  v_last record;
+  v_row public.family_history;
+begin
+  if public.my_role() <> 'admin' then
+    raise exception 'Chi Admin duoc sua lich su dong ho';
+  end if;
+  if char_length(v_text) > 30000 then
+    raise exception 'Lich su dong ho dai qua 30000 ky tu';
+  end if;
+  select h.noi_dung into v_last from public.family_history h order by h.id desc limit 1;
+  if (found and v_last.noi_dung = v_text) or (not found and v_text = '') then
+    return public.family_history();
+  end if;
+  insert into public.family_history (noi_dung, luu_boi)
+  values (v_text, coalesce(nullif(public.my_display_name(), ''), 'Admin'))
+  returning * into v_row;
+  delete from public.family_history h
+   where h.id not in (select h2.id from public.family_history h2 order by h2.id desc limit 30);
+  return jsonb_build_object('id', v_row.id, 'noi_dung', v_row.noi_dung,
+                            'luu_boi', v_row.luu_boi, 'luu_luc', v_row.luu_luc);
+end;
+$$;
+
 -- 5.10 schema_version: số phiên bản của tệp này (năm tháng ngày). App và
 -- scripts/trien-khai.mjs so với SCHEMA_VERSION trong src/schemaVersion.ts
 -- để biết database đã chạy bản SQL mới chưa. Sửa tệp này thì tăng số ở cả
 -- hai nơi (test kiểm hai số khớp nhau).
 create or replace function public.schema_version() returns integer
-language sql immutable as $$ select 20261217 $$;
+language sql immutable as $$ select 20261218 $$;
 
 -- ---------------------------------------------------------------------
 -- 6. QUYỀN BẢNG + RLS
@@ -2205,8 +2332,8 @@ begin
     where schemaname = 'public'
       and tablename in ('members', 'pending_requests', 'app_settings', 'print_editions',
                         'member_media', 'member_stories', 'member_changes', 'exports',
-                        'member_confirmations', 'accounts', 'gio_reminder_log',
-                        'member_graves', 'client_errors')
+                        'member_confirmations', 'accounts', 'gio_reminder_log', 'gio_reminder_log_chi',
+                        'member_graves', 'client_errors', 'family_history')
   loop
     execute format('drop policy if exists %I on public.%I', r.policyname, r.tablename);
   end loop;
@@ -2243,7 +2370,7 @@ grant select on public.accounts to authenticated;
 grant select on public.member_graves to authenticated;
 -- Lỗi trên máy người dùng: Admin đọc và xóa, ghi qua log_client_error().
 grant select, delete on public.client_errors to authenticated;
--- gio_reminder_log: không cấp gì cho người dùng app; chỉ khóa service dùng.
+-- gio_reminder_log và gio_reminder_log_chi: không cấp gì cho người dùng app; chỉ khóa service dùng.
 -- Khóa service (các hàm /api/* trên Vercel) cần đọc/ghi mọi bảng.
 do $$
 begin
@@ -2359,6 +2486,7 @@ create policy acc_read_truong_chi on public.accounts for select to authenticated
 
 -- Không policy nào: người dùng app không đọc/ghi được.
 alter table public.gio_reminder_log enable row level security;
+alter table public.gio_reminder_log_chi enable row level security;
 
 alter table public.member_graves enable row level security;
 create policy mg_read on public.member_graves for select to authenticated
@@ -2369,6 +2497,9 @@ create policy ce_admin_read on public.client_errors for select to authenticated
   using ((select public.my_role()) = 'admin');
 create policy ce_admin_delete on public.client_errors for delete to authenticated
   using ((select public.my_role()) = 'admin');
+
+-- Không policy nào: lịch sử dòng họ chỉ đọc, ghi qua hàm.
+alter table public.family_history enable row level security;
 
 -- Quyền gọi hàm: chỉ những hàm app cần. Hàm trigger và hàm nội bộ không
 -- cấp cho ai (trigger vẫn chạy; hàm security definer gọi nhau bằng quyền
@@ -2387,6 +2518,7 @@ grant execute on function public.request_in_my_branch(text, jsonb) to authentica
 grant execute on function public.can_see_contact(text) to authenticated;
 grant execute on function public.my_account() to authenticated;
 grant execute on function public.update_my_intro(text, text, text) to authenticated;
+grant execute on function public.set_my_gio_reminder(boolean) to authenticated;
 grant execute on function public.approve_account(uuid, text) to authenticated;
 grant execute on function public.set_account_role(uuid, text, text[]) to authenticated;
 grant execute on function public.set_account_status(uuid, text) to authenticated;
@@ -2403,6 +2535,9 @@ grant execute on function public.login_name_email(text) to anon, authenticated;
 grant execute on function public.login_names_enabled() to anon, authenticated;
 grant execute on function public.save_member_grave(text, text, text, text) to authenticated;
 grant execute on function public.log_client_error(text, text, text, text) to authenticated;
+grant execute on function public.family_history() to authenticated;
+grant execute on function public.family_history_versions() to authenticated;
+grant execute on function public.save_family_history(text) to authenticated;
 grant execute on function public.schema_version() to anon, authenticated;
 -- provision_account: không cấp cho ai, chỉ khóa service (khối do $$ ở trên).
 

@@ -7,8 +7,11 @@
  * Chạy: node scripts/run-tests.mjs cron-nhac-gio
  */
 import { GET as remindGio } from '../api/remind-gio';
+// Không nghỉ giữa các thư Resend khi test (máy chủ thật nghỉ 600 ms).
+process.env.REMIND_GIO_GAP_MS = '0';
 import { GET as keepAlive } from '../api/keep-alive';
 import { safeEqual } from '../api/_cron';
+import { branchMemberIds } from '../api/_branch';
 import { describeMocs, mocForDaysLeft, reminderMocs } from '../api/_gioMoc';
 import { describeEmailMocs } from '../src/utils/gioReminder';
 
@@ -36,6 +39,26 @@ interface MemberRow {
   so_dien_thoai?: string;
   /** Bỏ trống = đã mất (đa số dữ liệu thử là người đã mất). */
   trang_thai?: 'da_mat' | 'con_song';
+  /** Liên kết gia đình (cho phần tính chi của trưởng chi). */
+  id_bo?: string;
+  id_chong?: string;
+  id_me?: string;
+}
+interface AccountRow {
+  user_id: string;
+  email: string;
+  ho_ten: string;
+  branch_roots: string[];
+  role?: string;
+  status?: string;
+  nhan_nhac_gio?: boolean;
+  ten_dang_nhap?: string;
+}
+interface ChiLogRow {
+  user_id: string;
+  member_id: string;
+  gio_date: string;
+  moc: number;
 }
 interface LogRow {
   member_id: string;
@@ -57,6 +80,15 @@ interface FakeState {
   logHasMoc: boolean;
   /** Giới hạn số dòng mỗi lần gọi của máy chủ (Supabase mặc định 1.000). */
   maxRows: number;
+  /** Bảng accounts giả lập; 'no-column' = chưa có cột nhan_nhac_gio, 'no-table' = chưa có bảng. */
+  accounts: AccountRow[];
+  accountsMode: 'ok' | 'no-column' | 'no-table';
+  /** Nhật ký thư trưởng chi; null = chưa có bảng gio_reminder_log_chi. */
+  logChi: ChiLogRow[] | null;
+  /** Resend trả lỗi khi gửi tới các địa chỉ này. */
+  resendFailTo: string[];
+  /** Resend trả 429 (gửi quá nhanh) ở lần gửi đầu tới các địa chỉ này. */
+  resend429Once: string[];
   resendStatus: number;
   logInsertStatus: number;
   calls: Call[];
@@ -75,6 +107,11 @@ function newState(partial: Partial<FakeState> = {}): FakeState {
     log: [],
     logHasMoc: true,
     maxRows: 1000,
+    accounts: [],
+    accountsMode: 'ok',
+    logChi: [],
+    resendFailTo: [],
+    resend429Once: [],
     resendStatus: 200,
     logInsertStatus: 201,
     calls: [],
@@ -108,6 +145,15 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promis
     if (state.resendStatus >= 400) {
       // Lỗi thật của Resend có thể nhắc lại địa chỉ email → hàm không được chuyển tiếp ra ngoài.
       return reply({ message: `You can only send testing emails to ${REMINDER_EMAIL}` }, state.resendStatus);
+    }
+    const parsed = JSON.parse(body) as { to: string[] };
+    if (parsed.to.some((t) => state.resendFailTo.includes(t))) {
+      return reply({ message: `Cannot send to ${parsed.to.join(',')}` }, 422);
+    }
+    const busy = parsed.to.find((t) => state.resend429Once.includes(t));
+    if (busy) {
+      state.resend429Once = state.resend429Once.filter((t) => t !== busy);
+      return reply({ message: 'Too many requests' }, 429);
     }
     state.emails.push(JSON.parse(body));
     return reply({ id: 'email-1' }, state.resendStatus);
@@ -167,6 +213,41 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promis
     const rows = state.log
       .filter((r) => r.gio_date >= gte && r.gio_date <= lte)
       .sort((a, b) => (key(a) < key(b) ? -1 : 1))
+      .map((r) => Object.fromEntries(columns.map((c) => [c, (r as unknown as Record<string, unknown>)[c]])));
+    return reply(page(rows, url.searchParams));
+  }
+  if (table === 'accounts') {
+    if (state.accountsMode === 'no-table') return reply({ code: 'PGRST205', message: 'not found' }, 404);
+    if (state.accountsMode === 'no-column') {
+      return reply({ code: '42703', message: 'column accounts.nhan_nhac_gio does not exist' }, 400);
+    }
+    const q = url.searchParams;
+    const rows = state.accounts
+      .filter((a) => (q.get('role') === 'eq.truong_chi' ? (a.role ?? 'truong_chi') === 'truong_chi' : true))
+      .filter((a) => (q.get('status') === 'eq.hoat_dong' ? (a.status ?? 'hoat_dong') === 'hoat_dong' : true))
+      .filter((a) => (q.get('nhan_nhac_gio') === 'is.true' ? a.nhan_nhac_gio === true : true))
+      .filter((a) => (q.get('ten_dang_nhap') === 'eq.' ? (a.ten_dang_nhap ?? '') === '' : true))
+      .sort((a, b) => (a.user_id < b.user_id ? -1 : 1));
+    const columns = (q.get('select') ?? '').split(',');
+    return reply(
+      page(rows, q).map((a) => Object.fromEntries(columns.map((c) => [c, (a as unknown as Record<string, unknown>)[c]]))),
+    );
+  }
+  if (table === 'gio_reminder_log_chi') {
+    if (state.logChi === null) return reply({ code: 'PGRST205', message: 'not found' }, 404);
+    const keyOf = (r: ChiLogRow): string => `${r.user_id}|${r.member_id}|${r.gio_date}|${r.moc}`;
+    if (method === 'POST') {
+      if (!url.searchParams.get('on_conflict')) return reply({ code: '42P10', message: 'no conflict target' }, 400);
+      for (const row of JSON.parse(body) as ChiLogRow[]) {
+        if (!state.logChi.some((r) => keyOf(r) === keyOf(row))) state.logChi.push(row);
+      }
+      return new Response(null, { status: 201 });
+    }
+    const [gte, lte] = url.searchParams.getAll('gio_date').map((v) => v.replace(/^(gte|lte)\./, ''));
+    const columns = (url.searchParams.get('select') ?? '').split(',');
+    const rows = state.logChi
+      .filter((r) => r.gio_date >= gte && r.gio_date <= lte)
+      .sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : 1))
       .map((r) => Object.fromEntries(columns.map((c) => [c, (r as unknown as Record<string, unknown>)[c]])));
     return reply(page(rows, url.searchParams));
   }
@@ -642,6 +723,221 @@ async function main(): Promise<void> {
   state = newState({ members: [{ id: 'C1', ho_ten: 'MẪU THỊ CHẠP', doi: 2, ngay_gio_am: '30 tháng Chạp' }] });
   await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
   check('có cả hai thì ưu tiên SITE_URL', state.emails[0].text.includes('web gia phả: https://uu-tien.example.com\n'), state.emails[0].text);
+
+  console.log('7b) remind-gio: email riêng cho trưởng chi đã bật nhận (chỉ giỗ trong chi của họ)');
+  const treeMembers = (): MemberRow[] => [
+    { id: 'R1', ho_ten: 'GỐC CHI MỘT', doi: 2, ngay_gio_am: '' },
+    { id: 'R2', ho_ten: 'GỐC CHI HAI', doi: 2, ngay_gio_am: '' },
+    { id: 'C1', ho_ten: 'CHI MỘT CON', doi: 3, ngay_gio_am: '15/7', id_bo: 'R1' },
+    { id: 'C2', ho_ten: 'CHI MỘT VỢ', doi: 3, ngay_gio_am: '12/7', id_chong: 'C1' },
+    { id: 'C3', ho_ten: 'CHI MỘT CHÁU THEO MẸ', doi: 4, ngay_gio_am: '14/7', id_me: 'C2' },
+    { id: 'D1', ho_ten: 'CHI HAI CON', doi: 3, ngay_gio_am: '14/7', id_bo: 'R2' },
+    { id: 'D2', ho_ten: 'CHI HAI KHÁC', doi: 3, ngay_gio_am: '12/7', id_bo: 'R2' },
+    { id: 'X1', ho_ten: 'NGOÀI MỌI CHI', doi: 3, ngay_gio_am: '15/7' },
+  ];
+  const T1 = 't1@example.com';
+  const T2 = 't2@example.com';
+  const treeAccounts = (): AccountRow[] => [
+    { user_id: 'u1', email: T1, ho_ten: 'Trưởng Chi Một', branch_roots: ['R1'], nhan_nhac_gio: true },
+    { user_id: 'u2', email: T2, ho_ten: 'Trưởng Chi Hai', branch_roots: ['R2'], nhan_nhac_gio: true },
+    { user_id: 'u3', email: 'tat@example.com', ho_ten: 'Đã tắt', branch_roots: ['R1'], nhan_nhac_gio: false },
+    { user_id: 'u4', email: 'tk.ten@example.com', ho_ten: 'Tên đăng nhập', branch_roots: ['R1'], nhan_nhac_gio: true, ten_dang_nhap: 'ten' },
+    { user_id: 'u5', email: 'khong-hop-le', ho_ten: 'Email sai', branch_roots: ['R1'], nhan_nhac_gio: true },
+    { user_id: 'u6', email: 'khoa@example.com', ho_ten: 'Bị khóa', branch_roots: ['R1'], nhan_nhac_gio: true, status: 'khoa' },
+  ];
+  const mailTo = (to: string) => state.emails.filter((e) => e.to.includes(to));
+  const lists = (text: string, name: string): boolean => text.includes(`- ${name} (`);
+  setClock(MORNING_24);
+  setEnv(FULL_ENV);
+
+  state = newState({ members: treeMembers(), accounts: treeAccounts() });
+  r = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+  const mAdmin = mailTo(REMINDER_EMAIL)[0];
+  const m1 = mailTo(T1)[0];
+  const m2 = mailTo(T2)[0];
+  check(
+    'Admin vẫn nhận đủ mọi giỗ, mỗi trưởng chi đã bật nhận đúng 1 thư; tài khoản tắt / tên đăng nhập / email sai / bị khóa không nhận',
+    r.status === 200 &&
+      r.body.sent === 6 &&
+      state.emails.length === 3 &&
+      mAdmin &&
+      ['CHI MỘT CON', 'CHI HAI CON', 'NGOÀI MỌI CHI'].every((n) => lists(mAdmin.text, n)) &&
+      mAdmin.text.startsWith('Kính gửi Admin (trưởng họ),') &&
+      Boolean(m1) &&
+      Boolean(m2),
+    `${r.raw} ${show(state.emails.map((e) => e.to))}`,
+  );
+  check(
+    'thư trưởng chi 1 chỉ có giỗ trong chi mình (con, vợ qua id_chong, cháu theo mẹ qua id_me)',
+    ['CHI MỘT CON', 'CHI MỘT VỢ', 'CHI MỘT CHÁU THEO MẸ'].every((n) => lists(m1.text, n)) &&
+      !['CHI HAI CON', 'CHI HAI KHÁC', 'NGOÀI MỌI CHI'].some((n) => lists(m1.text, n)),
+    m1?.text,
+  );
+  check(
+    'thư trưởng chi 2 chỉ có giỗ chi 2',
+    ['CHI HAI CON', 'CHI HAI KHÁC'].every((n) => lists(m2.text, n)) &&
+      !['CHI MỘT CON', 'CHI MỘT VỢ', 'NGOÀI MỌI CHI'].some((n) => lists(m2.text, n)),
+    m2?.text,
+  );
+  check(
+    'lời chào "Kính gửi trưởng chi <họ tên>," và dòng cuối dặn tắt trong mục Tài khoản; không có câu của Admin',
+    m1.text.startsWith('Kính gửi trưởng chi Trưởng Chi Một,') &&
+      m1.text.includes('mục Tài khoản của ứng dụng') &&
+      !m1.text.includes('Admin (trưởng họ)'),
+    m1.text,
+  );
+  check(
+    'câu trả lời có chi: {recipients, sent, failed} và không chứa email hay tên',
+    show(r.body.chi) === show({ recipients: 2, sent: 2, failed: 0 }) &&
+      !r.raw.includes('@') &&
+      !r.raw.includes('Trưởng Chi'),
+    r.raw,
+  );
+  check(
+    'nhật ký trưởng chi ghi đúng 5 dòng (user, người, ngày, mốc) sau khi gửi',
+    state.logChi !== null &&
+      state.logChi.length === 5 &&
+      state.logChi.filter((l) => l.user_id === 'u1').length === 3 &&
+      state.logChi.filter((l) => l.user_id === 'u2').length === 2 &&
+      state.logChi.some((l) => l.user_id === 'u1' && l.member_id === 'C2' && l.gio_date === '2026-08-24' && l.moc === 0),
+    show(state.logChi),
+  );
+  state.emails = [];
+  r = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+  check(
+    'chạy lại cùng ngày: không gửi trùng cho ai (Admin lẫn trưởng chi)',
+    r.status === 200 && state.emails.length === 0 && show(r.body.chi) === show({ recipients: 2, sent: 0, failed: 0 }),
+    r.raw,
+  );
+  const logAfter = state.logChi?.length;
+  check('chạy lại không ghi thêm nhật ký', logAfter === 5);
+
+  // Hai ngày sau (26/8): giỗ C1 (27/8) tới mốc 1 ngày chưa nhắc, C3 (26/8) tới mốc sáng ngày giỗ; C2 (24/8) đã qua.
+  setClock(vnMorning('2026-08-26'));
+  state.emails = [];
+  r = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+  const m1b = mailTo(T1)[0];
+  check(
+    'sang mốc sau, trưởng chi 1 được nhắc tiếp đúng các mục tới mốc mới (C1 còn 1 ngày, C3 sáng ngày giỗ), không nhắc giỗ đã qua',
+    r.status === 200 &&
+      Boolean(m1b) &&
+      lists(m1b.text, 'CHI MỘT CON') &&
+      lists(m1b.text, 'CHI MỘT CHÁU THEO MẸ') &&
+      !lists(m1b.text, 'CHI MỘT VỢ') &&
+      !lists(m1b.text, 'CHI HAI CON'),
+    `${r.raw} ${m1b?.text}`,
+  );
+  setClock(MORNING_24);
+
+  state = newState({ settings: { reminder_email: '', reminder_days_before: 3 }, members: treeMembers(), accounts: treeAccounts() });
+  r = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+  check(
+    'email Admin trống mà có trưởng chi bật nhận: vẫn gửi cho trưởng chi, không gửi cho Admin',
+    r.status === 200 &&
+      state.emails.length === 2 &&
+      state.emails.every((e) => e.to.length === 1 && [T1, T2].includes(e.to[0])) &&
+      show(r.body.chi) === show({ recipients: 2, sent: 2, failed: 0 }),
+    `${r.raw} ${show(state.emails.map((e) => e.to))}`,
+  );
+
+  state = newState({ settings: { reminder_email: '', reminder_days_before: 3 }, members: treeMembers(), accounts: treeAccounts().filter((a) => a.user_id >= 'u3') });
+  r = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+  check(
+    'email Admin trống và không trưởng chi nào bật hợp lệ → skipped chua-co-email-nhan',
+    r.status === 200 && show(r.body) === show({ skipped: 'chua-co-email-nhan' }) && state.emails.length === 0,
+    r.raw,
+  );
+
+  for (const mode of ['no-column', 'no-table'] as const) {
+    state = newState({ members: familyMembers(), accountsMode: mode });
+    r = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+    check(
+      `thiếu ${mode === 'no-column' ? 'cột nhan_nhac_gio' : 'bảng accounts'}: phần Admin y như cũ (cùng câu trả lời, không có chi, không báo lỗi)`,
+      r.status === 200 &&
+        r.body.sent === 4 &&
+        !('chi' in r.body) &&
+        state.emails.length === 1 &&
+        state.emails[0].to[0] === REMINDER_EMAIL,
+      r.raw,
+    );
+    state = newState({ settings: { reminder_email: '', reminder_days_before: 3 }, members: familyMembers(), accountsMode: mode });
+    r = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+    check(
+      `thiếu ${mode === 'no-column' ? 'cột nhan_nhac_gio' : 'bảng accounts'} và Admin trống: skipped`,
+      show(r.body) === show({ skipped: 'chua-co-email-nhan' }),
+      r.raw,
+    );
+  }
+
+  state = newState({ members: treeMembers(), accounts: treeAccounts(), resendFailTo: [T1] });
+  r = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+  check(
+    'Resend lỗi với trưởng chi 1: trưởng chi 2 và Admin vẫn nhận; người lỗi không bị ghi nhật ký; chi.failed = 1',
+    r.status === 200 &&
+      mailTo(T2).length === 1 &&
+      mailTo(REMINDER_EMAIL).length === 1 &&
+      mailTo(T1).length === 0 &&
+      show(r.body.chi) === show({ recipients: 2, sent: 1, failed: 1 }) &&
+      state.logChi !== null &&
+      state.logChi.every((l) => l.user_id === 'u2') &&
+      !r.raw.includes('@'),
+    `${r.raw} ${show(state.logChi)}`,
+  );
+  state = newState({ members: treeMembers(), accounts: treeAccounts(), resend429Once: [T1] });
+  r = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+  check(
+    'Resend báo gửi quá nhanh (429) với trưởng chi 1: chờ rồi gửi lại, cả hai trưởng chi đều nhận',
+    mailTo(T1).length === 1 &&
+      mailTo(T2).length === 1 &&
+      show(r.body.chi) === show({ recipients: 2, sent: 2, failed: 0 }) &&
+      state.calls.filter((c) => c.url.includes('api.resend.com')).length === 4,
+    r.raw,
+  );
+
+  state = newState({ members: treeMembers(), accounts: treeAccounts(), resendFailTo: [T1] });
+  await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+  state.resendFailTo = [];
+  state.emails = [];
+  r = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+  check(
+    'lần sau Resend ổn: người từng lỗi được nhắc bù, người đã nhận không bị gửi lại',
+    mailTo(T1).length === 1 && mailTo(T2).length === 0 && show(r.body.chi) === show({ recipients: 2, sent: 1, failed: 0 }),
+    r.raw,
+  );
+
+  state = newState({ members: treeMembers(), accounts: treeAccounts(), logChi: null });
+  r = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+  const m1c = mailTo(T1)[0];
+  check(
+    'chưa có bảng gio_reminder_log_chi: chỉ gửi đúng ngày của các mốc (bỏ giỗ còn 2 ngày), không lỗi',
+    r.status === 200 &&
+      Boolean(m1c) &&
+      lists(m1c.text, 'CHI MỘT CON') &&
+      lists(m1c.text, 'CHI MỘT VỢ') &&
+      !lists(m1c.text, 'CHI MỘT CHÁU THEO MẸ') &&
+      show(r.body.chi) === show({ recipients: 2, sent: 2, failed: 0 }),
+    `${r.raw} ${m1c?.text}`,
+  );
+
+  state = newState({ members: treeMembers(), accounts: treeAccounts() });
+  const manyAccounts: AccountRow[] = Array.from({ length: 230 }, (_, i) => ({
+    user_id: `v${String(i).padStart(4, '0')}`,
+    email: `chi${i}@example.com`,
+    ho_ten: `Chi ${i}`,
+    branch_roots: ['R1'],
+    nhan_nhac_gio: true,
+  }));
+  state.accounts = manyAccounts;
+  r = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+  check(
+    'giới hạn an toàn 200 người nhận mỗi lần chạy',
+    show(r.body.chi) === show({ recipients: 200, sent: 200, failed: 0 }),
+    r.raw,
+  );
+  check(
+    'phép tính chi trong thư khớp hàm branchMemberIds',
+    show([...branchMemberIds(treeMembers(), ['R1'])].sort()) === show(['C1', 'C2', 'C3', 'R1']),
+  );
 
   console.log('8) keep-alive: cần khóa service-role, CRON_SECRET tùy chọn');
   setClock(MORNING_24);

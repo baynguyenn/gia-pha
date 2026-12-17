@@ -2492,6 +2492,27 @@ export function useGenealogyStore() {
     [refreshAccount, showToast],
   );
 
+  // Trưởng chi tự bật / tắt nhận email nhắc giỗ của chi mình. Ném Error
+  // tiếng Việt khi database từ chối (tài khoản tên đăng nhập, chưa có chi…).
+  const setMyGioReminder = useCallback(
+    async (on: boolean) => {
+      if (!supabase) throw new Error('Chưa kết nối Supabase.');
+      const { error } = await supabase.rpc('set_my_gio_reminder', { p_on: on });
+      if (error) {
+        if (error.code === 'PGRST202' || /set_my_gio_reminder/.test(error.message)) {
+          throw new Error(SCHEMA_OUTDATED_MSG);
+        }
+        throw new Error(friendlyPermissionError(error.message));
+      }
+      await refreshAccount();
+      showToast(
+        on ? 'Đã bật nhận email nhắc giỗ của chi.' : 'Đã tắt nhận email nhắc giỗ của chi.',
+        'success',
+      );
+    },
+    [refreshAccount, showToast],
+  );
+
   // Lưu app_settings lên Supabase (hoặc local). Nếu cột nhắc giỗ chưa có
   // (chưa chạy migration nâng cấp) thì tự lưu lại không kèm 2 cột đó.
   // Không ghi cột mật khẩu nào (lệnh 004: đăng nhập dùng Supabase Auth).
@@ -3655,6 +3676,7 @@ export function useGenealogyStore() {
     sendEmailLogin,
     verifyEmailCode,
     updateMyIntro,
+    setMyGioReminder,
     loginWithPassword,
     loginWithUsername,
     changeMyPassword,

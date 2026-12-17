@@ -727,6 +727,10 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
                 nếu chỉ cần nhắc ở đầu trang. Muốn app gửi được email, người hỗ trợ kỹ thuật cần cài
                 RESEND_API_KEY trên Vercel (xem tệp TRIEN-KHAI.md).
               </p>
+              <p className="text-stone-600">
+                Trưởng chi tự bật nhận email nhắc giỗ của chi mình trong mục Tài khoản (mỗi người một
+                email riêng, chỉ gồm các ngày giỗ trong chi của họ).
+              </p>
               <div>
                 <label className="block font-semibold text-stone-700 mb-1">
                   Email nhận nhắc giỗ
