@@ -38,6 +38,10 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
   khi đứng ở mộ), ghi chú đường đi. Danh sách cả họ gom theo nghĩa trang để
   đi tảo mộ, có nút mở Google Maps và chép gửi Zalo. Admin và trưởng chi (trong
   chi mình) ghi; mọi người đã duyệt xem được.
+- **Lịch sử dòng họ** (nút **Lịch sử họ**): bài viết về nguồn gốc, quê gốc,
+  nhà thờ họ, các chi, lệ họ. Admin viết bằng chữ thường (dòng `#` là tiêu đề,
+  dòng `-` là gạch đầu dòng), có sẵn dàn ý gợi ý; mỗi lần lưu giữ lại một bản,
+  lấy lại được 30 bản gần nhất. Mọi người đã duyệt đọc được.
 
 **Đóng góp và duyệt**
 

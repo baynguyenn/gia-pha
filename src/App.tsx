@@ -13,6 +13,7 @@ import {
   KeyRound,
   MapPin,
   Printer,
+  ScrollText,
   Search,
   Send,
   ShieldCheck,
@@ -70,6 +71,7 @@ import { daysLeftLabel, upcomingAnniversaries } from './utils/lunar';
 import { ngayCungSapToi } from './utils/ngayCung';
 import { useGraves } from './lib/graves';
 import { GraveListModal } from './components/GraveListModal';
+import { FamilyHistoryModal } from './components/FamilyHistoryModal';
 import { AdminSystemBanner } from './components/AdminSystemBanner';
 
 /** Thành viên thường: không quản lý chi nào (sổ quỹ chỉ cho xem). */
@@ -154,6 +156,7 @@ export function App() {
   const [vanKhanRequest, setVanKhanRequest] = useState<VanKhanRequest | null>(null);
   const [statsModalOpen, setStatsModalOpen] = useState(false);
   const [graveListOpen, setGraveListOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   // Mộ phần: tải khi đã đăng nhập vào database thật (bản chạy thử không có).
   const graves = useGraves(store.isSupabaseConfigured && store.role !== 'guest');
   const [printModalOpen, setPrintModalOpen] = useState(false);
@@ -949,6 +952,17 @@ export function App() {
               <span>Văn khấn</span>
             </button>
 
+            {/* Lịch sử dòng họ (bảng family_history): Admin viết, mọi người đọc */}
+            <button
+              type="button"
+              onClick={() => setHistoryOpen(true)}
+              className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
+              title="Lịch sử dòng họ: nguồn gốc, quê gốc, nhà thờ họ, lệ họ"
+            >
+              <ScrollText className="w-3.5 h-3.5 text-amber-300" />
+              <span>Lịch sử họ</span>
+            </button>
+
             {/* Mộ phần: danh sách đi tảo mộ (bảng member_graves) */}
             {store.isSupabaseConfigured && (
               <button
@@ -1702,6 +1716,13 @@ export function App() {
           jumpAndFocusMember(member, true);
         }}
         onClose={() => setStatsModalOpen(false)}
+      />
+
+      <FamilyHistoryModal
+        open={historyOpen}
+        canEdit={store.role === 'admin'}
+        onClose={() => setHistoryOpen(false)}
+        showToast={store.showToast}
       />
 
       <GraveListModal
