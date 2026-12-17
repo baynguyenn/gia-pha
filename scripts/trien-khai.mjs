@@ -283,9 +283,14 @@ async function main() {
     );
     npx(['vercel', 'deploy', '--prod', '--yes', '--scope', VERCEL_SCOPE], { cwd: dir, inherit: true });
   } finally {
-    // Dọn worktree (thư mục ngoài OneDrive nên xóa được ngay).
+    // Dọn worktree. Trên Windows thư mục có thể còn bị khóa vài giây sau khi
+    // vercel thoát: thử lại, và không để lỗi dọn dẹp làm hỏng một lần deploy đã xong.
     git(['worktree', 'remove', '--force', dir], { allowFail: true });
-    rmSync(dir, { recursive: true, force: true });
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+    } catch (e) {
+      console.warn(`Chưa xóa được thư mục tạm ${dir} (${e instanceof Error ? e.message : e}). Xóa tay sau cũng được.`);
+    }
     git(['worktree', 'prune'], { allowFail: true });
   }
 
