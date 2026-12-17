@@ -247,7 +247,8 @@ Không bao giờ khôi phục thẳng đè lên project đang chạy nếu chưa
 Cách khuyên dùng: **khôi phục vào một project Supabase mới**.
 
 1. Tạo project Supabase mới.
-2. Trong **SQL Editor** chạy `supabase/schema.sql` (như cài mới).
+2. Trong **SQL Editor** chạy `supabase/schema.sql`, rồi
+   `supabase/migrations/101_quy_ho.sql` (như cài mới).
 3. Cài `psql` trên máy (bản 15 trở lên), lấy chuỗi kết nối Session pooler của
    project **mới**.
 4. Giải nén file `...-chi-du-lieu.sql.gz` thành `.sql`, rồi chạy (một lệnh,
@@ -308,7 +309,25 @@ Thử trên bản `https://<ten>.vercel.app`:
     viên **khác chi** (hoặc tài khoản dùng chung): thẻ chi tiết người đó không
     có SĐT, địa chỉ. Đăng nhập bằng chính người đó hoặc trưởng chi của chi ấy:
     thấy.
-12. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
+12. **Quỹ họ** ([QUY-HO.md](QUY-HO.md)): Admin tạo một đợt tên "THỬ", thấy
+    danh sách tự lập theo chi. Trưởng chi chỉ thấy chi mình, ghi thu được,
+    hủy được phiếu mình ghi. Thành viên chỉ thấy tổng cả họ và nhà mình.
+    Đợt đã có phiếu thu hoặc phiếu chi (kể cả phiếu đã hủy) không xóa được:
+    thử xong thì hủy hết phiếu rồi chốt đợt thử. Chưa ghi phiếu nào thì xóa
+    được. Thêm:
+    - **Cài đặt quỹ**: đặt tài khoản ngân hàng thật của quỹ, quét **mã QR thử**
+      bằng app ngân hàng, thấy đúng tên chủ tài khoản. Chọn một thủ quỹ.
+    - **QR**: Thành viên bấm "Chuyển khoản", quét bằng app ngân hàng thấy đúng
+      số tiền và nội dung `mã đợt + số` (không cần chuyển thật).
+    - **Báo đóng**: Thành viên báo đã đóng; trưởng chi thấy ở tab "Báo đóng",
+      bấm "Không xác nhận" (lý do "thử"); Thành viên thấy lý do.
+    - **Sao kê**: thủ quỹ dán vài dòng sao kê thật của tài khoản quỹ (hoặc gõ
+      tay một dòng `15/12/2026  GH27 0001  200,000`), bấm Đọc, thấy ghép đúng
+      người; ghi thử một dòng, dán lại thấy "Đã ghi rồi"; hủy phiếu đó.
+    - **Báo cáo**: ghi một phiếu chi thử rồi hủy; tab Báo cáo thấy tồn đầu
+      bằng số dư đầu đã đặt. Thành viên chưa thấy báo cáo cho tới khi Admin
+      bấm "Công bố cho cả họ"; thử xong bấm "Thôi công bố".
+13. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
     dụng Gmail, chuỗi kết nối database) không có trong repo, chat, hay ảnh chụp
     màn hình đã gửi người khác.
 

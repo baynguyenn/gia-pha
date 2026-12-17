@@ -18,8 +18,13 @@ database, `service_role` key hay Client Secret của Google.
 
 ## 2. Chạy SQL
 
-**SQL Editor → New query**, dán toàn bộ `supabase/schema.sql`, bấm **Run**.
-Chỉ một tệp này là đủ. Kết quả phải báo "Success. No rows returned".
+**SQL Editor → New query**, lần lượt:
+
+1. Dán toàn bộ `supabase/schema.sql`, bấm **Run**.
+2. New query, dán toàn bộ `supabase/migrations/101_quy_ho.sql` (sổ quỹ họ,
+   xem [QUY-HO.md](QUY-HO.md)), bấm **Run**.
+
+Cả hai phải báo "Success. No rows returned".
 
 ## 3. Lấy URL và key cho app
 
@@ -115,7 +120,8 @@ bằng tay trong Supabase.
 
 ## Khi cập nhật app
 
-Mỗi lần lấy bản cập nhật mà tệp `supabase/schema.sql` có thay đổi, hãy dán
-lại toàn bộ tệp vào SQL Editor và bấm Run. Tệp chạy lại bao nhiêu lần cũng
-được và không xóa dữ liệu. Nên xuất một bản sao lưu trước (Công cụ → Sao
-lưu) cho yên tâm.
+Mỗi lần lấy bản cập nhật mà tệp `supabase/schema.sql` hoặc
+`supabase/migrations/101_quy_ho.sql` có thay đổi, hãy dán lại toàn bộ tệp
+đó vào SQL Editor và bấm Run (đổi `schema.sql` thì chạy lại cả 101 sau nó).
+Hai tệp chạy lại bao nhiêu lần cũng được và không xóa dữ liệu, kể cả sổ
+quỹ. Nên xuất một bản sao lưu trước (Công cụ → Sao lưu) cho yên tâm.

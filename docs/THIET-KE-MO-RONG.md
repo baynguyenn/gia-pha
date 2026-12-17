@@ -153,13 +153,14 @@ nguyên, không đưa vào `npm test`.
 
 ### Cài phần mở rộng lên Supabase
 
-1. SQL Editor: chạy `supabase/schema.sql` (nếu chưa), rồi
-   `supabase/migrations/100_tai_khoan_ca_nhan.sql`.
+1. SQL Editor: chạy `supabase/schema.sql` (nếu chưa; đã gồm phần tài khoản
+   của file 100 cũ), rồi `supabase/migrations/101_quy_ho.sql` (sổ quỹ họ).
 2. Authentication → Sign In / Providers: **bật** "Allow new users to sign up"
    (khác README gốc), bật Google; người lạ đăng nhập chỉ thấy màn chờ duyệt.
 3. Người làm Admin đăng nhập app một lần, rồi trong SQL Editor chạy:
    `select public.bootstrap_admin('email-cua-admin');`
-4. Mỗi lần chạy lại `schema.sql` phải chạy lại file migration.
+4. Mỗi lần chạy lại `schema.sql` phải chạy lại hai file migration theo thứ
+   tự 100 rồi 101.
 
 ## 4b. Đăng nhập (giai đoạn 2 — đã làm, chưa chạy với Supabase thật)
 
@@ -226,6 +227,22 @@ ngày, cần secret `SUPABASE_DB_URL`), `docs/HUONG-DAN-TRUONG-CHI.md`.
 
 Test thêm: `scripts/test-pham-vi-chi.ts` (31 kiểm tra), `scripts/test-in-pham-vi.ts`.
 
+## 4d. Quỹ họ, giai đoạn 1–4 (code xong, chưa chạy với Supabase thật)
+
+1. Thu đóng góp giỗ họ theo từng chi: đợt thu, danh sách phải thu tự lập từ
+   cây (theo suất đinh hoặc theo hộ, tuổi bắt đầu, tuổi miễn), trưởng chi ghi
+   thu, phiếu chỉ hủy chứ không sửa / xóa, nhật ký, in A4 và soạn tin Zalo
+   theo chi.
+2. Phiếu chi theo hạng mục, tồn quỹ chuyển đợt sau, báo cáo thu chi và bảng
+   vàng công đức (in, tin Zalo), Admin công bố cho thành viên; vai trò thủ quỹ
+   (bảng riêng của sổ quỹ, không thêm vai trò tài khoản).
+3. Tài khoản nhận tiền, mã QR VietQR có nội dung `mã đợt + số người`, ghi hàng
+   loạt từ sao kê dán vào, chống ghi trùng theo khóa dòng sao kê.
+4. Thành viên tự báo đã đóng; trưởng chi / thủ quỹ ghi phiếu, gắn với phiếu
+   đã có, hoặc không xác nhận (có lý do).
+
+Chi tiết quy tắc, quyền: [QUY-HO.md](QUY-HO.md).
+
 ## 5. Thay đổi giao diện
 
 - Màn đăng nhập: "Đăng nhập bằng Google", "Nhận link qua email".
@@ -281,6 +298,8 @@ GitHub).
 | 4 (code xong, chờ chạy với Supabase thật) | Duyệt theo chi, danh tính người gửi, sửa theo phạm vi | |
 | 5 (xong) | In theo chi / theo đời | |
 | 6 (tài liệu, sao lưu, hướng dẫn xong; chờ bạn triển khai: [TRIEN-KHAI.md](TRIEN-KHAI.md)) | Triển khai Vercel, SMTP, sao lưu, hướng dẫn trưởng chi ([HUONG-DAN-TRUONG-CHI.md](HUONG-DAN-TRUONG-CHI.md)) | Tài khoản Vercel, Gmail riêng |
+| Quỹ họ 1 (code xong, chờ chạy với Supabase thật) | Đợt thu giỗ họ, danh sách theo chi, ghi thu, in, tin Zalo ([QUY-HO.md](QUY-HO.md)) | Chốt mức đóng, cách tính với họ |
+| Quỹ họ 2–4 (code xong, chờ chạy với Supabase thật) | Phiếu chi, tồn quỹ, báo cáo công khai, bảng vàng, thủ quỹ, QR chuyển khoản, ghi từ sao kê, thành viên tự báo | Tài khoản ngân hàng của quỹ, chọn thủ quỹ |
 | Song song | Nhập dữ liệu từ phả giấy | Ảnh chụp/scan sổ phả |
 
 ## 9. Bạn cần chuẩn bị (tài khoản do bạn tự tạo)

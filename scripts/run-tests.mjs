@@ -1,12 +1,12 @@
 // Chạy toàn bộ test thuần (không cần Supabase) — dùng cho `npm test` và CI.
 // Tự tìm mọi file scripts/test-*.mjs và scripts/test-*.ts: thêm test mới
 // chỉ cần đặt tên đúng mẫu, không phải khai báo ở đây.
-// Test .ts được đóng gói bằng esbuild (có sẵn qua vite) ra thư mục tạm rồi chạy.
+// Test .ts được đóng gói bằng esbuild (có sẵn qua vite) ra thư mục tạm trong
+// node_modules/.cache (để tệp đóng gói vẫn tìm được thư viện trong node_modules) rồi chạy.
 // Test cần Postgres chạy trên PGlite (devDependency @electric-sql/pglite),
 // không đụng Supabase thật.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -25,7 +25,9 @@ if (all.length === 0) {
   process.exit(1);
 }
 
-const out = mkdtempSync(join(tmpdir(), 'gia-pha-test-'));
+const cacheDir = join(root, 'node_modules', '.cache');
+mkdirSync(cacheDir, { recursive: true });
+const out = mkdtempSync(join(cacheDir, 'gia-pha-test-'));
 let failed = 0;
 
 function run(file, label) {

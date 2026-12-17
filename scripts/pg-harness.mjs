@@ -12,7 +12,7 @@ export const readSchema = () => readFileSync(schemaPath, 'utf8');
 
 // Phần Supabase có sẵn mà schema.sql dựa vào: vai trò anon/authenticated,
 // auth.jwt()/auth.uid() đọc từ request.jwt.claims, auth.users, storage.
-const SUPABASE_STUB = `
+export const SUPABASE_STUB = `
 create role anon; create role authenticated; create schema auth;
 create function auth.jwt() returns jsonb language sql stable as $$
   select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb $$;
