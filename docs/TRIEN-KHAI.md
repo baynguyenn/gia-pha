@@ -9,22 +9,18 @@ Không gửi cho ai, không dán vào chat, không ghi vào file trong repo.**
 
 ---
 
-## A. Đưa app lên Vercel
+## A. Vercel
 
-1. Vào https://vercel.com, đăng nhập bằng GitHub.
-2. Bấm **Add New… → Project**.
-3. Ở danh sách repo, chọn repo gia phả (riêng tư). Nếu không thấy, bấm
-   **Adjust GitHub App Permissions** và cho Vercel truy cập repo đó.
-4. Bấm **Import**.
-5. Ở mục **Framework Preset**, chọn **Vite** (thường tự nhận). Giữ nguyên
-   Build Command `npm run build` và Output Directory `dist`.
-6. Mở mục **Environment Variables**, thêm từng biến theo bảng dưới. Chọn môi
-   trường **Production** (nên chọn thêm Preview nếu muốn thử bản nháp).
-7. Bấm **Deploy**, chờ khoảng 1-2 phút.
-8. Xong, Vercel hiện địa chỉ dạng `https://<ten>.vercel.app`. Ghi lại địa chỉ
-   này, các bước B và C cần dùng. Đổi tên ở **Settings → Domains** nếu muốn.
+Web chạy trên dự án Vercel `gia-pha` (scope `baynguyenn`), tên miền
+**https://nguyenvandaitoc.com**. Dự án **không nối với GitHub**: đẩy code lên
+`main` không tự triển khai, mỗi lần đưa bản mới lên đều làm theo mục A2. Vercel
+tự nhận dự án Vite: lệnh dựng `npm run build`, thư mục kết quả `dist`; bản dựng
+chạy trên máy chủ Vercel.
 
-### Bảng biến môi trường (theo code thật)
+### A1. Biến môi trường
+
+Đặt ở Vercel → dự án `gia-pha` → **Settings → Environment Variables**, môi
+trường **Production**.
 
 | Biến | Bí mật? | Dùng để | Bắt buộc? |
 |---|---|---|---|
@@ -50,32 +46,62 @@ Ghi chú:
   Chỉ đặt trên Vercel.
 - `CRON_SECRET`: tự nghĩ một chuỗi ngẫu nhiên khoảng 32 ký tự. Khi đã đặt,
   Vercel tự gửi kèm khi chạy cron.
-- Thêm hay sửa biến xong phải **Redeploy** (Deployments → dấu ba chấm →
-  Redeploy) thì mới có hiệu lực.
-- Mỗi lần đẩy code lên nhánh chính trên GitHub, Vercel tự triển khai lại.
-- Repo có sẵn `.github/workflows/kiem-tra.yml`: mỗi lần đẩy lên nhánh chính
-  hoặc mở pull request, GitHub tự chạy các bài kiểm thử và dựng thử. Thấy
-  dấu đỏ ở tab Actions thì đừng triển khai bản đó.
+- Thêm hay sửa biến xong phải triển khai lại thì mới có hiệu lực: Vercel →
+  **Deployments** → dấu ba chấm ở bản đang chạy → **Redeploy**, hoặc làm lại
+  mục A2.
+
+### A2. Đưa bản mới lên
+
+1. Mở tab **Actions** trên GitHub: lần chạy **Kiểm tra mã (test + build)** của
+   commit định đưa lên phải có dấu xanh.
+2. So bản đang chạy với nhánh định đưa lên, để không đè mất tính năng đang có.
+3. Bản mới có sửa `supabase/schema.sql` hoặc `supabase/migrations/101_quy_ho.sql`
+   thì chạy lại trên Supabase **trước**: `schema.sql` rồi đến `101_quy_ho.sql`
+   (SQL Editor → dán toàn bộ tệp → Run).
+4. Triển khai từ một worktree sạch, để các tệp ngoài Git (`.env`, dữ liệu thật
+   trong `data/`…) không bị gửi lên. Chạy trong Git Bash, từ thư mục repo:
+
+   ```bash
+   git worktree add --detach ../gia-pha-deploy main
+   cd ../gia-pha-deploy
+   npx vercel link --yes --project gia-pha --scope baynguyenn
+   rm -f .env.local && git checkout .gitignore   # vercel link tự tạo/sửa hai tệp này
+   npx vercel deploy --prod --scope baynguyenn
+   cd -
+   git worktree remove ../gia-pha-deploy
+   ```
+
+   Repo nằm trong OneDrive nên lệnh xóa worktree đôi khi báo
+   `Permission denied`: chờ vài giây rồi chạy lại, sau đó `git worktree prune`.
+5. Mở https://nguyenvandaitoc.com, thử nhanh vài mục ở phần H.
+
+### A3. Dựng lại dự án Vercel (chỉ khi cần)
+
+Khi mất dự án hoặc chuyển sang tài khoản Vercel khác: trong một worktree sạch
+như A2, chạy `npx vercel deploy`, chọn tạo dự án mới (không nối Git). Sau đó
+đặt biến như A1, gắn tên miền ở **Settings → Domains**, rồi triển khai bản
+chính thức như A2 (đổi `--project`, `--scope` theo dự án mới). Làm lại mục B
+và C nếu tên miền đổi.
 
 ---
 
-## B. Cập nhật Supabase sau khi có địa chỉ Vercel
+## B. Địa chỉ trang trong Supabase
 
 1. Vào Supabase → project → **Authentication → URL Configuration**.
-2. **Site URL**: đổi thành `https://<ten>.vercel.app`.
-3. **Redirect URLs**: bấm **Add URL**, thêm `https://<ten>.vercel.app/**`.
+2. **Site URL**: `https://nguyenvandaitoc.com`.
+3. **Redirect URLs**: bấm **Add URL**, thêm `https://nguyenvandaitoc.com/**`.
    **Giữ nguyên** `http://localhost:5173/**` để còn thử trên máy.
 4. Bấm **Save changes**.
 
 Nếu dùng link đăng nhập trong email, kiểm tra lại **mẫu email** ở
 Authentication → Emails đã đúng như `docs/CAI-DAT-SUPABASE.md`.
 
-## C. Google Cloud: thêm địa chỉ Vercel
+## C. Google Cloud: thêm địa chỉ trang
 
 1. Vào https://console.cloud.google.com → chọn đúng project.
 2. **APIs & Services → Credentials** → bấm vào OAuth client đã tạo (Web).
 3. Ở **Authorized JavaScript origins**, bấm **Add URI**, dán
-   `https://<ten>.vercel.app` (không có dấu `/` ở cuối).
+   `https://nguyenvandaitoc.com` (không có dấu `/` ở cuối).
 4. **Authorized redirect URIs** giữ nguyên:
    `https://<project-ref>.supabase.co/auth/v1/callback`.
 5. Bấm **Save**. Google có thể mất vài phút để áp dụng.
@@ -108,7 +134,7 @@ không ghi vào file, không đặt trên Vercel.
 2. Bật **Enable Custom SMTP**.
 3. Điền:
    - **Sender email**: địa chỉ Gmail đó.
-   - **Sender name**: `Gia phả họ ...` (điền tên họ của bạn).
+   - **Sender name**: `Gia phả Đại tộc Nguyễn Văn`.
    - **Host**: `smtp.gmail.com`
    - **Port**: `465` (hoặc `587` nếu 465 không chạy)
    - **Username**: địa chỉ Gmail đó.
@@ -147,13 +173,13 @@ nhắc bù mốc vừa lỡ; bảng `gio_reminder_log` ghi lại mốc đã gử
 1. Tạo tài khoản Resend, vào **API Keys → Create API Key**, chép khóa.
 2. Trên Vercel, đặt các biến: `RESEND_API_KEY`, `SUPABASE_URL`,
    `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, và `REMINDER_FROM_EMAIL`
-   (xem bảng ở mục A).
+   (xem bảng ở mục A1).
 3. Chưa có tên miền riêng: bỏ trống `REMINDER_FROM_EMAIL`. Khi đó Resend chỉ
    gửi tới **chính email chủ tài khoản Resend**. Có tên miền riêng thì xác
    thực tên miền trên Resend rồi đặt, ví dụ
-   `Gia phả dòng tộc <nhac@ten-mien-cua-ban>`.
-4. Redeploy.
-5. Đăng nhập Admin trong app, vào **Công cụ → Duyệt → thẻ Cài đặt**: nhập email
+   `Gia phả Đại tộc Nguyễn Văn <nhac@nguyenvandaitoc.com>`.
+4. Triển khai lại (mục A1, ghi chú cuối).
+5. Đăng nhập Admin trong app, vào **Duyệt → thẻ Cài đặt**: nhập email
    nhận và số ngày nhắc lần đầu.
 6. Thử: Vercel → **Settings → Cron Jobs** → bấm **Run** ở `/api/remind-gio`,
    hoặc xem **Logs**.
@@ -162,7 +188,7 @@ nhắc bù mốc vừa lỡ; bảng `gio_reminder_log` ghi lại mốc đã gử
 
 `vercel.json` có sẵn cron `/api/keep-alive` chạy hằng ngày lúc 00:00 UTC, đọc
 nhẹ một dòng database. **Bắt buộc** đặt `SUPABASE_URL` và
-`SUPABASE_SERVICE_ROLE_KEY` (mục A): người chưa đăng nhập không đọc được gì
+`SUPABASE_SERVICE_ROLE_KEY` (mục A1): người chưa đăng nhập không đọc được gì
 trong database nên khóa công khai `VITE_` không dùng thay được; thiếu khóa
 thì hàm báo lỗi và Supabase vẫn có thể bị tạm dừng.
 
@@ -261,8 +287,9 @@ Cách khuyên dùng: **khôi phục vào một project Supabase mới**.
    - `--single-transaction` + `ON_ERROR_STOP`: lỗi giữa chừng thì không nạp
      gì, project mới vẫn sạch để thử lại.
 5. Mở app trỏ vào project mới, kiểm tra số người, ảnh tham chiếu, v.v.
-6. Cập nhật 2 biến `VITE_SUPABASE_*` trên Vercel, các bước B-C (Redirect URL,
-   Google) cho project mới.
+6. Cập nhật các biến `VITE_SUPABASE_*`, `SUPABASE_URL`,
+   `SUPABASE_SERVICE_ROLE_KEY` trên Vercel, làm lại các bước B-C (Redirect URL,
+   Google) cho project mới, rồi triển khai lại (mục A2).
 
 Lưu ý về tài khoản: bảng tài khoản gắn với người dùng trong `auth` của
 project cũ, nên bản "chỉ dữ liệu" không chứa bảng này. Ở project mới:
@@ -281,22 +308,23 @@ database Postgres trống (không phải Supabase).
 
 ### G2. Lớp thứ hai: nút xuất trong app
 
-Admin đăng nhập, bấm **Công cụ → Sao lưu**, dùng nút xuất tệp CSV 24 cột
-(mở được bằng Excel) hoặc xuất tệp JSON sao lưu (bản đầy đủ, nhập lại được). Nên xuất một lần mỗi quý và trước mỗi lần chỉnh sửa lớn,
-cất vào ổ cá nhân. File này dễ đọc cho người không chuyên kỹ thuật, nhưng
+Admin đăng nhập, bấm **Sao lưu**, dùng nút xuất tệp CSV 24 cột (mở được
+bằng Excel) hoặc xuất tệp JSON sao lưu (bản đầy đủ, nhập lại được). Nên xuất
+một lần mỗi quý và trước mỗi lần chỉnh sửa lớn, cất vào ổ cá nhân. File này dễ đọc cho người không chuyên kỹ thuật, nhưng
 không gồm ảnh.
 
 ---
 
 ## H. Danh sách kiểm tra sau khi triển khai
 
-Thử trên bản `https://<ten>.vercel.app`:
+Thử trên https://nguyenvandaitoc.com:
 
 1. Mở trang bằng **điện thoại**, thấy màn hình đăng nhập, không lỗi trắng trang.
 2. **Đăng nhập Google** trên điện thoại thành công.
 3. **Đăng nhập bằng email**: nhận được thư (kiểm tra Spam), bấm link vào được
    và cũng thử nhập **mã số** trong thư.
-4. Thư gửi đúng tên người gửi "Gia phả họ ...", từ Gmail riêng của dòng họ.
+4. Thư gửi đúng tên người gửi "Gia phả Đại tộc Nguyễn Văn", từ Gmail riêng
+   của dòng họ.
 5. Dùng một tài khoản **người lạ**: chỉ thấy màn hình **chờ duyệt**, không
    thấy cây gia phả.
 6. Admin duyệt tài khoản đó, người ấy vào được với vai trò Thành viên.
@@ -337,7 +365,8 @@ Thử trên bản `https://<ten>.vercel.app`:
 - **Đăng nhập Google báo `redirect_uri_mismatch`**: kiểm tra lại mục C.
 - **Sau đăng nhập quay về localhost**: Site URL ở mục B chưa đổi.
 - **Không nhận email**: kiểm tra Spam, mục D, mật khẩu ứng dụng, Rate Limits.
-- **Cron lỗi 500 "Thiếu biến môi trường"**: thiếu biến ở mục A; Redeploy.
+- **Cron lỗi 500 "Thiếu biến môi trường"**: thiếu biến ở mục A1; triển khai
+  lại.
 - **Trang trắng, ảnh hoặc dữ liệu không tải sau khi đổi sang Supabase có tên
   miền riêng**: `vercel.json` chỉ cho trang nối tới `*.supabase.co` (tiêu đề
   Content-Security-Policy). Dùng tên miền khác thì thêm tên miền đó vào các

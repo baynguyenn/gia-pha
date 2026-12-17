@@ -12,7 +12,7 @@ và cả Admin để biết trưởng chi làm được gì.
 | Sửa thẳng thông tin người trong chi | có | không (gửi đề xuất) | mọi người |
 | Thêm con, thêm vợ cho người trong chi | có, lưu ngay | gửi đề xuất | có |
 | Duyệt đề xuất của con cháu trong chi | có | không | mọi đề xuất |
-| Duyệt người xin vào chi mình | có | không | mọi người |
+| Duyệt người xin vào chi mình | có (ở vai trò Thành viên) | không | mọi người, mọi vai trò |
 | Khóa tài khoản Thành viên trong chi | có | không | mọi tài khoản |
 | Ghi thu tiền giỗ họ (Quỹ họ) | người trong chi | không (xem nhà mình, báo đã đóng) | mọi người |
 | Xác nhận thành viên báo đã đóng | người trong chi | không | mọi người |
@@ -91,7 +91,8 @@ người trong chi sang người ngoài chi. Cần những việc đó thì báo
 
 ## 6. In phả đồ của chi
 
-Bấm **In** → mục **Phạm vi in** đã chọn sẵn **Theo chi** với gốc chi của bạn.
+Bấm **In ấn** → mục **Phạm vi in** đã chọn sẵn **Theo chi** với gốc chi của
+bạn.
 Có thể đổi sang **Một đời** hoặc **Cả cây**. Bản in khổ 120×240 cm mang ra
 tiệm in khổ lớn.
 

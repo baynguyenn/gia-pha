@@ -1,9 +1,9 @@
 {
-  "name": "gia-pha-tree",
+  "name": "gia-pha",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Ứng dụng gia phả dòng tộc (bản chia sẻ, dữ liệu mẫu)",
+  "description": "Gia phả Đại tộc Nguyễn Văn: ứng dụng web gia phả",
   "scripts": {
     "dev": "vite",
     "validate": "node scripts/validate-csv.mjs",
