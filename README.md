@@ -1,211 +1,317 @@
-# Gia Phả Dòng Tộc — bản chia sẻ miễn phí
+# Gia phả Đại tộc Nguyễn Văn
 
-Ứng dụng web quản lý và tra cứu gia phả dạng cây cho một dòng họ: xem cây
-theo đời, tìm người không dấu (cả theo tên húy, tên tự, tên thường gọi),
-tra xưng hô, đề xuất sửa thông tin có phê
-duyệt, tài khoản dùng chung cho con cháu đóng góp, lịch sử thay đổi kể
-cả của Admin, kiểm tra dữ liệu tự động, xác nhận thông
-tin theo chi, nhắc ngày giỗ (trước 7, 3, 1 ngày và sáng ngày giỗ, có thẻ
-đếm lùi), văn khấn tự điền ngày âm lịch và tên cụ, lịch các ngày cúng trong
-năm (Rằm, mùng Một, lễ tiết, Tết, Thanh minh, giỗ Tổ họ), nút chữ to cho
-người lớn tuổi và in phả đồ khổ lớn 120×240 cm (hai lựa chọn
-"Xuất bản in gia phả" hàng ngang và "Xuất phả đồ trực quan" theo cành).
+Ứng dụng web lưu giữ và tra cứu gia phả của Đại tộc Nguyễn Văn, chạy tại
+**https://nguyenvandaitoc.com**.
 
-Văn khấn trong app là bài mẫu do app tự soạn theo lối cổ truyền, viết gọn
-cho dễ đọc; mỗi nhà, mỗi làng có lệ riêng nên nên nhờ trưởng họ xem lại.
-Người dùng sửa được chữ trước khi đọc, chép hoặc in.
+Con cháu đăng nhập để xem cây gia phả, tìm người, tra cách xưng hô, xem lịch
+giỗ và gửi đề xuất bổ sung thông tin. Trưởng chi và Admin duyệt đề xuất, sửa
+dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi lại và khôi phục được.
 
-Bản này chỉ kèm dữ liệu giả họ "Mẫu" (44 người, 9 đời) để xem thử, có
-đủ các ca thường gặp: nhiều vợ, con nuôi, con nối theo mẹ, liệt sỹ, chưa
-rõ còn sống hay đã mất, người ngoài họ lấy vào và nhánh đứt. Không giới
-hạn số đời trên cây web. Lưu ý: bản in khổ 120×240 được thiết kế cho
-khoảng 9 đời; họ nhiều đời hơn app sẽ báo không vừa khổ thay vì in chữ
-quá nhỏ.
+## Tính năng
 
-## Ảnh chụp màn hình (dữ liệu giả họ Mẫu)
+**Xem và tra cứu**
 
-Cây gia phả mở hết 9 đời:
+- Cây gia phả theo đời. Mặc định mở Đời 1–4; có nút Mở hết, Thu gọn, thu từng
+  nhánh, xem riêng một nhánh, phóng to, thu nhỏ, về Cụ Tổ. Nút **Chữ to** cho
+  người lớn tuổi.
+- Tìm người không cần gõ dấu, tìm được cả theo tên khác (tên húy, tên tự, tên
+  thường gọi). Bộ **Lọc** theo đời, còn sống hay đã mất, học vị, danh hiệu và
+  "cần kiểm tra lại".
+- Bảng chi tiết từng người: thông tin, gia đình (kể cả nhiều vợ, con theo
+  mẹ), ảnh đại diện, kho ảnh tư liệu, bài kể có ghi âm.
+- **Xưng hô**: tra cách gọi giữa hai người trong họ. **Thống kê** theo đời.
 
-![Cây gia phả họ Mẫu](docs/cay-gia-pha-mau.png)
+**Ngày giỗ và lễ**
 
-Chi tiết một người (ca nhiều vợ):
+- **Lịch giỗ** âm lịch và các ngày cúng trong năm (Rằm, mùng Một, Tết, Thanh
+  minh, Vu Lan, giỗ Tổ họ…). Trang chính có thẻ đếm lùi các ngày giỗ sắp tới.
+- **Văn khấn** mẫu tự điền ngày âm lịch và tên người được cúng; sửa chữ được
+  trước khi đọc, chép hoặc in. Đây là bài mẫu, nên nhờ trưởng họ xem lại theo
+  lệ của họ.
+- Nhắc giỗ cho riêng mình: mỗi người chọn các cụ muốn nhắc, thêm vào Google
+  Calendar hoặc tải tệp lịch `.ics`.
+- Nhắc giỗ qua email (tùy chọn): mỗi sáng máy chủ gửi thư tới một địa chỉ do
+  Admin đặt, ở các mốc 7, 3, 1 ngày trước và sáng ngày giỗ.
 
-![Chi tiết người họ Mẫu](docs/chi-tiet-nguoi-mau.png)
+**Đóng góp và duyệt**
 
-Bản in gia phả hàng ngang khổ 120×240 cm (họ Mẫu ít người nên cây nằm
-giữa khổ; họ đông người cây sẽ trải rộng hơn):
+- Thành viên gửi **Đề xuất** sửa thông tin, thêm con, thêm vợ. Admin hoặc
+  trưởng chi xem ở mục **Duyệt**.
+- Admin và trưởng chi (trong chi mình) sửa trực tiếp. Admin có tab **Sửa &
+  Nối nhánh** để sửa nhiều dòng một lượt, có hoàn tác và **Kiểm tra dữ liệu**
+  tự động.
+- **Lịch sử thay đổi** ghi ai sửa, lúc nào, giá trị cũ và mới; Admin khôi phục
+  được từng giá trị.
+- **Xác nhận thông tin**: mỗi người trên cây có trạng thái đã hay chưa xác
+  nhận. Đường dẫn `/xac-nhan/<mã người đứng đầu chi>` mở danh sách riêng của
+  một chi để con cháu rà và xác nhận; trang này không hiện số điện thoại và
+  địa chỉ.
 
-![Bản in gia phả họ Mẫu](docs/ban-in-gia-pha-mau.png)
+**In ấn**
 
-## Cần chuẩn bị
+- Xuất ảnh PNG khổ 120×240 cm, hai kiểu: **Xuất bản in gia phả** (hàng ngang)
+  và **Xuất phả đồ trực quan** (theo cành). In cả cây, theo chi hoặc một đời.
+  Cây quá lớn so với khổ giấy thì app báo rõ thay vì in chữ quá nhỏ.
+- Lịch sử ấn bản và tra cứu phạm húy khi đặt tên con.
+- Nên xuất ảnh khổ lớn trên máy tính; trên điện thoại, iPad ảnh có thể ra
+  trắng hoặc thiếu nét (app có cảnh báo).
 
-- Tài khoản [Supabase](https://supabase.com) (gói Free đủ dùng cho một họ).
-- Tài khoản [Vercel](https://vercel.com) để triển khai web (gói Free).
-- [Node.js](https://nodejs.org) 18 trở lên nếu chạy thử trên máy.
+**Quỹ họ**
 
-## Cài đặt từng bước
+- Đợt thu đóng góp theo chi, danh sách phải thu tự sinh từ cây, phiếu thu,
+  phiếu chi, báo cáo thu chi, công bố báo cáo.
+- Mã QR chuyển khoản (VietQR) riêng từng người, ghi thu hàng loạt từ sao kê,
+  thành viên tự báo đã đóng để thủ quỹ hoặc trưởng chi xác nhận.
+- App chỉ ghi sổ: không giữ tiền, không tự đọc tài khoản ngân hàng.
 
-### 1. Lấy mã nguồn
+**Dữ liệu**
 
-Đăng nhập GitHub, bấm Fork ở góc trên phải để có bản riêng (cần bản này để Vercel tự cập nhật). Không dùng GitHub thì bấm Code > Download ZIP.
+- Admin xuất CSV (mở bằng Excel), sao lưu và khôi phục bằng tệp JSON, nhập
+  CSV có màn **So sánh trước khi lưu**.
+- Cài ra màn hình chính như một app (PWA).
 
-### 2. Tạo project Supabase
+## Vai trò và quyền
 
-Tạo project mới của riêng dòng họ bạn, chọn vùng gần Việt Nam
-(Singapore). Đặt mật khẩu database và lưu lại cẩn thận.
+Quyền được kiểm ở database (Row Level Security và hàm Postgres), không chỉ ẩn
+nút trên giao diện.
 
-### 3. Chạy file SQL
-
-Mở **SQL Editor → New query**, dán toàn bộ nội dung `supabase/schema.sql`
-và bấm **Run**. Chỉ một tệp này là đủ: nó tạo bảng, kho ảnh
-`gia-pha-media`, các hàm và quyền truy cập. Chạy lại bao nhiêu lần cũng
-được, tệp không xóa dữ liệu; mỗi lần cập nhật app mà tệp này có đổi thì
-chạy lại một lần.
-
-Sau bước này: người chưa đăng nhập không đọc, không ghi được gì; Thành
-viên xem cây và gửi đề xuất; trưởng chi sửa và duyệt trong chi của mình;
-Admin toàn quyền. Số điện thoại và địa chỉ chỉ Admin, trưởng chi (trong
-chi) và chính người đó xem được.
-
-### 4. Bật đăng nhập và tạo Admin đầu tiên
-
-Trong **Authentication → Sign In / Providers**: bật **Allow new users to
-sign up** và bật **Email**. Người lạ đăng nhập được nhưng chỉ thấy màn
-hình chờ duyệt, không xem được gia phả. Muốn có nút "Đăng nhập bằng
-Google" thì làm thêm theo `docs/CAI-DAT-SUPABASE.md`.
-
-Tạo Admin đầu tiên:
-
-1. Mở app, đăng nhập bằng Google hoặc email của người làm Admin, điền họ
-   tên ở màn hình chờ duyệt rồi lưu.
-2. Vào Supabase **SQL Editor**, chạy (thay bằng email vừa đăng nhập):
-
-   ```sql
-   select public.bootstrap_admin('email-cua-admin@gmail.com');
-   ```
-
-3. Quay lại app, bấm "Kiểm tra lại": vào gia phả với quyền Admin.
-
-Bản này không có mật khẩu mặc định ở bất kỳ đâu.
-
-### 5. Điền biến môi trường
-
-Sao chép `.env.example` thành `.env` và điền hai giá trị của project
-Supabase (Settings → API Keys):
-
-```
-VITE_SUPABASE_URL=
-VITE_SUPABASE_ANON_KEY=
-```
-
-Hai giá trị này vốn công khai (nằm trong mã chạy trên trình duyệt). Khóa
-bí mật `service_role` **không** đặt ở đây và không bao giờ đặt với tiền
-tố `VITE_`.
-
-### 6. Chạy thử và đưa lên Vercel
-
-```bash
-npm install
-npm run dev      # xem thử trên máy
-npm test         # chạy các bài kiểm thử
-npm run build    # bản triển khai
-```
-
-Đưa lên Vercel: import repo thành project mới, đặt biến môi trường ở mục
-Environment Variables (Production), rồi Deploy. Hướng dẫn từng bước và
-bảng đầy đủ các biến nằm ở `docs/TRIEN-KHAI.md`. Tối thiểu cần:
-
-| Biến | Dùng để |
+| Vai trò | Được làm |
 |---|---|
-| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Trang web nối tới Supabase |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (bí mật) | Giữ Supabase không bị tạm dừng, tạo tài khoản dùng chung, nhắc giỗ |
-| `CRON_SECRET` (bí mật) | Chặn người lạ gọi các lịch chạy tự động |
+| Chờ duyệt | Đăng nhập được nhưng chỉ thấy màn chờ duyệt |
+| Thành viên | Xem cây, gửi đề xuất, xác nhận thông tin, đổi ảnh đại diện. Chỉ thấy số điện thoại và địa chỉ của chính mình |
+| Tài khoản dùng chung | Như Thành viên, nhưng không xác nhận, không tải ảnh, không thấy số điện thoại và địa chỉ của ai. Cả họ chỉ có một |
+| Trưởng chi | Trong chi mình: sửa trực tiếp, duyệt đề xuất, duyệt người xin vào (ở mức Thành viên), khóa tài khoản; thấy số điện thoại và địa chỉ trong chi. Không xóa người |
+| Admin | Toàn quyền: phân vai trò, cấp tài khoản, bật tài khoản dùng chung, xem lịch sử thay đổi, sao lưu, cài đặt nhắc giỗ, cài đặt quỹ |
 
-Supabase gói Free tự tạm dừng project sau khoảng 7 ngày không có truy
-cập. App có sẵn lịch chạy hằng ngày `/api/keep-alive` (khai báo trong
-`vercel.json`) để giữ project hoạt động; lịch này **cần**
-`SUPABASE_SERVICE_ROLE_KEY`. Nhắc giỗ qua email là tùy chọn, cần thêm
-`RESEND_API_KEY` và `REMINDER_FROM_EMAIL`.
-
-### 7. Nạp dữ liệu mẫu, rồi nhập họ của bạn
-
-- Đăng nhập Admin, mở **Công cụ → Sao lưu**, bấm nút nạp dữ liệu mẫu để
-  xem thử họ "Mẫu" (`data/gia-pha-mau.csv`, 24 cột). Dữ liệu mẫu chỉ để
-  xem thử, đừng nạp khi đã có dữ liệu thật.
-- Khi dùng thật: chuẩn bị tệp CSV của dòng họ bạn theo đúng 24 cột của
-  tệp mẫu. Cột cuối `ten_khac` ghi tên húy, tên tự, tên thường gọi… (ví
-  dụ `húy Tý; tự Bình`), có thể bỏ trống; tệp cũ 23 cột chưa có cột này
-  vẫn nhập được và giữ nguyên tên khác đang có. Kiểm tra bằng `node scripts/validate-csv.mjs <tệp.csv>`, rồi
-  nhập qua **Sao lưu** (có màn hình So sánh trước khi lưu). Cũng có thể
-  nhập dần ngay trên app bằng **Sửa & Nối nhánh → Thêm người**.
-- Ảnh kèm theo là bản không chữ; thay bằng ảnh của dòng họ bạn trong
-  `public/images/`, `public/icon-192.png`, `public/icon-512.png`.
-
-## Tài khoản dùng chung cho con cháu
-
-Muốn con cháu vào đóng góp ngay mà chưa cần mỗi người một tài khoản: Admin
-bật **tài khoản dùng chung** trong app (**Công cụ → Tài khoản → Dùng
-chung**), đặt một mật khẩu rồi gửi mật khẩu đó vào nhóm của gia đình.
-Người có mật khẩu xem được gia phả và **gửi đề xuất** bổ sung, sửa thông
-tin; Admin xem ở mục **Duyệt** rồi cập nhật vào gia phả. Tài khoản dùng
-chung không sửa trực tiếp được, không xem được số điện thoại và địa chỉ.
-
-Cần đặt `SUPABASE_URL` và `SUPABASE_SERVICE_ROLE_KEY` trên Vercel trước
-khi bật. Hướng dẫn đầy đủ: `docs/TAI-KHOAN-DUNG-CHUNG.md`.
+Thủ quỹ không phải vai trò đăng nhập: Admin chọn người làm thủ quỹ trong
+**Quỹ họ → Cài đặt quỹ**. Bảng quyền chi tiết của Quỹ họ ở
+[docs/QUY-HO.md](docs/QUY-HO.md).
 
 ## Đăng nhập
 
-Có bốn cách vào app:
-
-- **Tài khoản riêng** bằng Google hoặc email (nhận mã qua thư). Lần đầu
-  vào sẽ ở trạng thái chờ duyệt; Admin hoặc trưởng chi duyệt trong mục
-  **Tài khoản** thì mới xem được gia phả. Nên dùng cách này cho Admin,
-  trưởng chi và những người thường xuyên cập nhật.
-- **Tài khoản Admin cấp sẵn** cho người phụ trách gia phả (**Công cụ →
-  Tài khoản → Cấp tài khoản**): duyệt ngay, chọn một trong hai cách đăng
-  nhập là **tên đăng nhập + mật khẩu** (không cần email) hoặc **email /
-  Google**. Hướng dẫn: `docs/CAP-TAI-KHOAN.md`.
-- **Mật khẩu dùng chung** (nếu Admin đã bật): chỉ cần gõ mật khẩu, không
-  cần đăng ký. Xem được gia phả và gửi đề xuất.
-- **Admin đăng nhập bằng mật khẩu** (tùy chọn): chỉ hiện khi đặt biến
+- **Email**: nhận thư có mã số để đăng nhập. Người mới tự đăng ký sẽ ở trạng
+  thái chờ duyệt.
+- **Google**: nút chỉ hiện khi project Supabase đã bật Google.
+- **Tên đăng nhập + mật khẩu**: tài khoản do Admin cấp sẵn ở **Tài khoản → Cấp
+  tài khoản**, không cần email, được duyệt ngay. Xem
+  [docs/CAP-TAI-KHOAN.md](docs/CAP-TAI-KHOAN.md).
+- **Mật khẩu dùng chung**: Admin bật ở **Tài khoản → Dùng chung**; người có
+  mật khẩu chỉ cần gõ mật khẩu là vào xem. App không biết ai đang bấm, nên mọi
+  đề xuất từ tài khoản này đều phải qua duyệt. Xem
+  [docs/TAI-KHOAN-DUNG-CHUNG.md](docs/TAI-KHOAN-DUNG-CHUNG.md).
+- **Admin đăng nhập bằng mật khẩu** (tùy chọn): chỉ hiện khi đặt
   `VITE_ADMIN_EMAIL`.
 
-Với tài khoản dùng chung, app không biết chắc ai đang bấm: người gửi tự
-gõ họ tên của mình vào đề xuất. Vì vậy mọi đề xuất đều phải qua Admin
-hoặc trưởng chi duyệt, và mọi thay đổi đều ghi vào lịch sử thay đổi (ai
-sửa, lúc nào, giá trị cũ và mới), Admin khôi phục lại được. Chỉ gửi mật
-khẩu dùng chung trong con cháu, và đổi mật khẩu khi nghi bị lộ.
+## Công nghệ
 
-Xuất ảnh in khổ 120×240 nên làm trên máy tính. Trên điện thoại hoặc máy
-tính bảng (nhất là iPhone/iPad), ảnh khổ lớn có thể ra trắng hoặc thiếu
-nét; app sẽ hiện cảnh báo khi mở mục in trên các thiết bị này.
+- Giao diện: React 19, TypeScript, Vite 6, Tailwind CSS 4.
+- Máy chủ: Supabase (Postgres, Auth, Storage với kho ảnh riêng tư
+  `gia-pha-media`); hàm serverless và lịch chạy (Cron) trên Vercel, thư mục
+  `api/`.
+- Âm lịch tính theo thuật toán của Hồ Ngọc Đức (`src/utils/lunar.ts`).
+- Kiểm thử chạy Postgres ngay trong Node bằng PGlite, không cần Supabase thật.
+
+## Cấu trúc thư mục
+
+```
+src/
+  App.tsx                   Khung trang và thanh công cụ
+  components/               Màn hình, hộp thoại (quy/ là Quỹ họ)
+  hooks/useGenealogyStore.ts  Trạng thái và các lệnh gọi Supabase
+  utils/                    Âm lịch, xưng hô, tìm kiếm, bố cục cây, bản in, CSV…
+  siteTitle.ts              Tên gia phả hiện trên giao diện
+api/                        Hàm Vercel: keep-alive, remind-gio,
+                            shared-account, provision-account
+supabase/
+  schema.sql                Bảng, hàm, quyền, kho ảnh (chạy lại được)
+  migrations/101_quy_ho.sql Quỹ họ (chạy sau schema.sql)
+scripts/                    Bài kiểm thử test-*, kiểm tra CSV, bộ chạy test
+data/gia-pha-mau.csv        Dữ liệu giả để chạy thử
+docs/                       Hướng dẫn chi tiết
+public/                     Ảnh, phông chữ, icon, manifest, service worker
+.github/workflows/          Kiểm thử tự động và sao lưu hằng tuần
+```
+
+## Chạy trên máy
+
+Cần Node.js 22 (bản CI đang dùng) và một project Supabase.
+
+1. `npm install`
+2. Sao chép `.env.example` thành `.env`, điền `VITE_SUPABASE_URL` và
+   `VITE_SUPABASE_ANON_KEY`.
+3. `npm run dev`, mở http://localhost:5173.
+
+Chưa điền `.env` thì app mở ở **Bản chạy thử**: dữ liệu chỉ lưu trong trình
+duyệt, không có Quỹ họ. `npm run dev` chỉ chạy giao diện; các hàm trong
+`api/` (tài khoản dùng chung, cấp tài khoản, nhắc giỗ) chỉ chạy trên Vercel.
+Nếu `.env` trỏ vào Supabase production thì mọi chỉnh sửa khi chạy thử là sửa
+dữ liệu thật.
+
+| Lệnh | Việc |
+|---|---|
+| `npm run dev` | Chạy thử ở http://localhost:5173 |
+| `npm test` | Chạy mọi `scripts/test-*.mjs` và `scripts/test-*.ts` |
+| `node scripts/run-tests.mjs am-lich quy-ho` | Chỉ chạy các test có tên chứa những từ này |
+| `npm run build` | Kiểm tra CSV mẫu, kiểm kiểu TypeScript, dựng bản chạy thật vào `dist/` |
+| `npm run validate -- <tệp.csv>` | Kiểm tra một tệp CSV trước khi nhập (bỏ trống thì kiểm tệp mẫu) |
+| `npm run preview` | Xem bản đã dựng |
+
+## Biến môi trường
+
+Biến có tiền tố `VITE_` được đóng gói vào trang web, ai cũng đọc được. Không
+bao giờ đặt khóa bí mật với tiền tố `VITE_`.
+
+**Phía trình duyệt** (`.env` trên máy, Environment Variables trên Vercel):
+
+| Biến | Cần | Dùng để |
+|---|---|---|
+| `VITE_SUPABASE_URL` | Bắt buộc | Địa chỉ project Supabase |
+| `VITE_SUPABASE_ANON_KEY` | Bắt buộc | Khóa anon (publishable) của Supabase |
+| `VITE_ADMIN_EMAIL` | Tùy chọn | Hiện ô Admin đăng nhập bằng mật khẩu |
+| `VITE_MEMBER_EMAIL` | Để trống | Kiểu cũ; email tài khoản dùng chung nay lấy từ database |
+
+**Phía máy chủ** (chỉ đặt trên Vercel, không commit):
+
+| Biến | Cần | Dùng để |
+|---|---|---|
+| `SUPABASE_URL` | Bắt buộc | Địa chỉ project Supabase cho các hàm `api/` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Bắt buộc, **bí mật** | Khóa toàn quyền database: giữ Supabase hoạt động, nhắc giỗ, tài khoản dùng chung, cấp tài khoản |
+| `CRON_SECRET` | Nên đặt, **bí mật** | Chặn người lạ gọi lịch chạy. Thiếu biến này thì nhắc giỗ không chạy; keep-alive vẫn chạy nhưng để ngỏ |
+| `RESEND_API_KEY` | Tùy chọn, **bí mật** | Gửi email nhắc giỗ qua Resend |
+| `REMINDER_FROM_EMAIL` | Tùy chọn | Địa chỉ gửi đã xác thực trên Resend (mặc định `onboarding@resend.dev`) |
+| `SITE_URL` | Tùy chọn | Địa chỉ trang, dùng trong thư nhắc giỗ và để suy ra tên miền email kỹ thuật |
+| `SHARED_ACCOUNT_EMAIL` | Tùy chọn | Email đăng nhập của tài khoản dùng chung (mặc định `dung-chung@<tên miền trang>`) |
+| `LOGIN_NAME_EMAIL_DOMAIN` | Tùy chọn | Tên miền email kỹ thuật của tài khoản tên đăng nhập |
+
+Ngoài Vercel: `SUPABASE_DB_URL` (chuỗi kết nối database) chỉ đặt ở GitHub
+Secrets cho việc sao lưu; mật khẩu SMTP gửi thư đăng nhập chỉ dán trong
+Supabase. Thêm hoặc đổi biến trên Vercel xong phải triển khai lại mới có hiệu
+lực.
+
+## Thiết lập Supabase
+
+Làm khi dựng project mới:
+
+1. Tạo project Supabase, chọn vùng Singapore.
+2. **SQL Editor**: chạy toàn bộ `supabase/schema.sql`, sau đó
+   `supabase/migrations/101_quy_ho.sql`. Cả hai tệp chạy lại nhiều lần được và
+   không xóa dữ liệu. Supabase có thể hỏi "Potential issue detected" vì tệp có
+   lệnh xóa rồi tạo lại quy tắc quyền: chọn chạy tiếp.
+3. **Authentication**: bật Email và cho phép người mới đăng ký. Mẫu thư có mã
+   số, SMTP riêng và đăng nhập Google làm theo
+   [docs/CAI-DAT-SUPABASE.md](docs/CAI-DAT-SUPABASE.md).
+4. Tạo Admin đầu tiên: người làm Admin đăng nhập app một lần bằng email, rồi
+   trong SQL Editor chạy
+
+   ```sql
+   select public.bootstrap_admin('email-cua-admin@example.com');
+   ```
+
+   Quay lại app, bấm **Kiểm tra lại**.
+
+Mỗi khi bản mới có sửa `schema.sql` hoặc `101_quy_ho.sql`: chạy lại
+`schema.sql` rồi đến `101_quy_ho.sql` (đúng thứ tự này) trên Supabase
+**trước** khi đưa code lên.
+
+## Triển khai
+
+Production chạy trên Vercel, dự án `gia-pha` (scope `baynguyenn`), tên miền
+nguyenvandaitoc.com. Dự án Vercel **không nối với GitHub**: đẩy code lên
+`main` không tự triển khai. Biến môi trường đã đặt sẵn trên Vercel và bản dựng
+chạy trên Vercel.
+
+Triển khai từ một worktree sạch, để các tệp ngoài Git (`.env`, dữ liệu thật
+trong `data/`…) không bị gửi lên:
+
+```bash
+# Chạy từ thư mục repo chính (Git Bash)
+git worktree add --detach ../gia-pha-deploy main
+cd ../gia-pha-deploy
+npx vercel link --yes --project gia-pha --scope baynguyenn
+rm -f .env.local && git checkout .gitignore   # vercel link tự tạo/sửa hai tệp này
+npx vercel deploy --prod --scope baynguyenn
+cd -
+git worktree remove ../gia-pha-deploy
+```
+
+Trước khi triển khai, so bản đang chạy với nhánh định đưa lên và chạy SQL mới
+(nếu có) trên Supabase trước. Repo nằm trong OneDrive nên lệnh xóa worktree đôi
+khi báo `Permission denied`: chờ vài giây rồi chạy lại, sau đó
+`git worktree prune`.
+
+Lịch chạy tự động khai báo trong `vercel.json`:
+
+| Đường dẫn | Giờ | Việc |
+|---|---|---|
+| `/api/keep-alive` | 07:00 giờ Việt Nam | Đọc một dòng để Supabase gói Free không tự tạm dừng sau 7 ngày không có truy cập |
+| `/api/remind-gio` | 08:00 giờ Việt Nam | Gửi email nhắc giỗ (cần `RESEND_API_KEY`, `CRON_SECRET` và địa chỉ nhận do Admin đặt trong **Duyệt → Cài đặt**) |
+
+`vercel.json` cũng đặt các header bảo mật (Content-Security-Policy…) và chuyển
+mọi đường dẫn không thuộc `/api/` về `index.html`.
+
+## Kiểm thử và sao lưu
+
+- `.github/workflows/kiem-tra.yml`: mỗi lần đẩy lên `main` hoặc mở pull
+  request, GitHub chạy `npm test` và `npm run build`. Thấy dấu đỏ ở tab
+  Actions thì đừng triển khai bản đó.
+- `.github/workflows/sao-luu.yml`: 01:00 sáng thứ Hai giờ Việt Nam (chạy tay
+  được ở tab Actions), `pg_dump` schema `public` ra hai tệp: bản đầy đủ để
+  khôi phục nguyên trạng và bản chỉ dữ liệu (bỏ bảng `accounts`) để nạp vào
+  project mới. Tệp được giữ 90 ngày ở mục Artifacts. Cần secret
+  `SUPABASE_DB_URL`.
+- Trong app, Admin vào **Sao lưu** để xuất JSON hoặc CSV bất cứ lúc nào.
+- Ảnh và ghi âm nằm trong Supabase Storage, không có trong bản `pg_dump` hằng
+  tuần.
+
+## Dữ liệu CSV
+
+Tệp CSV có 24 cột:
+
+```
+id, ho_ten, vai_tro, gioi_tinh, doi, id_bo, id_chong, thu_tu, trang_thai,
+nam_sinh, ngay_mat, ngay_gio_am, thong_tin_chong, nghe_nghiep, noi_cong_tac,
+hoc_vi, hoc_ham, giai_thuong, so_dien_thoai, dia_chi, ghi_chu, chua_xac_minh,
+id_me, ten_khac
+```
+
+- `ten_khac` ghi tên húy, tên tự, tên thường gọi (ví dụ `húy Tý; tự Bình`), bỏ
+  trống được. Tệp 23 cột chưa có cột này vẫn nhập được.
+- Kiểm tra bằng `npm run validate -- <tệp.csv>`, rồi nhập ở **Sao lưu → Nhập
+  từ tệp CSV**; app hiện màn so sánh để chọn từng thay đổi trước khi lưu.
+- `data/gia-pha-mau.csv` là họ giả "Mẫu" (44 người, 9 đời) dùng cho kiểm thử
+  và chạy thử. Admin nạp được ở **Sao lưu → Nạp dữ liệu mẫu để xem thử**;
+  không nạp khi đã có dữ liệu thật.
+- Git bỏ qua mọi tệp khác trong `data/`, nên có thể để tệp dữ liệu thật ở đó
+  trên máy mà không lo bị commit.
+
+## Đổi tên hoặc hình ảnh
+
+Tên gia phả đặt ở `src/siteTitle.ts`. Tên còn nằm trong ảnh
+`public/images/ui-title-banner.png` (chữ vẽ trong ảnh), `index.html`,
+`public/manifest.json` và `api/remind-gio.ts`. Đổi ảnh hoặc icon thì tăng
+`CACHE_NAME` trong `public/sw.js` để máy đã cài app nhận ảnh mới.
+
+## Tài liệu thêm
+
+| Tệp | Nội dung |
+|---|---|
+| [docs/CAI-DAT-SUPABASE.md](docs/CAI-DAT-SUPABASE.md) | Cài Supabase, mẫu thư đăng nhập, SMTP, đăng nhập Google |
+| [docs/TRIEN-KHAI.md](docs/TRIEN-KHAI.md) | Triển khai lên Vercel, địa chỉ trang, SMTP, nhắc giỗ qua Resend, sao lưu và khôi phục, danh sách kiểm tra |
+| [docs/KIEN-TRUC.md](docs/KIEN-TRUC.md) | Kiến trúc, bảng dữ liệu, phân quyền ở database, hàm máy chủ |
+| [docs/CAP-TAI-KHOAN.md](docs/CAP-TAI-KHOAN.md) | Admin cấp tài khoản tên đăng nhập hoặc email |
+| [docs/TAI-KHOAN-DUNG-CHUNG.md](docs/TAI-KHOAN-DUNG-CHUNG.md) | Tài khoản dùng chung cho con cháu |
+| [docs/HUONG-DAN-TRUONG-CHI.md](docs/HUONG-DAN-TRUONG-CHI.md) | Hướng dẫn dành cho trưởng chi |
+| [docs/QUY-HO.md](docs/QUY-HO.md) | Quỹ họ: cách dùng, bảng quyền, kỹ thuật |
 
 ## Giấy phép
 
-PolyForm Noncommercial License 1.0.0 — xem file `LICENSE`. Miễn phí cho
-mục đích phi thương mại (dòng họ, gia đình, cộng đồng); không dùng để
-kinh doanh, bán lại hay thu phí dịch vụ trên bản này.
+Bản quyền © 2026 Đại tộc Nguyễn Văn.
 
-Bản quyền © 2026 NGUYỄN VĂN HÁN - GIA TỘC HỌ NGUYỄN - Ô CÁCH
+Mã nguồn dùng giấy phép **PolyForm Noncommercial License 1.0.0** (xem
+[LICENSE](LICENSE)): chỉ được dùng cho mục đích phi thương mại; không dùng để
+kinh doanh, bán lại hay thu phí dịch vụ. Ai nhận bản sao mã nguồn, toàn bộ hay
+một phần, cũng phải nhận kèm điều khoản giấy phép và dòng `Required Notice`
+trong tệp `LICENSE`.
 
-## Ủng hộ dự án
-
-App này miễn phí và sẽ luôn miễn phí cho mọi dòng họ. Tác giả là một người đi làm bình thường, dành nhiều tối và cuối tuần để làm ra nó, tác giả chỉ mong con cháu đời sau giữ được cội nguồn.
-
-Tác giả biết ai cũng có lúc khó khăn, chính tác giả cũng vậy. Nhưng tác giả tin cho đi rồi sẽ nhận lại, và gia phả là thứ dòng họ nào cũng nên có.
-
-Nếu app giúp dòng họ anh chị đỡ được công sức, anh chị có thể mời tác giả một ly cà phê. Khoản nào, dù nhỏ, cũng là động lực để tác giả tiếp tục sửa lỗi, thêm tính năng và hỗ trợ các dòng họ khác.
-
-<img src="docs/qr-ung-ho.jpg" alt="Mã QR ủng hộ dự án" width="240">
-
-Vietcombank – 9973987261 – NGUYEN VAN HAN
-
-Không ủng hộ cũng không sao cả. Anh chị dùng app, giới thiệu cho dòng họ khác và báo lỗi giúp tác giả, như vậy là quý lắm rồi. Tác giả xin cảm ơn anh chị.
-
-## Hướng dẫn cài đặt giúp – gói 699k
-
-Không rành công nghệ mà muốn có người hướng dẫn cài đặt giúp và hướng dẫn
-trưởng họ sử dụng? Gói hướng dẫn cài đặt giúp: 699.000đ (chỉ gồm cài đặt;
-nhập liệu phả giấy tính riêng theo số người). Đăng ký tại form [Đăng ký cài đặt Gia phả dòng họ](https://forms.gle/jDpmctYAKMNSrrJ28).
-
-Nếu thấy hữu ích, hãy bấm Star cho repo.
+Phông chữ Barlow trong `public/fonts/` dùng giấy phép SIL Open Font License
+(`public/fonts/OFL-Barlow.txt`).

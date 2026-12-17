@@ -35,7 +35,7 @@ con cháu không phải gõ.
 ## 3. Bật tài khoản dùng chung
 
 1. Đăng nhập bằng tài khoản Admin.
-2. Bấm **Công cụ** (góc trên) → **Tài khoản** → thẻ **Dùng chung**.
+2. Bấm **Tài khoản** trên thanh đỏ → thẻ **Dùng chung**.
 3. Gõ mật khẩu vào ô **Đặt mật khẩu dùng chung** (ít nhất 8 ký tự). Nên
    chọn cụm dễ đọc qua điện thoại nhưng người ngoài khó đoán; không dùng
    tên họ hay năm sinh.
@@ -77,7 +77,7 @@ chi trước khi duyệt.
 
 ## 6. Đổi mật khẩu, tắt tài khoản
 
-Vào **Công cụ → Tài khoản → Dùng chung**:
+Vào **Tài khoản → Dùng chung**:
 
 - **Đổi mật khẩu**: gõ mật khẩu mới rồi bấm **Đổi mật khẩu**. Nếu nghi mật
   khẩu cũ đã lộ ra ngoài, tích thêm **Bắt mọi máy đang dùng mật khẩu cũ

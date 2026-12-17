@@ -9,13 +9,13 @@ chép gia phả. Tài khoản **được duyệt ngay**: người được cấp
 | **Tên đăng nhập + mật khẩu** | Người không dùng email, người lớn tuổi | Mở trang, chọn thẻ **Tên đăng nhập**, gõ tên và mật khẩu Admin đã báo |
 | **Email** | Người quen dùng Gmail, email | Mở trang, chọn thẻ **Email** (hoặc bấm **Đăng nhập bằng Google**), dùng đúng email Admin đã nhập; không có mật khẩu |
 
-Cách cũ vẫn dùng song song: con cháu tự đăng nhập bằng Google hoặc email rồi
-chờ Admin, trưởng chi duyệt; con cháu vào bằng mật khẩu dùng chung
+Các cách khác vẫn dùng song song: con cháu tự đăng nhập bằng Google hoặc
+email rồi chờ Admin, trưởng chi duyệt; hoặc vào bằng mật khẩu dùng chung
 (`docs/TAI-KHOAN-DUNG-CHUNG.md`).
 
 ## 1. Cần có trước
 
-1. Database đã chạy `supabase/schema.sql` bản mới nhất, rồi chạy lại
+1. Database đã chạy `supabase/schema.sql` bản mới nhất, rồi
    `supabase/migrations/101_quy_ho.sql` (SQL Editor → dán toàn bộ tệp → Run).
    Chạy lại không mất dữ liệu.
 2. Trên Vercel đã đặt `SUPABASE_URL` và `SUPABASE_SERVICE_ROLE_KEY` (giống
@@ -26,7 +26,7 @@ chờ Admin, trưởng chi duyệt; con cháu vào bằng mật khẩu dùng chu
 ## 2. Cấp tài khoản
 
 1. Đăng nhập bằng tài khoản Admin.
-2. Bấm **Công cụ** → **Tài khoản** → thẻ **Cấp tài khoản**.
+2. Bấm **Tài khoản** trên thanh đỏ → thẻ **Cấp tài khoản**.
 3. Chọn **Cách đăng nhập**.
 4. (Không bắt buộc) **Gắn với người trên cây**: gõ tên không dấu để tìm. Ô họ
    tên đang trống thì app điền sẵn theo tên trên cây.
@@ -103,7 +103,8 @@ ví dụ `tk.chi2.bay@giapha.example.vn`. Người dùng không bao giờ thấy
 email này. App tạo người dùng với `email_confirm: true` nên Supabase không gửi
 thư nào tới địa chỉ đó.
 
-- Tên miền lấy theo `SITE_URL`, rồi tên miền chính của dự án Vercel. Muốn
+- Tên miền lấy theo `SITE_URL`, rồi tên miền chính của dự án Vercel, rồi tên
+  miền của trang đang gọi (bỏ `www.`). Muốn
   dùng tên miền khác (ví dụ Supabase không nhận tên miền của trang), đặt biến
   phía máy chủ `LOGIN_NAME_EMAIL_DOMAIN` trên Vercel rồi triển khai lại. Đổi
   biến này không ảnh hưởng các tài khoản đã cấp.

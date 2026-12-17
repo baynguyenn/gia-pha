@@ -4,14 +4,12 @@ Nút **Quỹ họ** trên thanh đỏ. App chỉ **ghi sổ**: ai phải đóng,
 chi vào việc gì, ai ghi, lúc nào. App không giữ tiền, không tự đọc tài khoản
 ngân hàng (thủ quỹ dán sao kê vào để đối chiếu).
 
-| Giai đoạn | Nội dung |
+| Phần | Nội dung |
 |---|---|
-| 1 | Đợt thu, danh sách phải thu tự sinh từ cây, trưởng chi ghi thu, in và nhắn tin theo chi |
-| 2 | Phiếu chi, tồn quỹ chuyển đợt sau, báo cáo thu chi, bảng vàng công đức, công bố, thủ quỹ |
-| 3 | Tài khoản nhận tiền, mã QR chuyển khoản (VietQR) có mã riêng từng người, ghi hàng loạt từ sao kê |
-| 4 | Thành viên tự báo "đã chuyển / đã đưa tiền", trưởng chi hoặc thủ quỹ xác nhận |
-
-Trạng thái: code và test xong (17/12/2026), **chưa chạy trên Supabase thật**.
+| Thu | Đợt thu, danh sách phải thu tự sinh từ cây, trưởng chi ghi thu, in và nhắn tin theo chi |
+| Chi và báo cáo | Phiếu chi, tồn quỹ chuyển đợt sau, báo cáo thu chi, bảng vàng công đức, công bố, thủ quỹ |
+| Chuyển khoản | Tài khoản nhận tiền, mã QR chuyển khoản (VietQR) có mã riêng từng người, ghi hàng loạt từ sao kê |
+| Tự báo đã đóng | Thành viên báo "đã chuyển / đã đưa tiền", trưởng chi hoặc thủ quỹ xác nhận |
 
 ## 1. Cài lên Supabase
 
@@ -19,9 +17,8 @@ SQL Editor, chạy `supabase/migrations/101_quy_ho.sql` **sau**
 `supabase/schema.sql`. Chạy lại nhiều lần vẫn an toàn; chạy lại `schema.sql`
 không mất dữ liệu quỹ (nhưng phải chạy lại 101 sau nó).
 
-Đã chạy bản 101 của giai đoạn 1: chạy lại file 101 mới là đủ. File tự thêm
-bảng, cột mới, cấp mã chuyển khoản cho các đợt cũ (theo thứ tự tạo) và số thứ
-tự cho từng người trong đợt; số liệu cũ giữ nguyên.
+Khi tệp 101 có bản mới, chạy lại là đủ: tệp tự thêm bảng, cột mới và điền
+các giá trị còn thiếu cho đợt cũ; số liệu cũ giữ nguyên.
 
 Chưa chạy file 101 thì màn Quỹ họ báo "Máy chủ chưa cài sổ quỹ".
 
@@ -124,7 +121,7 @@ Bảng **theo chi** có hai nút:
   / chưa đóng, người chưa đóng kèm mã chuyển khoản (`ND: GH27 0042`). Sửa được
   trước khi chép.
 
-## 7. Chuyển khoản bằng mã QR (giai đoạn 3)
+## 7. Chuyển khoản bằng mã QR
 
 Khi quỹ đã có tài khoản nhận tiền:
 
@@ -137,7 +134,7 @@ Khi quỹ đã có tài khoản nhận tiền:
 - Người chuyển giữ nguyên nội dung thì lúc đối chiếu sao kê app tự nhận ra
   người đó.
 
-## 8. Ghi từ sao kê ngân hàng (giai đoạn 3)
+## 8. Ghi từ sao kê ngân hàng
 
 Tab **Sao kê** (Admin, thủ quỹ; đợt đang mở):
 
@@ -169,7 +166,7 @@ Người ngoài cây chuyển công đức (không có mã): ghi tay bằng **Gh
 - **Thủ quỹ**: bật / tắt cho từng tài khoản đang hoạt động. Có thể có nhiều
   thủ quỹ. Khóa tài khoản thì người đó mất quyền thủ quỹ theo.
 
-## 10. Chi tiêu, tồn quỹ, báo cáo (giai đoạn 2)
+## 10. Chi tiêu, tồn quỹ, báo cáo
 
 - Tab **Chi tiêu**: Admin, thủ quỹ ghi **phiếu chi** (hạng mục: lễ vật, cỗ,
   thuê rạp loa xe, tu bổ, hiếu hỷ, khuyến học, khác; nội dung, số tiền, tiền
@@ -190,7 +187,7 @@ Người ngoài cây chuyển công đức (không có mã): ghi tay bằng **Gh
   chốt. Công bố không lộ danh sách ai chưa đóng: thành viên chỉ thấy số tổng
   theo chi.
 
-## 11. Thành viên tự báo đã đóng (giai đoạn 4)
+## 11. Thành viên tự báo đã đóng
 
 - Thành viên bấm **Báo đã đóng** ở người trong nhà (mình, bố, chồng, con): số
   tiền (mặc định số còn thiếu), chuyển khoản / tiền mặt, ngày, ghi chú. Lần
@@ -212,7 +209,7 @@ Người ngoài cây chuyển công đức (không có mã): ghi tay bằng **Gh
 - Tự đọc giao dịch từ ngân hàng (cần dịch vụ trả phí hoặc webhook ngân hàng);
   hiện thủ quỹ dán sao kê.
 - Nhắc đóng tự động (Zalo / email); hiện chép tin nhắn gửi tay.
-- Sổ quỹ không chạy ở chế độ dữ liệu mẫu trên máy (cần Supabase).
+- Sổ quỹ không có trong Bản chạy thử trên máy (cần Supabase).
 
 ## 13. Kỹ thuật
 
@@ -220,12 +217,12 @@ Người ngoài cây chuyển công đức (không có mã): ghi tay bằng **Gh
 |---|---|
 | Database | `supabase/migrations/101_quy_ho.sql`: bảng `quy_dot`, `quy_phai_thu`, `quy_phieu_thu`, `quy_phieu_chi`, `quy_bao_dong`, `quy_cai_dat` (một dòng), `quy_thu_quy`, `quy_nhat_ky` |
 | RPC đợt, thu | `quy_ds_dot`, `quy_xem_dot`, `quy_luu_dot`, `quy_lap_danh_sach`, `quy_chot_dot`, `quy_xoa_dot`, `quy_sua_dong`, `quy_them_nguoi`, `quy_bo_dong`, `quy_ghi_thu`, `quy_huy_phieu`, `quy_nhat_ky_dot` |
-| RPC giai đoạn 2–4 | `quy_ghi_chi`, `quy_huy_chi`, `quy_cong_bo`, `quy_lay_cai_dat`, `quy_luu_cai_dat`, `quy_ds_tai_khoan`, `quy_dat_thu_quy`, `quy_ghi_sao_ke`, `quy_bao_dong`, `quy_rut_bao`, `quy_xu_ly_bao` |
+| RPC chi, cài đặt, sao kê, báo đóng | `quy_ghi_chi`, `quy_huy_chi`, `quy_cong_bo`, `quy_lay_cai_dat`, `quy_luu_cai_dat`, `quy_ds_tai_khoan`, `quy_dat_thu_quy`, `quy_ghi_sao_ke`, `quy_bao_dong`, `quy_rut_bao`, `quy_xu_ly_bao` |
 | Gọi RPC | `src/lib/quyHo.ts` |
 | Hàm thuần | `src/utils/quyHo.ts` (trạng thái, tiền, lọc, tin nhắn, trang in, báo cáo, bảng vàng), `src/utils/vietQr.ts` (chuỗi VietQR, danh sách ngân hàng, đọc mã từ nội dung), `src/utils/qrSvg.ts` (vẽ QR thành SVG), `src/utils/saoKe.ts` (đọc, ghép sao kê) |
 | Giao diện | `src/components/QuyHoModal.tsx` (màn chính, nút trong `src/App.tsx`), `src/components/quy/` (`ChiTieuTab`, `BaoCaoTab`, `CaiDatQuy`, `QrChuyenKhoan`, `BaoDongPanel`, `ChoXacNhanTab`, `SaoKeTab`, `ui`) |
 | Thư viện thêm | `qrcode-generator` (MIT, không phụ thuộc gói khác) để vẽ mã QR |
-| Test | `scripts/test-quy-ho.mjs` (200 kiểm tra trên PGlite: quyền, cách tính, chốt, thủ quỹ, phiếu chi, tồn quỹ, công bố, bảng vàng, sao kê, báo đóng, chạy lại và nâng từ bản 101 cũ), `scripts/test-quy-ho-client.ts` (66), `scripts/test-vietqr-saoke.ts` (81) |
+| Test | `scripts/test-quy-ho.mjs` (trên PGlite: quyền, cách tính, chốt, thủ quỹ, phiếu chi, tồn quỹ, công bố, bảng vàng, sao kê, báo đóng, chạy lại tệp 101), `scripts/test-quy-ho-client.ts`, `scripts/test-vietqr-saoke.ts` |
 
 Tiền lưu số nguyên đồng (`bigint`), tối đa 1 tỷ một phiếu. Phiếu thu, phiếu
 chi có số thứ tự riêng (`so_phieu`) để đọc cho nhau ("phiếu số 12").

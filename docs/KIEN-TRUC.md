@@ -1,0 +1,150 @@
+# Kiến trúc và phân quyền
+
+Tài liệu kỹ thuật cho người bảo trì: dữ liệu nằm ở đâu, quyền được kiểm ở đâu,
+các luồng chính chạy thế nào. Cách cài đặt và sử dụng xem `README.md` và các
+tệp khác trong `docs/`.
+
+## 1. Tổng quan
+
+| Phần | Vai trò |
+|---|---|
+| Trình duyệt (`src/`) | App React. Đọc, ghi thẳng tới Supabase bằng khóa anon và phiên đăng nhập của người dùng. Ẩn, hiện nút theo vai trò chỉ để dễ dùng; quyền thật do database quyết định |
+| Supabase | Postgres (bảng, hàm, quy tắc quyền trong `supabase/schema.sql` và `supabase/migrations/101_quy_ho.sql`), Auth (email, Google, mật khẩu), Storage (kho `gia-pha-media`), Realtime (bảng `accounts`) |
+| Vercel | Phục vụ trang tĩnh (`dist/`) và các hàm trong `api/` dùng khóa `service_role` cho những việc trình duyệt không được làm |
+| GitHub Actions | Kiểm thử mỗi lần đẩy code, sao lưu database hằng tuần |
+
+Chưa đặt `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` thì app mở ở **Bản chạy
+thử**: dữ liệu chỉ lưu trong trình duyệt, không có Quỹ họ.
+
+## 2. Bảng dữ liệu chính
+
+| Bảng | Nội dung |
+|---|---|
+| `members` | Người trên cây: 24 cột dữ liệu (như tệp CSV) và các cột xác nhận, phiên bản |
+| `pending_requests` | Đề xuất sửa, thêm người đang chờ duyệt |
+| `member_changes` | Nhật ký sửa: mỗi ô đổi một dòng, do trigger ghi, app chỉ đọc |
+| `member_confirmations` | Các lượt xác nhận "Đúng / Sai" |
+| `member_media`, `member_stories` | Ảnh đại diện, ảnh tư liệu, ghi âm; ký ức và lời kể |
+| `accounts` | Mỗi người đăng nhập một dòng: vai trò, trạng thái, gốc chi, người trên cây |
+| `app_settings` | Một dòng `default`: email nhận nhắc giỗ, số ngày nhắc, tên họ, câu đối trên bản in |
+| `print_editions`, `exports` | Lịch sử ấn bản in, lịch sử xuất tệp |
+| `gio_reminder_log` | Các mốc nhắc giỗ đã gửi email (chỉ khóa service đọc, ghi) |
+| `quy_*` | Sổ quỹ họ (tệp 101), xem [QUY-HO.md](QUY-HO.md) |
+
+## 3. Tài khoản, vai trò, phạm vi chi
+
+- Mỗi người đăng nhập lần đầu được trigger `on_auth_user_created_account`
+  tạo một dòng `accounts` ở trạng thái `cho_duyet`.
+- `accounts.role`: `member` | `truong_chi` | `admin`. `accounts.status`:
+  `cho_duyet` | `hoat_dong` | `khoa`. Hàm `my_role()` chỉ trả vai trò khi
+  tài khoản đang hoạt động; chờ duyệt hoặc bị khóa thì không đọc, ghi được gì.
+- **Chi** = một người gốc, con cháu của người đó (qua `id_bo`, và `id_me` với
+  con nối theo mẹ) cùng vợ, chồng của họ (qua `id_chong`). Một trưởng chi có
+  thể giữ nhiều gốc (`branch_roots`). Database tính bằng
+  `branch_member_ids()`, `in_my_branch()`, `request_in_my_branch()`; trình
+  duyệt tính lại cùng quy tắc ở `src/utils/branchScope.ts` chỉ để ẩn, hiện nút.
+- Duyệt và đổi vai trò đi qua hàm `approve_account`, `set_account_role`,
+  `set_account_status`. Trưởng chi chỉ duyệt người vào chi mình ở vai trò
+  Thành viên và chỉ khóa được Thành viên trong chi. Luôn phải còn ít nhất một
+  Admin đang hoạt động.
+- Họ tên chỉ tự sửa được khi đang chờ duyệt (`update_my_intro`); đã duyệt rồi
+  thì không tự đổi, để tránh mạo danh trong nhật ký.
+- `bootstrap_admin(email)` chỉ chạy được từ SQL Editor hoặc bằng khóa service,
+  dùng để tạo Admin đầu tiên.
+
+Hai loại tài khoản đặc biệt:
+
+- **Dùng chung** (`accounts.dung_chung`, cả họ tối đa một): Admin tạo, đổi mật
+  khẩu, tắt qua `api/shared-account.ts`. Màn đăng nhập hỏi email của tài khoản
+  này bằng `shared_login_email()`. Xem [TAI-KHOAN-DUNG-CHUNG.md](TAI-KHOAN-DUNG-CHUNG.md).
+- **Tên đăng nhập** (`accounts.ten_dang_nhap`): mang email kỹ thuật
+  `tk.<tên>@<tên miền>`; tạo qua `api/provision-account.ts` rồi hàm
+  `provision_account()` (chỉ khóa service gọi được). Xem
+  [CAP-TAI-KHOAN.md](CAP-TAI-KHOAN.md).
+
+Bảng `accounts` được theo dõi qua Realtime: được duyệt, bị khóa hay đổi vai
+trò thì giao diện đổi theo ngay, không cần tải lại trang.
+
+## 4. Ghi dữ liệu gia phả
+
+- **Cổng phạm vi** `members_scope_guard` (trigger trước mỗi lần ghi
+  `members`): mọi đường ghi đều đi qua, gồm `save_members`, `approve_request`,
+  `confirm_member`, `set_child_mother` và ghi thẳng bảng.
+  - Admin: tự do.
+  - Trưởng chi: chỉ người trong chi; quan hệ mới phải trỏ vào người trong chi;
+    không xóa người, không tách người khỏi cây (bỏ trống ô bố).
+  - Thành viên: không ghi thẳng, mọi thay đổi phải gửi đề xuất; riêng các cột
+    xác nhận thông tin thì được ghi.
+- `members_delete_guard` chặn xóa người khi còn người khác trỏ tới.
+- **Nhật ký**: trigger `members_log_change` ghi từng ô đổi vào
+  `member_changes`, kèm tài khoản thật (`actor_user_id`) bên cạnh tên hiển
+  thị. Admin khôi phục từng giá trị từ màn Lịch sử thay đổi.
+- **Đề xuất**: trigger `pending_requests_guard` ép người gửi là tài khoản đang
+  đăng nhập, trạng thái ban đầu `PENDING` và chỉ cho đổi sang `APPROVED` hoặc
+  `REJECTED`; mỗi tài khoản tối đa 300 đề xuất đang chờ.
+- **Duyệt**: `approve_request(id, rows)` ghi người và đổi trạng thái đề xuất
+  trong cùng một giao dịch. Ô nào trên hồ sơ đã đổi sau lúc gửi đề xuất thì
+  màn duyệt bắt chọn giữ giá trị hiện tại hay dùng giá trị đề xuất.
+
+## 5. Số điện thoại và địa chỉ
+
+Đây là dữ liệu cá nhân theo Luật Bảo vệ dữ liệu cá nhân (hiệu lực
+01/01/2026), nên chặn ngay ở database:
+
+- Vai trò `authenticated` không có quyền đọc hai cột `so_dien_thoai`,
+  `dia_chi` của `members`. App đọc qua `member_contacts()`, hàm này lọc bằng
+  `can_see_contact()`: chính người đó, trưởng chi (người trong chi) và Admin.
+  Tài khoản dùng chung không thấy của ai.
+- Nhật ký sửa chỉ trả dòng số điện thoại, địa chỉ cho người được xem.
+- `save_members` giữ giá trị đang lưu khi dòng gửi lên không có hai cột này.
+- Trang xác nhận theo chi (`/xac-nhan/<id>`) không hiện hai cột này.
+
+## 6. Ảnh và ghi âm
+
+Kho `gia-pha-media` riêng tư, mỗi tệp tối đa 25 MB, nhận ảnh, âm thanh, video
+`webm` và `mp4`. Tài khoản đã duyệt được đọc; Admin tải lên mọi nơi; Thành
+viên (trừ tài khoản dùng chung) chỉ tải vào thư mục `avatars/`. Ảnh được nén ở
+trình duyệt trước khi tải lên: ảnh đại diện 512 px, ảnh tư liệu 1600 px
+(`src/utils/media.ts`).
+
+## 7. Hàm máy chủ trên Vercel
+
+| Đường dẫn | Ai gọi | Việc |
+|---|---|---|
+| `/api/keep-alive` | Cron 00:00 UTC | Đọc một dòng `app_settings` để Supabase gói Free không tự tạm dừng |
+| `/api/remind-gio` | Cron 01:00 UTC | Gửi một thư nhắc giỗ qua Resend tới email Admin đặt, ở các mốc N ngày (mặc định 7), 3, 1 ngày trước và sáng ngày giỗ; ghi mốc đã gửi vào `gio_reminder_log`, lỡ ngày thì nhắc bù |
+| `/api/shared-account` | Admin (kèm phiên đăng nhập) | Tạo, đổi mật khẩu, tắt tài khoản dùng chung |
+| `/api/provision-account` | Admin (kèm phiên đăng nhập) | Cấp tài khoản, đặt lại mật khẩu |
+
+Hai hàm cron cần `CRON_SECRET`: `remind-gio` không chạy nếu thiếu, `keep-alive`
+vẫn chạy nhưng để ngỏ. Hai hàm còn lại kiểm người gọi là Admin đang hoạt động.
+Tệp `api/_*.ts` là phần dùng chung, không phải đường dẫn gọi được.
+`api/_lunar.ts` là bản sao của `src/utils/lunar.ts`: sửa một bên thì sửa cả
+bên kia.
+
+## 8. Quỹ họ
+
+Tệp `supabase/migrations/101_quy_ho.sql`, chạy sau `schema.sql`. Mọi bảng
+`quy_*` bật RLS và không cấp quyền trực tiếp cho ai; app chỉ đi qua các hàm
+`quy_*`, mỗi hàm tự kiểm quyền theo vai trò, chi và thủ quỹ. Chi tiết:
+[QUY-HO.md](QUY-HO.md).
+
+## 9. Âm lịch, bản in
+
+- Âm lịch tính theo thuật toán của Hồ Ngọc Đức (`src/utils/lunar.ts`). Ngày
+  giỗ âm do người dùng gõ tự do ("15/7", "rằm tháng 7", "mùng 5 tháng
+  Giêng"…); ngày 30 của tháng thiếu dời về 29.
+- Bản in khổ 120×240 cm vẽ bằng canvas (`src/utils/printExport.ts`,
+  `posterLayout.ts`, `posterRowLayout.ts`). Cây không vừa khổ dù đã dùng cỡ
+  chữ nhỏ nhất thì báo lỗi nói rõ vượt chiều nào; khi đó in theo chi hoặc
+  theo đời.
+
+## 10. Kiểm thử
+
+`npm test` chạy mọi `scripts/test-*.mjs` và `scripts/test-*.ts` (tệp `.ts`
+được đóng gói bằng esbuild rồi chạy bằng Node). Test database dùng PGlite
+(Postgres chạy trong Node) qua `scripts/pg-harness.mjs`, có giả lập
+`auth.uid()`, `auth.jwt()`, `auth.users` và kho ảnh, nên không cần Supabase
+thật. Phần chỉ có trên Supabase thật (gửi thư đăng nhập, Google, Realtime,
+Storage) cần thử trên project thật sau khi triển khai (`docs/TRIEN-KHAI.md`
+mục H).
