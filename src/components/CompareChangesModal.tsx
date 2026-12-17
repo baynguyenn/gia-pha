@@ -3,7 +3,6 @@ import { AlertTriangle, CheckCircle2, GitCompareArrows, ShieldAlert, X } from 'l
 import { Member, MemberChange } from '../types/genealogy';
 import { applySelectedDiff, buildMemberDiff, SelectedWritePlan } from '../utils/diffCompare';
 import { changeSourceLabel, formatChangeValue } from '../utils/changeLog';
-import { PasswordInput } from './PasswordInput';
 import { newBlockingIssues } from '../utils/dataRules.mjs';
 import { DataRuleGate, allBypassed, bypassNoteFromReasons } from './DataRuleGate';
 
@@ -93,9 +92,11 @@ export const CompareChangesModal: React.FC<CompareChangesModalProps> = ({
   const selectedCells = diff.cells.filter((c) => selected.has(c.key));
   const selectedRegression = selectedCells.filter((c) => c.regression);
   const unackedRegression = selectedRegression.filter((c) => !regressionAck.has(c.key));
+  // Thay toàn bộ dữ liệu: phải là Admin đang đăng nhập VÀ gõ đúng chữ THAY
+  // (chặn bấm nhầm; mật khẩu không gõ lại ở đây vì phiên Admin đã xác thực).
   const passwordOk =
     !requireAdminPassword ||
-    (onVerifyAdminPassword?.() ?? false);
+    ((onVerifyAdminPassword?.() ?? false) && adminPassword.trim().toLocaleUpperCase('vi-VN') === 'THAY');
   // Mục 3: lỗi mức Chặn mới phát sinh từ các ô đang giữ khóa nút Lưu,
   // trừ khi Admin điền lý do bỏ qua từng trường hợp.
   const selectedPlan = applySelectedDiff(current, proposed, diff, selected);
@@ -142,7 +143,7 @@ export const CompareChangesModal: React.FC<CompareChangesModalProps> = ({
       }
       await onConfirm(plan);
     } catch (err: any) {
-      setError(err?.message || 'Không lưu được. Vui lòng thử lại.');
+      setError(err?.message || 'Chưa lưu được. Vui lòng thử lại.');
       setBusy(false);
     }
   };
@@ -198,8 +199,8 @@ export const CompareChangesModal: React.FC<CompareChangesModalProps> = ({
           )}
           {!historyAvailable && diff.totalChanges > 0 && (
             <p className="mt-1.5 text-amber-800 inline-flex items-center gap-1">
-              <AlertTriangle className="w-3.5 h-3.5" /> Nhật ký sửa chưa đọc được nên chưa gắn cờ
-              Lùi phiên bản — hãy soát kỹ từng dòng.
+              <AlertTriangle className="w-3.5 h-3.5" /> Chưa đọc được lịch sử thay đổi nên chưa gắn được
+              cờ "Lùi phiên bản". Hãy soát kỹ từng dòng.
             </p>
           )}
           {mode === 'replaceAll' && diff.deletedPeople > 0 && (
@@ -315,17 +316,20 @@ export const CompareChangesModal: React.FC<CompareChangesModalProps> = ({
         <div className="px-5 py-3.5 bg-white border-t border-stone-200 space-y-2.5 text-xs shrink-0">
           {requireAdminPassword && diff.totalChanges > 0 && (
             <div>
-              <label className="block font-bold text-red-800 mb-1">
-                Thay toàn bộ: nhập lại mật khẩu Admin để xác nhận
+              <label className="block font-bold text-red-800 mb-1" htmlFor="ss-go-thay">
+                Bạn đang thay TOÀN BỘ dữ liệu gia phả bằng tệp vừa chọn. Gõ chữ THAY vào ô dưới để
+                xác nhận.
               </label>
-              <PasswordInput
+              <input
+                id="ss-go-thay"
+                type="text"
+                autoComplete="off"
+                autoCapitalize="characters"
                 value={adminPassword}
-                onChange={setAdminPassword}
-                placeholder="Mật khẩu Admin..."
+                onChange={(e) => setAdminPassword(e.target.value)}
+                placeholder="THAY"
+                className="w-40 px-3 py-2 border border-red-300 rounded-lg bg-white font-bold tracking-widest text-base"
               />
-              {adminPassword.length > 0 && !passwordOk && (
-                <p className="text-red-700 font-semibold mt-1">Mật khẩu Admin chưa đúng.</p>
-              )}
             </div>
           )}
           <label className="flex items-start gap-2 font-semibold text-stone-800 cursor-pointer">
@@ -356,7 +360,7 @@ export const CompareChangesModal: React.FC<CompareChangesModalProps> = ({
               disabled={busy}
               className="px-4 py-2 rounded-xl border border-stone-300 font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer"
             >
-              Hủy — không ghi gì
+              Hủy, không lưu gì
             </button>
             <button
               type="button"
@@ -364,7 +368,7 @@ export const CompareChangesModal: React.FC<CompareChangesModalProps> = ({
               disabled={!canSave}
               className="px-4 py-2 rounded-xl bg-red-800 hover:bg-red-900 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold cursor-pointer"
             >
-              {busy ? 'Đang lưu...' : `Lưu ${selectedCells.length} thay đổi đã giữ`}
+              {busy ? 'Đang lưu…' : `Lưu ${selectedCells.length} thay đổi đã chọn`}
             </button>
           </div>
         </div>

@@ -3,57 +3,87 @@
 // Supabase gói Free tự tạm dừng project sau khoảng 7 ngày không có truy cập.
 // Endpoint này được Cron máy chủ triển khai gọi mỗi ngày (xem vercel.json),
 // chỉ đọc 1 dòng nhỏ trong bảng app_settings để database có hoạt động.
-// Chạy độc lập với nhắc giỗ: không cần RESEND_API_KEY, không gửi email.
+// Chạy độc lập với nhắc giỗ: không cần RESEND_API_KEY, không gửi email,
+// không trả về dữ liệu nào của gia phả.
 //
 // Biến môi trường (Production):
-//   SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY   nên đặt (biến server, không
-//       tiền tố VITE_). Chưa đặt thì dùng VITE_SUPABASE_URL +
-//       VITE_SUPABASE_ANON_KEY: RLS trả về rỗng nhưng truy vấn vẫn chạy trên
-//       database, vẫn đủ để giữ project hoạt động.
-//   CRON_SECRET   (tùy chọn; máy chủ triển khai tự gửi kèm Authorization khi có)
+//   SUPABASE_URL (hoặc VITE_SUPABASE_URL) + SUPABASE_SERVICE_ROLE_KEY
+//       BẮT BUỘC có SUPABASE_SERVICE_ROLE_KEY (biến server, không tiền tố
+//       VITE_). Không dùng được VITE_SUPABASE_ANON_KEY: schema đã thu hồi mọi
+//       quyền của vai trò anon nên truy vấn bằng khóa anon bị từ chối, coi như
+//       không có hoạt động nào và project vẫn có thể bị tạm dừng.
+//   CRON_SECRET   (tùy chọn) Đã đặt thì bắt buộc có Authorization: Bearer
+//       <CRON_SECRET> (Cron của Vercel tự gửi kèm). Chưa đặt thì endpoint này
+//       vẫn mở để việc giữ Supabase hoạt động không bị dừng — khác với
+//       api/remind-gio.ts (chưa đặt CRON_SECRET là khóa hẳn).
 
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json; charset=utf-8' },
-  });
-}
+import { cronSecret, hasCronBearer, json, unauthorized } from './_cron.js';
 
-export async function GET(req: Request): Promise<Response> {
-  const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret) {
-    const auth = req.headers.get('authorization') || '';
-    if (auth !== `Bearer ${cronSecret}`) {
-      return json({ error: 'unauthorized' }, 401);
-    }
+export async function GET(request: Request): Promise<Response> {
+  const secret = cronSecret();
+  if (secret && !hasCronBearer(request, secret)) {
+    return unauthorized();
   }
 
   const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '')
     .trim()
-    .replace(/\/$/, '');
-  const supabaseKey = (
-    process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.VITE_SUPABASE_ANON_KEY ||
-    ''
-  ).trim();
-  if (!supabaseUrl || !supabaseKey) {
-    console.error('keep-alive: thiếu SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY (hoặc VITE_SUPABASE_URL/VITE_SUPABASE_ANON_KEY)');
-    return json({ error: 'Thiếu biến môi trường Supabase trên máy chủ triển khai' }, 500);
+    .replace(/\/+$/, '');
+  const serviceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (!supabaseUrl) {
+    console.error('keep-alive: thiếu SUPABASE_URL (hoặc VITE_SUPABASE_URL)');
+    return json(
+      {
+        ok: false,
+        error: 'thieu-supabase-url',
+        message: 'Thiếu biến môi trường SUPABASE_URL trên máy chủ triển khai.',
+      },
+      500,
+    );
+  }
+  if (!serviceKey) {
+    const onlyAnon = Boolean((process.env.VITE_SUPABASE_ANON_KEY || '').trim());
+    console.error('keep-alive: thiếu SUPABASE_SERVICE_ROLE_KEY');
+    return json(
+      {
+        ok: false,
+        error: 'thieu-service-role-key',
+        message:
+          'Thiếu biến môi trường SUPABASE_SERVICE_ROLE_KEY trên máy chủ triển khai (biến server, không tiền tố VITE_). ' +
+          (onlyAnon
+            ? 'Khóa VITE_SUPABASE_ANON_KEY đang có không dùng thay được: vai trò anon đã bị thu hồi mọi quyền nên Supabase từ chối truy vấn. '
+            : '') +
+          'Hãy đặt biến này rồi triển khai lại.',
+      },
+      500,
+    );
   }
 
   const startedAt = new Date().toISOString();
   try {
+    // Truy vấn rẻ nhất có thể: 1 cột khóa chính, 1 dòng.
     const res = await fetch(`${supabaseUrl}/rest/v1/app_settings?select=id&limit=1`, {
-      headers: { apikey: supabaseKey, Authorization: `Bearer ${supabaseKey}` },
+      headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
     });
+    await res.text().catch(() => '');
     if (!res.ok) {
       console.error(`keep-alive: Supabase trả mã ${res.status}`);
-      return json({ ok: false, status: res.status, at: startedAt }, 502);
+      return json(
+        {
+          ok: false,
+          status: res.status,
+          at: startedAt,
+          message:
+            'Supabase từ chối truy vấn giữ hoạt động. Kiểm tra SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY.',
+        },
+        502,
+      );
     }
-    await res.text();
     return json({ ok: true, status: res.status, at: startedAt });
   } catch (err: unknown) {
     console.error('keep-alive: không gọi được Supabase', err);
-    return json({ ok: false, error: err instanceof Error ? err.message : 'lỗi không rõ', at: startedAt }, 502);
+    return json(
+      { ok: false, at: startedAt, message: 'Không gọi được Supabase (lỗi mạng hoặc sai SUPABASE_URL).' },
+      502,
+    );
   }
 }

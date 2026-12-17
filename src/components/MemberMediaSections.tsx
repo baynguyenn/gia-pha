@@ -15,6 +15,8 @@ import type { Member, MemberMedia, MemberStory, UserRole } from '../types/geneal
 interface Props {
   member: Member;
   role: UserRole;
+  /** Chỉ xem (tài khoản dùng chung): không hiện nút tải / đổi ảnh đại diện. */
+  readOnly?: boolean;
   /** Toàn bộ media của người này (avatar + photo). */
   media: MemberMedia[];
   stories: MemberStory[];
@@ -53,9 +55,9 @@ export function MemberMediaSections(props: Props) {
     if (!isAdmin) return null;
     return (
       <div className="rounded-xl border border-dashed border-amber-400 bg-amber-50 p-3 text-xs text-amber-900">
-        Ảnh đại diện, kho ảnh, ký ức &amp; lời kể chưa bật trên Supabase. Admin chạy lại file{' '}
-        <span className="font-mono">supabase/schema.sql</span> trong SQL Editor rồi tải lại trang là
-        dùng được.
+        Phần ảnh đại diện, kho ảnh, ký ức và lời kể chưa bật trên máy chủ. Admin chạy lại tệp{' '}
+        <span className="font-mono">supabase/schema.sql</span> trong SQL Editor của Supabase rồi tải
+        lại trang là dùng được.
       </div>
     );
   }
@@ -63,7 +65,7 @@ export function MemberMediaSections(props: Props) {
   return (
     <>
       {mediaAvailable && (
-        <PhotoSection {...props} isAdmin={isAdmin} canEditAvatar={role !== 'guest'} avatar={avatar} photos={photos} />
+        <PhotoSection {...props} isAdmin={isAdmin} canEditAvatar={role !== 'guest' && !props.readOnly} avatar={avatar} photos={photos} />
       )}
       {storiesAvailable && <StorySection {...props} isAdmin={isAdmin} stories={stories} />}
     </>

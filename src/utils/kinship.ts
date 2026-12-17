@@ -115,7 +115,7 @@ function bloodTerm(p: Member, q: Member, ctx: Ctx): Term {
     return {
       name: N.notConnected,
       why: broken
-        ? `đường nối bị đứt ở ${broken.ho_ten} (mã bố/mẹ "${broken.id_bo}" không có trong gia phả), cần Admin nối lại.`
+        ? `đường nối bị đứt ở ${broken.ho_ten}: người bố (hoặc mẹ) đã nối không còn trong gia phả, cần Admin nối lại.`
         : 'chưa tìm thấy tổ chung của hai người.',
     };
   }

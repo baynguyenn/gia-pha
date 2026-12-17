@@ -14,6 +14,8 @@ và cả Admin để biết trưởng chi làm được gì.
 | Duyệt đề xuất của con cháu trong chi | có | không | mọi đề xuất |
 | Duyệt người xin vào chi mình | có | không | mọi người |
 | Khóa tài khoản Thành viên trong chi | có | không | mọi tài khoản |
+| Ghi thu tiền giỗ họ (Quỹ họ) | người trong chi | không (xem nhà mình, báo đã đóng) | mọi người |
+| Xác nhận thành viên báo đã đóng | người trong chi | không | mọi người |
 | Xóa người khỏi cây, tách người khỏi cây | không | không | có |
 | Giao vai trò, chọn gốc chi | không | không | có |
 
@@ -54,11 +56,13 @@ Muốn chặn một con cháu trong chi (ví dụ máy bị mất): thẻ **Đan
 Con cháu sửa thông tin bằng cách gửi đề xuất. Nút **Duyệt** trên thanh đỏ hiện
 số đề xuất đang chờ trong chi của bạn.
 
-1. Bấm **Duyệt**. Mỗi đề xuất ghi người gửi (theo tài khoản, không giả được),
-   ghi chú nguồn tin, và từng ô thay đổi: giá trị cũ → giá trị mới.
-2. Ô có nền vàng **xung đột** nghĩa là hồ sơ đã bị sửa sau khi người đó gửi
-   đề xuất. Chọn **Giữ giá trị hiện tại** hoặc **Ghi đè bằng đề xuất mới**.
-   Đề xuất có nhãn "Hồ sơ đã sửa sau khi đề xuất" cần xem kỹ hơn.
+1. Bấm **Duyệt**. Mỗi đề xuất ghi người gửi, ghi chú nguồn tin, và từng ô
+   thay đổi: lúc gửi đang ghi gì → đề xuất đổi thành gì. Đề xuất gửi từ
+   **tài khoản dùng chung** thì họ tên do người gửi tự gõ, nên hỏi lại khi
+   thông tin quan trọng.
+2. Ô có nhãn **Hiện đã khác lúc gửi** nghĩa là hồ sơ đã được sửa sau khi
+   người đó gửi đề xuất. Chọn **Giữ như hiện nay** hoặc **Dùng giá trị đề
+   xuất** cho từng ô.
 3. Bấm **Duyệt** hoặc **Từ chối**. Nhiều đề xuất cho cùng một người thì duyệt
    lần lượt từ cái gửi trước.
 
@@ -83,7 +87,39 @@ Bấm **In** → mục **Phạm vi in** đã chọn sẵn **Theo chi** với g�
 Có thể đổi sang **Một đời** hoặc **Cả cây**. Bản in khổ 120×240 cm mang ra
 tiệm in khổ lớn.
 
-## 7. Nhập dữ liệu từ phả giấy
+## 7. Thu tiền giỗ họ (Quỹ họ)
+
+Admin mở đợt thu (ví dụ "Giỗ tổ 2027", 300.000 đ mỗi suất đinh), app tự lập
+danh sách người phải đóng. Bạn bấm **Quỹ họ** trên thanh đỏ:
+
+1. Bảng **theo chi** cho biết chi bạn đã đủ bao nhiêu suất, thu được bao
+   nhiêu, còn thiếu bao nhiêu.
+2. **In**: danh sách A4 có cột ký nhận, cầm đi thu từng nhà.
+3. **Tin nhắn**: tin soạn sẵn để dán vào nhóm Zalo của chi. Mặc định không
+   kèm tên từng người; chỉ đánh dấu "Kèm tên" khi cả chi đồng ý.
+4. Ai đóng thì bấm **Thu tiền** ở dòng người đó, chọn tiền mặt hay chuyển
+   khoản. Đóng dư thì phần dư tự ghi là công đức. Người ngoài cây (cháu ngoại,
+   thông gia) cúng tiền: **Ghi công đức**.
+5. Cụ già, người khó khăn: bấm nút bút chì ở dòng đó → **Miễn**, ghi lý do.
+   Thiếu ai thì **Thêm người**.
+6. Ghi nhầm: tab **Phiếu thu** → **Hủy** (ghi lý do) rồi ghi lại. Phiếu không
+   sửa, không xóa được; Admin thấy hết trong **Nhật ký**.
+7. **Chuyển khoản**: khi quỹ có tài khoản ngân hàng, mỗi người có mã chuyển
+   khoản riêng (ví dụ `GH27 0042`, in ở cột "Mã CK" và trong tin nhắn khi
+   kèm tên). Nút QR nhỏ ở dòng chưa đóng mở mã QR đã điền sẵn số tiền và nội
+   dung, chụp lại gửi cho người đóng. Tiền chuyển khoản do thủ quỹ đối chiếu
+   sao kê và ghi sổ, bạn không cần ghi lại.
+8. **Báo đóng**: con cháu tự bấm "Báo đã đóng" trên app. Tab **Báo đóng** hiện
+   các lần báo của người trong chi: thấy tiền thật thì **Ghi phiếu**; đã ghi
+   rồi (tay hoặc từ sao kê) thì **Đã có phiếu** để không ghi trùng; không thấy
+   tiền thì **Không xác nhận** và ghi lý do.
+9. Tab **Chi tiêu** và **Báo cáo**: xem họ đã chi gì, tồn quỹ bao nhiêu, bảng
+   vàng công đức. Phiếu chi do Admin hoặc thủ quỹ ghi.
+
+App chỉ ghi sổ, không giữ tiền. Tiền mặt bạn nộp cho thủ quỹ (hoặc người giữ
+quỹ của họ) như trước nay. Quy tắc đầy đủ: [QUY-HO.md](QUY-HO.md).
+
+## 8. Nhập dữ liệu từ phả giấy
 
 Gợi ý chia việc:
 
@@ -93,10 +129,11 @@ Gợi ý chia việc:
 3. Mời con cháu đăng nhập, tự bổ sung năm sinh, nghề nghiệp, ngày giỗ, ảnh.
    Trưởng chi duyệt.
 
-Chụp ảnh từng trang phả gửi Admin cũng được: Claude có thể chép ảnh sang file
-CSV để Admin nhập một lần (phả chữ Hán Nôm cần người đọc được đối chiếu lại).
+Chụp ảnh từng trang phả gửi Admin cũng được: người hỗ trợ kỹ thuật có thể chép
+ảnh sang tệp CSV để Admin nhập một lần (phả chữ Hán Nôm cần người đọc được đối
+chiếu lại).
 
-## 8. Giữ an toàn thông tin
+## 9. Giữ an toàn thông tin
 
 - Số điện thoại, địa chỉ của người còn sống là dữ liệu cá nhân: chỉ ghi khi
   người đó đồng ý. App chỉ cho chính người đó, trưởng chi (người trong chi

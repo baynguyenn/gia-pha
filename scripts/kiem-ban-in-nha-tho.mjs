@@ -49,7 +49,8 @@ console.log(`Dữ liệu kiểm: ${inputPath} — ${members.length} người, đ
 const m = R.measureRowPoster(members);
 console.log('Bảng bước 5 (khổ khoá 120×240, vùng cây 216,0×88,6cm):');
 for (const r of m.rows)
-  console.log(`  ${r.key}: ngang ${r.needWcm.toFixed(1)}/${r.haveWcm.toFixed(1)}cm, cao ${r.needHcm.toFixed(1)}/${r.haveHcm.toFixed(1)}cm, ô chuẩn ${r.stdBoxW5}mm, chữ cap tên/phụ ${r.minMainCap.toFixed(2)}/${r.minSubCap.toFixed(2)}mm, cắt ${r.crossings} — ${r.fits ? 'VỪA' : 'KHÔNG VỪA'}`);
+  // widthOnly: đo nhanh dừng ở bề ngang (hàng quá rộng) — chiều cao là mức tối thiểu, chưa đếm chỗ cắt.
+  console.log(`  ${r.key}: ngang ${r.needWcm.toFixed(1)}/${r.haveWcm.toFixed(1)}cm, cao ${r.widthOnly ? '≥' : ''}${r.needHcm.toFixed(1)}/${r.haveHcm.toFixed(1)}cm, ô chuẩn ${r.stdBoxW5}mm, chữ cap tên/phụ ${r.minMainCap.toFixed(2)}/${r.minSubCap.toFixed(2)}mm, cắt ${r.widthOnly ? 'chưa tính (dừng sớm vì quá rộng)' : r.crossings} — ${r.fits ? 'VỪA' : 'KHÔNG VỪA'}`);
 if (!m.chosen) { console.log('KHÔNG DÒNG NÀO VỪA — dừng theo lệnh 012'); process.exit(1); }
 const row = m.rows.find((r) => r.key === m.chosenKey);
 const L = R.layoutRowPoster(members, m.chosen);

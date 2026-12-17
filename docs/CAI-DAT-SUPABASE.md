@@ -1,14 +1,14 @@
 # Cài đặt Supabase và đăng nhập Google / email
 
 Làm một lần cho dòng họ. Các tài khoản (Supabase, Google Cloud) do bạn tự tạo
-và tự giữ mật khẩu. Thứ cần gửi lại cho Claude chỉ có **Project URL** và
-**anon / publishable key** (hai giá trị này vốn nằm công khai trong mã chạy
-trên trình duyệt). Tuyệt đối không gửi mật khẩu database, `service_role` key
-hay Client Secret của Google.
+và tự giữ mật khẩu. Nếu nhờ người hỗ trợ kỹ thuật, thứ duy nhất được gửi
+cho họ là **Project URL** và **anon / publishable key** (hai giá trị này vốn
+nằm công khai trong mã chạy trên trình duyệt). Tuyệt đối không gửi mật khẩu
+database, `service_role` key hay Client Secret của Google.
 
 ## 1. Tạo project Supabase
 
-1. Vào https://supabase.com, đăng nhập (dùng GitHub `baynguyenn` cho nhanh).
+1. Vào https://supabase.com, đăng nhập (dùng tài khoản GitHub cho nhanh).
 2. **New project**:
    - Name: `gia-pha`
    - Database password: bấm Generate, **lưu vào nơi an toàn**.
@@ -21,8 +21,8 @@ hay Client Secret của Google.
 **SQL Editor → New query**, lần lượt:
 
 1. Dán toàn bộ `supabase/schema.sql`, bấm **Run**.
-2. New query, dán toàn bộ `supabase/migrations/100_tai_khoan_ca_nhan.sql`,
-   bấm **Run**.
+2. New query, dán toàn bộ `supabase/migrations/101_quy_ho.sql` (sổ quỹ họ,
+   xem [QUY-HO.md](QUY-HO.md)), bấm **Run**.
 
 Cả hai phải báo "Success. No rows returned".
 
@@ -34,7 +34,7 @@ Cả hai phải báo "Success. No rows returned".
 - **anon / publishable key**: chuỗi dài bắt đầu bằng `eyJ...` hoặc
   `sb_publishable_...`
 
-Gửi hai giá trị này cho Claude (hoặc tự tạo file `.env` ở thư mục gốc dự án):
+Tạo tệp `.env` ở thư mục gốc dự án (hoặc đặt trên Vercel) với hai giá trị này:
 
 ```
 VITE_SUPABASE_URL=https://abcdxyz.supabase.co
@@ -45,8 +45,8 @@ VITE_SUPABASE_ANON_KEY=...
 
 **Authentication → Sign In / Providers**:
 
-- **Allow new users to sign up**: **BẬT** (khác README gốc). Người lạ đăng
-  nhập được nhưng chỉ thấy màn hình chờ duyệt, không xem được dữ liệu.
+- **Allow new users to sign up**: **BẬT**. Người lạ đăng nhập được nhưng chỉ
+  thấy màn hình chờ duyệt, không xem được dữ liệu.
 - **Email**: bật. "Confirm email" để mặc định.
 - **Google**: bật sau khi làm xong mục 5.
 
@@ -111,7 +111,17 @@ hoặc Resend) ở **Authentication → Emails → SMTP Settings** (giai đoạn
 
 3. Quay lại app, bấm "Kiểm tra lại": vào thẳng gia phả với quyền Admin.
 
-## Khi chạy lại schema.sql
+## 8. Tài khoản dùng chung cho con cháu (tùy chọn)
 
-Mỗi lần chạy lại `supabase/schema.sql` (ví dụ khi lấy bản cập nhật từ repo
-gốc) phải chạy lại `supabase/migrations/100_tai_khoan_ca_nhan.sql`.
+Muốn con cháu vào xem và gửi đề xuất bằng một mật khẩu chung, không cần
+đăng ký từng người: xem `docs/TAI-KHOAN-DUNG-CHUNG.md`. Việc bật làm ngay
+trong app (Công cụ → Tài khoản → Dùng chung), không phải tạo tài khoản
+bằng tay trong Supabase.
+
+## Khi cập nhật app
+
+Mỗi lần lấy bản cập nhật mà tệp `supabase/schema.sql` hoặc
+`supabase/migrations/101_quy_ho.sql` có thay đổi, hãy dán lại toàn bộ tệp
+đó vào SQL Editor và bấm Run (đổi `schema.sql` thì chạy lại cả 101 sau nó).
+Hai tệp chạy lại bao nhiêu lần cũng được và không xóa dữ liệu, kể cả sổ
+quỹ. Nên xuất một bản sao lưu trước (Công cụ → Sao lưu) cho yên tâm.

@@ -1,66 +1,67 @@
-const CACHE_NAME = 'gia-pha-mau-v1';
-const APP_SHELL = [
-  '/',
-  '/index.html',
-  '/manifest.json',
-  '/icon-192.png',
-  '/icon-512.png',
-];
+// Service worker: giúp cài trang như một ứng dụng và mở lại nhanh hơn.
+// Chỉ lưu tạm các tệp giao diện của chính trang này. Dữ liệu gia phả
+// (Supabase) và /api/ luôn đi thẳng lên mạng, không bao giờ lưu ở đây.
+const CACHE_NAME = 'gia-pha-v2';
+const APP_SHELL = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).catch(() => {})
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(APP_SHELL))
+      .catch(() => {}),
   );
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))),
   );
   self.clients.claim();
 });
+
+/** Cất một bản vào bộ nhớ tạm; phải nhân bản NGAY, trước khi trang đọc nội dung. */
+function remember(key, res) {
+  const copy = res.clone();
+  caches
+    .open(CACHE_NAME)
+    .then((cache) => cache.put(key, copy))
+    .catch(() => {});
+}
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
 
-  // Bypass Supabase API & realtime websocket calls
-  if (url.hostname.includes('supabase') || url.hostname.includes('supabase.in')) {
-    return;
-  }
-
-  // Network-first for HTML navigation, stale-while-revalidate for static assets
+  // Mở trang: lấy bản mới trên mạng trước; mất mạng mới dùng bản đã lưu.
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
         .then((res) => {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          const type = res.headers.get('content-type') || '';
+          if (res.ok && type.includes('text/html')) remember('/index.html', res);
           return res;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(() => caches.match('/index.html').then((cached) => cached || Response.error())),
     );
     return;
   }
 
-  if (url.origin === self.location.origin) {
-    event.respondWith(
-      caches.match(request).then((cached) => {
-        const fetched = fetch(request)
-          .then((res) => {
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, res.clone()));
-            return res;
-          })
-          .catch(() => cached);
-        return cached || fetched;
-      })
-    );
-    return;
-  }
-
-  return;
+  // Tệp giao diện (mã, phông, ảnh nền): trả bản đã lưu ngay, đồng thời tải bản mới về.
+  event.respondWith(
+    caches.match(request).then((cached) => {
+      const fetched = fetch(request).then((res) => {
+        if (res.ok && res.type === 'basic') remember(request, res);
+        return res;
+      });
+      if (!cached) return fetched;
+      fetched.catch(() => {});
+      return cached;
+    }),
+  );
 });

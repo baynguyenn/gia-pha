@@ -25,6 +25,12 @@ export interface RowLayoutOptions extends PosterLayoutOptions {
   ungroupCapMm?: number;
   /** Số mũ trọng số lệch khi lặp xếp (0 = bình phương đều). Nội bộ/thử. */
   deviationWeightPower?: number;
+  /**
+   * Nội bộ (measureRowPoster): chỉ cần biết VỪA hay KHÔNG. Hàng rộng nhất đã
+   * vượt bề ngang vùng cây thì dừng ngay sau bước đo bề ngang, không xếp
+   * ngang / đi line (phần tốn nhất). Kết quả khi đó có widthOnly = true.
+   */
+  measureOnly?: boolean;
 }
 
 export const ROW_GAPS = {
@@ -107,6 +113,12 @@ export interface RowLayout {
   gapHeights: Record<number, number>;
   /** Cặp nhà không tránh được cắt (cả hai chiều đều cắt); rỗng = 0 chỗ cắt. */
   unavoidableCrossPairs: { gapDoi: number; a: string; b: string }[];
+  /**
+   * true = đo nhanh dừng sớm vì hàng rộng hơn vùng cây (xem measureOnly):
+   * không có ô/line/nhãn, needH chỉ là mức TỐI THIỂU (mỗi khe một tầng line),
+   * fits luôn false.
+   */
+  widthOnly?: boolean;
 }
 
 interface Unit {
@@ -164,6 +176,9 @@ function layoutOnce(members: Member[], o: RowLayoutOptions): RowLayout {
   const stdW = stdBoxWidth5(members, o);
   const dois = [...new Set(main.map((m) => m.doi))].sort((a, b) => a - b);
   const hasKids = (m: Member) => (childrenOf.get(m.id)?.length ?? 0) > 0;
+  // Tra "bố có ô trên tranh không" bằng Set: trước đây main.some(...) cho từng
+  // người là bước bình phương theo số người.
+  const mainIds = new Set(main.map((m) => m.id));
   const personW = new Map<string, number>();
   const personH = new Map<string, number>();
   for (const m of main) {
@@ -200,7 +215,7 @@ function layoutOnce(members: Member[], o: RowLayoutOptions): RowLayout {
     doi: persons[0].doi,
     w: Math.max(...persons.map((m) => personW.get(m.id)!)),
     h: persons.reduce((s, m) => s + personH.get(m.id)!, 0) + (persons.length - 1) * 2,
-    parentId: persons[0].id_bo && main.some((x) => x.id === persons[0].id_bo) ? persons[0].id_bo : null,
+    parentId: persons[0].id_bo && mainIds.has(persons[0].id_bo) ? persons[0].id_bo : null,
     x: 0,
   });
 
@@ -217,7 +232,7 @@ function layoutOnce(members: Member[], o: RowLayoutOptions): RowLayout {
     const row = orderByDoi.get(doi)!;
     const rawGroups: Member[][] = [];
     for (const m of row) {
-      const pid = m.id_bo && main.some((x) => x.id === m.id_bo) ? m.id_bo : null;
+      const pid = m.id_bo && mainIds.has(m.id_bo) ? m.id_bo : null;
       const last = rawGroups[rawGroups.length - 1];
       if (last && pid && (last[0].id_bo || null) === pid) last.push(m);
       else rawGroups.push([m]);
@@ -322,6 +337,62 @@ function layoutOnce(members: Member[], o: RowLayoutOptions): RowLayout {
   const rowH = new Map<number, number>();
   for (const doi of dois)
     rowH.set(doi, Math.max(10, ...groupsByDoi.get(doi)!.flatMap((g) => g.units.map((u) => u.h))));
+
+  // Số liệu chữ + số ô mỗi hàng: không phụ thuộc vị trí nên tính ngay ở đây
+  // (dùng cho cả nhánh dừng sớm bên dưới).
+  const cap = POSTER_FONTS[o.font ?? 'bevn'].capHeightEm;
+  const minMainEm = fontMainMm(5, o);
+  const minSubEm = fontSubMm(5, o);
+  // Từ dài nhất quyết định ô chuẩn (đo font thật, như 011).
+  let longestWord = { word: '', mm: 0 };
+  for (const m of members) {
+    if (m.doi < 5) continue;
+    const f = m.vai_tro === 'vo_dau' && !isStandaloneDau(m) ? minSubEm : minMainEm;
+    for (const w of m.ho_ten.toUpperCase().split(/\s+/)) {
+      const mm = textWidthMm(w, f, o);
+      if (mm > longestWord.mm) longestWord = { word: w, mm };
+    }
+  }
+  const rowCounts: Record<number, number> = {};
+  for (const doi of dois) rowCounts[doi] = orderByDoi.get(doi)!.length;
+  const groupedBlocks: RowLayout['groupedBlocks'] = {
+    count: groupedBlockSizes.length,
+    persons: groupedBlockSizes.reduce((a, b) => a + b, 0),
+    sizes: groupedBlockSizes,
+    allLeaf: groupedAllLeaf,
+    initialCount: initialBlockCount,
+    initialPersons: initialBlockPersons,
+  };
+
+  // Đo nhanh: hàng rộng nhất đã vượt bề ngang vùng cây thì chắc chắn KHÔNG
+  // VỪA. Dừng ở đây, bỏ qua xếp ngang (PAVA) và đi line từng khe — các bước
+  // đó tăng theo bình phương số nhà mỗi hàng: cây ~2.000 người mất vài giây,
+  // ~5.000 người hơn một phút chỉ để trả lời "không vừa" (đo 16/12/2026).
+  // Hàng đã vừa bề ngang thì số ô mỗi hàng bị chặn bởi khổ giấy nên phần còn
+  // lại luôn nhanh.
+  if (o.measureOnly) {
+    const needWOnly = Math.max(0, ...Object.values(rowWidths));
+    if (needWOnly > zone.w + 0.01) {
+      const minGap = 2 * ROW_GAPS.tierMargin;
+      const needHMin = dois.reduce((sum, d) => sum + rowH.get(d)!, 0) + Math.max(0, dois.length - 1) * minGap;
+      return {
+        boxes: [], lines: [], bands: [], labels: [], zone, stdBoxW5: stdW,
+        needW: needWOnly, haveW: zone.w, needH: needHMin, haveH: zone.h,
+        fits: false,
+        rowWidths, rowCounts, deviation: {}, tiersByGap: {}, crossings: 0, crossingsByGap: {},
+        font: o.font ?? 'bevn',
+        minMainEm, minSubEm, minMainCap: minMainEm * cap, minSubCap: minSubEm * cap,
+        longestWord, groupedRows, groupedBlocks,
+        houseGapMm,
+        deviationBefore: {},
+        crossingsBeforeTierOrder: 0,
+        crossingsBeforeTierOrderByGap: {},
+        gapHeights: {},
+        unavoidableCrossPairs: [],
+        widthOnly: true,
+      };
+    }
+  }
 
   // Xếp ngang từng hàng từ trên xuống (PAVA), ghi độ lệch cha–con.
   const unitByPerson = new Map<string, Unit>();
@@ -857,22 +928,6 @@ function layoutOnce(members: Member[], o: RowLayoutOptions): RowLayout {
     return { doi: b.doi, cx, cy, r: LABEL_R };
   });
 
-  const cap = POSTER_FONTS[o.font ?? 'bevn'].capHeightEm;
-  const minMainEm = fontMainMm(5, o);
-  const minSubEm = fontSubMm(5, o);
-  // Từ dài nhất quyết định ô chuẩn (đo font thật, như 011).
-  let longestWord = { word: '', mm: 0 };
-  for (const m of members) {
-    if (m.doi < 5) continue;
-    const f = m.vai_tro === 'vo_dau' && !isStandaloneDau(m) ? minSubEm : minMainEm;
-    for (const w of m.ho_ten.toUpperCase().split(/\s+/)) {
-      const mm = textWidthMm(w, f, o);
-      if (mm > longestWord.mm) longestWord = { word: w, mm };
-    }
-  }
-  const rowCounts: Record<number, number> = {};
-  for (const doi of dois) rowCounts[doi] = orderByDoi.get(doi)!.length;
-
   return {
     boxes, lines, bands, labels, zone, stdBoxW5: stdW,
     needW, haveW: zone.w, needH, haveH: zone.h,
@@ -881,14 +936,7 @@ function layoutOnce(members: Member[], o: RowLayoutOptions): RowLayout {
     font: o.font ?? 'bevn',
     minMainEm, minSubEm, minMainCap: minMainEm * cap, minSubCap: minSubEm * cap,
     longestWord, groupedRows,
-    groupedBlocks: {
-      count: groupedBlockSizes.length,
-      persons: groupedBlockSizes.reduce((a, b) => a + b, 0),
-      sizes: groupedBlockSizes,
-      allLeaf: groupedAllLeaf,
-      initialCount: initialBlockCount,
-      initialPersons: initialBlockPersons,
-    },
+    groupedBlocks,
     houseGapMm,
     deviationBefore,
     crossingsBeforeTierOrder: Object.values(crossingsBeforeTierOrderByGap).reduce((a, b) => a + b, 0),
@@ -920,6 +968,10 @@ export interface RowMeasureRow {
   minMainCap: number;
   minSubCap: number;
   crossings: number;
+  /** true = dòng này dừng sớm vì quá rộng: needHcm là mức tối thiểu, crossings chưa tính. */
+  widthOnly: boolean;
+  /** Số người đứng ô riêng ở hàng đông nhất (để giải thích vì sao không vừa). */
+  maxRowCount: number;
 }
 export interface RowMeasure {
   rows: RowMeasureRow[];
@@ -941,13 +993,17 @@ export function measureRowPoster(members: Member[]): RowMeasure {
     needWcm: l.needW / 10, haveWcm: l.haveW / 10, needHcm: l.needH / 10, haveHcm: l.haveH / 10,
     fits: l.fits, stdBoxW5: l.stdBoxW5, minMainCap: l.minMainCap, minSubCap: l.minSubCap,
     crossings: l.crossings,
+    widthOnly: Boolean(l.widthOnly),
+    maxRowCount: Math.max(0, ...Object.values(l.rowCounts)),
   });
+  // Chỉ cần biết vừa/không: bật measureOnly để hàng quá rộng dừng sớm.
+  const measure = (o: RowLayoutOptions) => layoutRowPoster(members, { ...o, measureOnly: true });
   const defs: { key: string; label: string; o: RowLayoutOptions }[] = [
     { key: 'semi', label: 'Barlow Semi Condensed, chữ cao như 011, mỗi người một ô', o: { font: 'semi' } },
     { key: 'cond', label: 'Barlow Condensed, chữ cao như 011, mỗi người một ô', o: { font: 'cond' } },
   ];
   for (const d of defs) {
-    const l = layoutRowPoster(members, d.o);
+    const l = measure(d.o);
     rows.push(toRow(d.key, d.label, d.o, l));
     if (l.fits) return { rows, chosenKey: d.key, chosen: { ...d.o, stretch: true } };
   }
@@ -958,11 +1014,11 @@ export function measureRowPoster(members: Member[]): RowMeasure {
     mainFont5: 5.6 + (FLOOR_MAIN5 - 5.6) * t,
     subFont5: 4.2 + (FLOOR_SUB5 - 4.2) * t,
   });
-  const floorLayout = layoutRowPoster(members, at(1));
+  const floorLayout = measure(at(1));
   if (floorLayout.fits) {
     for (let i = 0; i < 24; i++) {
       const mid = (lo + hi) / 2;
-      const l = layoutRowPoster(members, at(mid));
+      const l = measure(at(mid));
       if (l.fits) { hi = mid; best = { o: at(mid), l }; } else lo = mid;
     }
     const chosen = best ?? { o: at(1), l: floorLayout };
@@ -972,7 +1028,7 @@ export function measureRowPoster(members: Member[]): RowMeasure {
   rows.push(toRow('cond-ha-chu', 'Barlow Condensed, hạ chữ tới sàn cap tên 3,4 / phụ 2,8mm, mỗi người một ô', at(1), floorLayout));
   // Phương án 4: Condensed chữ cao như 011, gom cột dọc ở hàng không vừa.
   const o4: RowLayoutOptions = { font: 'cond', groupLeafRows: true };
-  const l4 = layoutRowPoster(members, o4);
+  const l4 = measure(o4);
   rows.push(toRow('cond-gom', 'Barlow Condensed, chữ cao như 011, gom anh em không con thành cột dọc ở hàng không vừa', o4, l4));
   return { rows, chosenKey: l4.fits ? 'cond-gom' : null, chosen: l4.fits ? { ...o4, stretch: true } : null };
 }

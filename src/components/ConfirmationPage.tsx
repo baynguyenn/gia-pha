@@ -3,8 +3,8 @@ import { ArrowLeft, Check, Pencil, Search, ShieldCheck, X } from 'lucide-react';
 import type { Member, PendingRequest } from '../types/genealogy';
 import { VAI_TRO_LABELS, XAC_NHAN_LABELS } from '../types/genealogy';
 import { branchMembers, confirmerLabel, untickNote } from '../utils/confirmation';
-import { matchesSearch } from '../utils/textSearch';
 import { XAC_NHAN_NOT_ACTIVATED_MSG } from '../hooks/useGenealogyStore';
+import { matchesQuery } from '../utils/search';
 
 interface Props {
   rootId: string;
@@ -72,7 +72,7 @@ export function ConfirmationPage({
 
   const visible = branch.filter((m) => {
     if (filter !== 'all' && (m.xac_nhan === 'da_xac_nhan' ? 'da_xac_nhan' : 'chua') !== filter) return false;
-    return matchesSearch(query, m.ho_ten, m.id);
+    return matchesQuery(query, m.ho_ten, m.ten_khac, m.id);
   });
 
   const handleDung = async (member: Member) => {
@@ -128,8 +128,8 @@ export function ConfirmationPage({
       <main className="max-w-3xl mx-auto px-4 py-4 space-y-4">
         {!available && (
           <div className="rounded-xl border border-amber-400 bg-amber-50 p-4 text-sm text-amber-950">
-            <strong>Luồng xác nhận chưa kích hoạt.</strong> {XAC_NHAN_NOT_ACTIVATED_MSG} Trang này
-            chỉ xem được danh sách; nút "Xác nhận"/"Sửa" sẽ hoạt động sau khi Admin chạy migration.
+            <strong>Phần xác nhận chưa dùng được.</strong> {XAC_NHAN_NOT_ACTIVATED_MSG} Trong lúc
+            chờ, trang này chỉ xem được danh sách.
           </div>
         )}
 
@@ -141,7 +141,7 @@ export function ConfirmationPage({
               <input
                 value={byName}
                 onChange={(e) => setByName(e.target.value)}
-                placeholder="VD: Mẫu Văn An"
+                placeholder="Ví dụ: Nguyễn Văn An"
                 className="mt-1 w-full px-3 py-2 rounded-lg border border-stone-300 bg-white"
               />
             </label>
@@ -150,7 +150,7 @@ export function ConfirmationPage({
               <input
                 value={relation}
                 onChange={(e) => setRelation(e.target.value)}
-                placeholder="VD: con trai / cháu nội / con dâu…"
+                placeholder="Ví dụ: con trai, cháu nội, con dâu…"
                 className="mt-1 w-full px-3 py-2 rounded-lg border border-stone-300 bg-white"
               />
             </label>
@@ -210,6 +210,7 @@ export function ConfirmationPage({
                         <span className="ml-1.5 text-amber-700" title="Chưa xác minh (dấu ? trên cây)">?</span>
                       )}
                     </h2>
+                    {m.ten_khac && <p className="text-xs italic text-stone-600">Tên khác: {m.ten_khac}</p>}
                     <p className="text-xs text-stone-500">
                       Đời {m.doi} • {VAI_TRO_LABELS[m.vai_tro]} •{' '}
                       {m.trang_thai === 'da_mat' ? 'Đã mất' : 'Còn sống'}
@@ -242,7 +243,7 @@ export function ConfirmationPage({
                   <p className="mt-2 text-xs text-stone-600">
                     {who && `${who}${m.xac_nhan_luc ? ` lúc ${new Date(m.xac_nhan_luc).toLocaleString('vi-VN')}` : ''}`}
                     {untick && `${untick}${m.xac_nhan_luc ? ` lúc ${new Date(m.xac_nhan_luc).toLocaleString('vi-VN')}` : ''}`}
-                    {pendingCount > 0 && `${who || untick ? ' • ' : ''}${pendingCount} đề xuất sửa đang chờ Admin duyệt`}
+                    {pendingCount > 0 && `${who || untick ? ' • ' : ''}${pendingCount} đề xuất sửa đang chờ duyệt`}
                   </p>
                 )}
                 <div className="mt-2.5 flex flex-wrap gap-2">

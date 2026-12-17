@@ -1,5 +1,12 @@
 # Thiết kế mở rộng gia-pha-tree cho dòng họ (~15 đời)
 
+> Tài liệu này ghi lại thiết kế và các quyết định lúc mở rộng, để tra cứu.
+> Một số chi tiết đã đổi sau đó: nay chỉ còn **một** tệp SQL
+> (`supabase/schema.sql`, chạy lại được, không còn thư mục `migrations`), và
+> tài khoản dùng chung được bật ngay trong app. Cách cài và dùng hiện hành:
+> `README.md`, `docs/CAI-DAT-SUPABASE.md`, `docs/TRIEN-KHAI.md`,
+> `docs/TAI-KHOAN-DUNG-CHUNG.md`.
+
 Bản fork từ `vnvanhan90/gia-pha-tree` (remote `upstream`). Mục tiêu: mỗi người
 trong họ có tài khoản riêng, tự gửi cập nhật; mọi sửa đổi qua duyệt; trưởng chi
 duyệt trong chi của mình để Admin không phải làm một mình.
@@ -16,7 +23,7 @@ Quyết định đã chốt (16/12/2026):
 | Mục | Nhận xét |
 |---|---|
 | Công nghệ | React 19 + Vite + Tailwind 4, Supabase (Postgres, Auth, Storage, Realtime), Vercel. Chạy được trên gói miễn phí. |
-| Tính năng sẵn có | Cây theo đời (có culling, chịu được vài nghìn thẻ), tìm không dấu, tra xưng hô, đề xuất sửa có duyệt, nhật ký sửa kể cả Admin, kiểm quy tắc dữ liệu R1–R9, xác nhận theo chi, nhắc giỗ âm lịch (email), ảnh/ghi âm/lời kể, nhập/xuất CSV 23 cột, in phả đồ 120×240 cm. |
+| Tính năng sẵn có | Cây theo đời (có culling, chịu được vài nghìn thẻ), tìm không dấu, tra xưng hô, đề xuất sửa có duyệt, nhật ký sửa kể cả Admin, kiểm quy tắc dữ liệu R1–R9, xác nhận theo chi, nhắc giỗ âm lịch nhiều mốc (trên máy, file lịch, email), văn khấn tự điền, lịch ngày cúng trong năm, chữ to, ảnh/ghi âm/lời kể, nhập/xuất CSV 24 cột, in phả đồ 120×240 cm. |
 | Kiểm tra | `npm ci`, `npm test`, `npm run build` đều chạy xanh trên bản gốc (16/12/2026). Bundle JS ~620 kB (gzip 185 kB). |
 | Độ chín | Repo mới (13 commit trong 2 ngày, một tác giả). `useGenealogyStore.ts` dài ~2.600 dòng; `schema.sql` ~1.700 dòng gồm nhiều lớp định nghĩa chồng lên nhau, phần cuối file mới là bản có hiệu lực. |
 | Giấy phép | PolyForm Noncommercial 1.0.0: dòng họ dùng miễn phí, được sửa; không được thu phí hay bán lại. Giữ nguyên `LICENSE` và dòng ghi công tác giả. |
@@ -146,13 +153,14 @@ nguyên, không đưa vào `npm test`.
 
 ### Cài phần mở rộng lên Supabase
 
-1. SQL Editor: chạy `supabase/schema.sql` (nếu chưa), rồi
-   `supabase/migrations/100_tai_khoan_ca_nhan.sql`.
+1. SQL Editor: chạy `supabase/schema.sql` (nếu chưa; đã gồm phần tài khoản
+   của file 100 cũ), rồi `supabase/migrations/101_quy_ho.sql` (sổ quỹ họ).
 2. Authentication → Sign In / Providers: **bật** "Allow new users to sign up"
    (khác README gốc), bật Google; người lạ đăng nhập chỉ thấy màn chờ duyệt.
 3. Người làm Admin đăng nhập app một lần, rồi trong SQL Editor chạy:
    `select public.bootstrap_admin('email-cua-admin');`
-4. Mỗi lần chạy lại `schema.sql` phải chạy lại file migration.
+4. Mỗi lần chạy lại `schema.sql` phải chạy lại hai file migration theo thứ
+   tự 100 rồi 101.
 
 ## 4b. Đăng nhập (giai đoạn 2 — đã làm, chưa chạy với Supabase thật)
 
@@ -219,6 +227,22 @@ ngày, cần secret `SUPABASE_DB_URL`), `docs/HUONG-DAN-TRUONG-CHI.md`.
 
 Test thêm: `scripts/test-pham-vi-chi.ts` (31 kiểm tra), `scripts/test-in-pham-vi.ts`.
 
+## 4d. Quỹ họ, giai đoạn 1–4 (code xong, chưa chạy với Supabase thật)
+
+1. Thu đóng góp giỗ họ theo từng chi: đợt thu, danh sách phải thu tự lập từ
+   cây (theo suất đinh hoặc theo hộ, tuổi bắt đầu, tuổi miễn), trưởng chi ghi
+   thu, phiếu chỉ hủy chứ không sửa / xóa, nhật ký, in A4 và soạn tin Zalo
+   theo chi.
+2. Phiếu chi theo hạng mục, tồn quỹ chuyển đợt sau, báo cáo thu chi và bảng
+   vàng công đức (in, tin Zalo), Admin công bố cho thành viên; vai trò thủ quỹ
+   (bảng riêng của sổ quỹ, không thêm vai trò tài khoản).
+3. Tài khoản nhận tiền, mã QR VietQR có nội dung `mã đợt + số người`, ghi hàng
+   loạt từ sao kê dán vào, chống ghi trùng theo khóa dòng sao kê.
+4. Thành viên tự báo đã đóng; trưởng chi / thủ quỹ ghi phiếu, gắn với phiếu
+   đã có, hoặc không xác nhận (có lý do).
+
+Chi tiết quy tắc, quyền: [QUY-HO.md](QUY-HO.md).
+
 ## 5. Thay đổi giao diện
 
 - Màn đăng nhập: "Đăng nhập bằng Google", "Nhận link qua email".
@@ -233,9 +257,9 @@ Test thêm: `scripts/test-pham-vi-chi.ts` (31 kiểm tra), `scripts/test-in-pham
 
 ## 6. Nhập dữ liệu từ phả giấy
 
-1. **Khung:** Admin nhập đời 1 đến đầu các chi bằng file CSV 23 cột
+1. **Khung:** Admin nhập đời 1 đến đầu các chi bằng file CSV 24 cột
    (`data/gia-pha-mau.csv` làm mẫu), kiểm bằng `npm run validate -- <file>`, rồi
-   nhập qua màn hình So sánh. Claude có thể chép từ ảnh chụp trang phả sang CSV;
+   nhập qua màn hình So sánh. Người hỗ trợ kỹ thuật có thể chép từ ảnh chụp trang phả sang CSV;
    phả chữ Hán Nôm thì cần người đọc được đối chiếu lại.
 2. **Nhánh:** phân trưởng chi, mỗi trưởng chi nhập tiếp nhánh mình ngay trên app.
 3. **Bổ sung:** mời con cháu đăng nhập, gửi đề xuất (năm sinh, nghề, ngày giỗ,
@@ -255,29 +279,13 @@ GitHub).
   email qua Resend.
 - **Dữ liệu cá nhân:** số điện thoại, địa chỉ của người còn sống thuộc phạm vi
   Luật Bảo vệ dữ liệu cá nhân (hiệu lực 01/01/2026). **Đã làm (17/12/2026):**
-  chỉ chính người đó (tài khoản gắn với người ấy trên cây), trưởng chi (người
-  trong chi) và Admin đọc được SĐT/địa chỉ, áp cho cả người đã mất. Chặn ở
-  database, migration 100 mục 11:
-  - thu quyền đọc hai cột `so_dien_thoai`, `dia_chi` của `authenticated`
-    (gọi API `select *` trên `members` bị từ chối; các cột khác vẫn đọc được);
-  - app đọc cây qua RPC `list_members()`: trả mọi người, hai cột trên chỉ có
-    với người mình được xem; trả một giá trị JSON nên không vướng giới hạn
-    1.000 hàng mỗi lần gọi API của Supabase;
-  - nhật ký sửa (`member_changes`): dòng SĐT/địa chỉ chỉ người được xem đọc
-    được (`can_view_private()`);
-  - `save_members`: dòng gửi lên không có cột SĐT/địa chỉ thì giữ giá trị
-    đang lưu; app không gửi hai cột này với người nó không biết SĐT, nên
-    không xóa nhầm;
-  - realtime: Supabase chỉ gửi cột người nhận được đọc, nên bản tin thay đổi
-    không kèm SĐT/địa chỉ; app giữ giá trị đang có và đọc lại qua
-    `list_members()` (chỉ với người mình được xem). **Chưa kiểm trên
-    Supabase thật**: xem mục H trong `TRIEN-KHAI.md`;
-  - nạp dữ liệu mẫu chuyển sang `save_members` (upsert thẳng bảng cần quyền
-    đọc mọi cột).
-  Giao diện cũng ẩn SĐT/địa chỉ ở thẻ chi tiết, lịch sử sửa, form đề xuất và
-  kết quả tìm kiếm. Test: `scripts/test-tai-khoan.mjs` mục 11,
-  `scripts/test-tim-kiem-rieng-tu-liet-sy.ts`. Còn lại: ghi rõ mục đích thu
-  thập ở màn chờ duyệt.
+  chỉ chính người đó, trưởng chi (người trong chi) và Admin đọc được SĐT/địa
+  chỉ; tài khoản dùng chung không đọc được của ai. Chặn ở database
+  (`supabase/schema.sql`): `authenticated` không có quyền đọc hai cột
+  `so_dien_thoai`, `dia_chi`; app đọc qua RPC `member_contacts()` (lọc bằng
+  `can_see_contact()`); nhật ký sửa chỉ trả dòng SĐT/địa chỉ cho người được
+  xem; `save_members` giữ giá trị đang lưu khi dòng gửi lên không có hai cột
+  này. Còn lại: ghi rõ mục đích thu thập ở màn chờ duyệt.
 
 ## 8. Lộ trình
 
@@ -290,6 +298,8 @@ GitHub).
 | 4 (code xong, chờ chạy với Supabase thật) | Duyệt theo chi, danh tính người gửi, sửa theo phạm vi | |
 | 5 (xong) | In theo chi / theo đời | |
 | 6 (tài liệu, sao lưu, hướng dẫn xong; chờ bạn triển khai: [TRIEN-KHAI.md](TRIEN-KHAI.md)) | Triển khai Vercel, SMTP, sao lưu, hướng dẫn trưởng chi ([HUONG-DAN-TRUONG-CHI.md](HUONG-DAN-TRUONG-CHI.md)) | Tài khoản Vercel, Gmail riêng |
+| Quỹ họ 1 (code xong, chờ chạy với Supabase thật) | Đợt thu giỗ họ, danh sách theo chi, ghi thu, in, tin Zalo ([QUY-HO.md](QUY-HO.md)) | Chốt mức đóng, cách tính với họ |
+| Quỹ họ 2–4 (code xong, chờ chạy với Supabase thật) | Phiếu chi, tồn quỹ, báo cáo công khai, bảng vàng, thủ quỹ, QR chuyển khoản, ghi từ sao kê, thành viên tự báo | Tài khoản ngân hàng của quỹ, chọn thủ quỹ |
 | Song song | Nhập dữ liệu từ phả giấy | Ảnh chụp/scan sổ phả |
 
 ## 9. Bạn cần chuẩn bị (tài khoản do bạn tự tạo)

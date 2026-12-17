@@ -105,7 +105,8 @@ ok(memberLabel(byId.get('A_V') as Member, byId).includes('vợ Nguyễn Văn Anh
 // Lỗi phân quyền
 ok(friendlyPermissionError('Ngoai pham vi chi: B1') === 'Người này nằm ngoài chi bạn quản lý.', 'loi ngoai chi');
 ok(/đang gắn với A11 ở chi khác/.test(friendlyPermissionError('Ngoai pham vi chi: tai khoan dang gan voi A11')), 'loi keo tai khoan chi khac');
-ok(/Người A1 đã gắn/.test(friendlyPermissionError('Nguoi A1 da gan voi tai khoan khac')), 'loi trung nguoi');
+ok(/^A1 đã gắn với một tài khoản khác/.test(friendlyPermissionError('Nguoi A1 da gan voi tai khoan khac')), 'loi trung nguoi');
+ok(/^Nguyễn Văn Anh đã gắn/.test(friendlyPermissionError('Nguoi A1 da gan voi tai khoan khac', () => 'Nguyễn Văn Anh')), 'loi trung nguoi hien ten thay ma');
 ok(/ít nhất một Admin/.test(friendlyPermissionError('Phai con it nhat mot Admin')), 'loi Admin cuoi');
 ok(/Chỉ Admin được xóa/.test(friendlyPermissionError('Chi Admin duoc xoa nguoi')), 'loi xoa');
 ok(/không có quyền/.test(friendlyPermissionError('new row violates row-level security policy')), 'loi RLS');

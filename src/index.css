@@ -67,3 +67,50 @@
   font-weight: 600;
   font-display: swap;
 }
+
+/* iPhone tự phóng to trang khi chạm vào ô nhập có cỡ chữ dưới 16px, làm lệch
+   cả màn hình. Trên điện thoại, mọi ô nhập dùng cỡ 16px để không bị phóng. */
+@media (max-width: 640px) and (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Văn khấn: bấm "In" chỉ in bài khấn (khung .van-khan-print gắn thẳng vào
+   body), ẩn toàn bộ ứng dụng. */
+.van-khan-print {
+  display: none;
+}
+@media print {
+  body.in-van-khan > *:not(.van-khan-print) {
+    display: none !important;
+  }
+  body.in-van-khan .van-khan-print {
+    display: block !important;
+    color: #000;
+    font-family: 'Times New Roman', Times, serif;
+  }
+  .van-khan-print h1 {
+    text-align: center;
+    font-size: 20pt;
+    font-weight: 700;
+    margin: 0 0 14pt;
+  }
+  .van-khan-print-text {
+    white-space: pre-wrap;
+    font-size: 15pt;
+    line-height: 1.6;
+  }
+  @page {
+    margin: 18mm 16mm;
+  }
+}
+
+/* Nút "Chữ to" (lưu trên máy): phóng cỡ chữ và khoảng cách tính theo rem của
+   cả ứng dụng thêm 1/8. Thẻ trên cây gia phả dùng cỡ px cố định nên không đổi
+   bố cục cây; muốn cây to hơn thì phóng to cây như bình thường. */
+html.chu-to {
+  font-size: 112.5%;
+}

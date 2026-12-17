@@ -1,18 +1,58 @@
 // Nhắc giỗ cá nhân (12/12/2026): mỗi người tự chọn danh sách giỗ muốn
 // nhắc trên máy của mình (localStorage), nối Google Calendar (link
 // TEMPLATE từng giỗ) hoặc tải file lịch máy .ics (5 năm tới, VALARM).
-// Ngày giỗ lưu DD/MM âm lịch (ngay_gio_am); quy đổi dương lịch bằng
-// lunar.ts (thuật toán Hồ Ngọc Đức). Ngày 30 của tháng thiếu dời về 29
-// như phong tục cúng giỗ (khớp upcomingAnniversaries).
+// Ngày giỗ âm lịch (ngay_gio_am) do người dùng tự gõ, đọc bằng parseGioAm
+// của lunar.ts ("15/7", "rằm tháng 7", "mùng 5 tháng Giêng"…); quy đổi
+// dương lịch cũng bằng lunar.ts (thuật toán Hồ Ngọc Đức). Ngày 30 của
+// tháng thiếu dời về 29 như phong tục cúng giỗ (khớp upcomingAnniversaries).
 import type { Member } from '../types/genealogy';
-import { lunarToSolar, solarToLunar } from './lunar';
+import { formatGioAm, gioSolarDate, parseGioAm, solarToLunar, type GioAm } from './lunar';
+
+// Giữ tên xuất cũ: nơi khác vẫn import parseGioAm từ file này.
+export { parseGioAm };
 
 /** localStorage: danh sách id người đã chọn nhắc giỗ trên máy này. */
 export const LS_GIO_SELECTED_KEY = 'gia_pha_gio_selected_v1';
-/** localStorage: nhắc trước bao nhiêu ngày (1 / 3 / 7). */
+/** localStorage cũ: chỉ một mốc nhắc trước (1 / 3 / 7 ngày). Còn đọc để giữ lựa chọn cũ. */
 export const LS_GIO_REMIND_DAYS_KEY = 'gia_pha_gio_remind_days_v1';
+/** localStorage: các mốc nhắc đã chọn, vd [7, 3, 1, 0]. */
+export const LS_GIO_REMIND_MOCS_KEY = 'gia_pha_gio_remind_mocs_v2';
 
-export type GioRemindDays = 1 | 3 | 7;
+/** Mốc nhắc giỗ: còn 7, 3, 1 ngày, hoặc 0 = sáng ngày giỗ. */
+export type GioRemindMoc = 7 | 3 | 1 | 0;
+/** Mọi mốc, từ xa tới gần. Mặc định nhắc đủ cả bốn. */
+export const GIO_REMIND_MOCS: readonly GioRemindMoc[] = [7, 3, 1, 0];
+/** Giờ chuông nhắc trong file lịch (.ics): 7 giờ sáng. */
+export const GIO_ALARM_HOUR = 7;
+
+function isMoc(v: unknown): v is GioRemindMoc {
+  return v === 7 || v === 3 || v === 1 || v === 0;
+}
+
+/** Sắp xếp từ xa tới gần, bỏ trùng; rỗng thì trả mặc định (đủ bốn mốc). */
+export function normalizeGioMocs(mocs: readonly unknown[]): GioRemindMoc[] {
+  const set = new Set(mocs.filter(isMoc));
+  const out = GIO_REMIND_MOCS.filter((m) => set.has(m));
+  return out.length > 0 ? out : [...GIO_REMIND_MOCS];
+}
+
+/** Tên một mốc để hiện trên nút: "7 ngày", "Sáng ngày giỗ". */
+export function gioMocLabel(moc: GioRemindMoc): string {
+  return moc === 0 ? 'Sáng ngày giỗ' : `${moc} ngày`;
+}
+
+/**
+ * Câu mô tả các mốc: "trước 7, 3, 1 ngày và sáng ngày giỗ",
+ * "trước 3 ngày", "sáng ngày giỗ".
+ */
+export function describeGioMocs(mocs: readonly GioRemindMoc[]): string {
+  const list = normalizeGioMocs(mocs);
+  const days = list.filter((m) => m > 0);
+  const parts: string[] = [];
+  if (days.length > 0) parts.push(`trước ${days.join(', ')} ngày`);
+  if (list.includes(0)) parts.push('sáng ngày giỗ');
+  return parts.join(' và ');
+}
 
 export function loadGioSelected(): string[] {
   try {
@@ -33,45 +73,70 @@ export function saveGioSelected(ids: string[]): void {
   }
 }
 
-export function loadGioRemindDays(): GioRemindDays {
+/**
+ * Các mốc nhắc đã chọn trên máy này. Chưa chọn bao giờ thì đủ bốn mốc;
+ * máy còn lựa chọn cũ (một mốc 1 / 3 / 7 ngày) thì giữ đúng mốc đó.
+ */
+export function loadGioRemindMocs(): GioRemindMoc[] {
   try {
-    const v = Number(localStorage.getItem(LS_GIO_REMIND_DAYS_KEY));
-    return v === 1 || v === 7 ? v : 3;
+    const raw = localStorage.getItem(LS_GIO_REMIND_MOCS_KEY);
+    if (raw) {
+      let parsed: unknown = null;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        // hỏng thì đọc tiếp lựa chọn cũ bên dưới
+      }
+      if (Array.isArray(parsed)) return normalizeGioMocs(parsed);
+    }
+    const old = localStorage.getItem(LS_GIO_REMIND_DAYS_KEY);
+    if (old !== null) {
+      const v = Number(old);
+      if (v === 1 || v === 3 || v === 7) return [v];
+    }
   } catch {
-    return 3;
+    // ignore storage errors
   }
+  return [...GIO_REMIND_MOCS];
 }
 
-export function saveGioRemindDays(days: GioRemindDays): void {
+export function saveGioRemindMocs(mocs: readonly GioRemindMoc[]): void {
   try {
-    localStorage.setItem(LS_GIO_REMIND_DAYS_KEY, String(days));
+    localStorage.setItem(LS_GIO_REMIND_MOCS_KEY, JSON.stringify(normalizeGioMocs(mocs)));
   } catch {
     // ignore storage errors
   }
 }
 
-/** Người có thể chọn nhắc giỗ: đã mất và có ngày giỗ âm DD/MM hợp lệ. */
+/**
+ * Email nhắc giỗ (máy chủ, api/_gioMoc.ts): nhắc lần đầu trước `daysBefore`
+ * ngày rồi nhắc lại khi còn 7, 3, 1 ngày và sáng ngày giỗ. Trả câu mô tả
+ * cho giao diện Admin, vd 7 → "khi còn 7, 3, 1 ngày và sáng ngày giỗ".
+ * Phải khớp reminderMocs + describeMocs của máy chủ (có test so sánh).
+ */
+export function describeEmailMocs(daysBefore: number): string {
+  const first = Math.min(30, Math.max(0, Math.round(Number(daysBefore) || 0)));
+  const days = [first, ...[7, 3, 1].filter((m) => m < first)].filter((m) => m > 0);
+  return days.length === 0 ? 'vào sáng ngày giỗ' : `khi còn ${days.join(', ')} ngày và sáng ngày giỗ`;
+}
+
+/** Người có thể chọn nhắc giỗ: đã mất và có ngày giỗ âm lịch đọc được. */
 export function canRemindGio(m: Pick<Member, 'trang_thai' | 'ngay_gio_am'>): boolean {
   return m.trang_thai === 'da_mat' && parseGioAm(m.ngay_gio_am) !== null;
 }
 
-export function parseGioAm(text: string): { day: number; month: number } | null {
-  const match = (text ?? '').trim().match(/^(\d{1,2})\/(\d{1,2})$/);
-  if (!match) return null;
-  const day = parseInt(match[1], 10);
-  const month = parseInt(match[2], 10);
-  if (day < 1 || day > 30 || month < 1 || month > 12) return null;
-  return { day, month };
+/**
+ * Ngày giỗ âm dạng chuẩn "ngày/tháng" để hiển thị (vd "rằm tháng 7 âm lịch"
+ * → "15/7"); chưa đọc được thì trả nguyên văn đã gõ.
+ */
+export function gioLunarText(member: Pick<Member, 'ngay_gio_am'>): string {
+  const gio = parseGioAm(member.ngay_gio_am);
+  return gio ? formatGioAm(gio) : String(member.ngay_gio_am ?? '').trim();
 }
 
-function solarOfLunarYear(
-  gio: { day: number; month: number },
-  lunarYear: number,
-): Date | null {
-  let solar = lunarToSolar(gio.day, gio.month, lunarYear);
-  if (!solar && gio.day === 30) solar = lunarToSolar(29, gio.month, lunarYear);
-  if (!solar) return null;
-  return new Date(solar.year, solar.month - 1, solar.day);
+function solarOfLunarYear(gio: GioAm, lunarYear: number): Date | null {
+  const solar = gioSolarDate(gio, lunarYear); // ngày 30 của tháng thiếu → 29
+  return solar ? new Date(solar.year, solar.month - 1, solar.day) : null;
 }
 
 /**
@@ -104,9 +169,7 @@ export function nextGioSolarDate(
 }
 
 export function gioEventTitle(member: Pick<Member, 'ho_ten' | 'ngay_gio_am'>): string {
-  const gio = parseGioAm(member.ngay_gio_am);
-  const lunarText = gio ? `${gio.day}/${gio.month}` : member.ngay_gio_am;
-  return `Giỗ ${member.ho_ten} (${lunarText} ÂL)`;
+  return `Giỗ ${member.ho_ten} (${gioLunarText(member)} ÂL)`;
 }
 
 function yyyymmdd(d: Date): string {
@@ -122,12 +185,12 @@ function plusDays(d: Date, days: number): Date {
 /**
  * Link "Thêm vào Google Calendar" cho lần giỗ tới (sự kiện cả ngày).
  * Link TEMPLATE của Google không có tham số đặt thông báo nhắc trước,
- * nên lựa chọn nhắc trước được ghi vào mô tả để người dùng đặt thông
- * báo tương ứng khi bấm Lưu (giao diện cũng dặn rõ việc này).
+ * nên các mốc nhắc được ghi vào mô tả để người dùng đặt thông báo
+ * tương ứng khi bấm Lưu (giao diện cũng dặn rõ việc này).
  */
 export function googleCalendarGioUrl(
   member: Member,
-  remindDays: GioRemindDays,
+  mocs: readonly GioRemindMoc[],
   today: Date = new Date(),
 ): string | null {
   const solar = nextGioSolarDate(member, today);
@@ -137,8 +200,8 @@ export function googleCalendarGioUrl(
     text: gioEventTitle(member),
     dates: `${yyyymmdd(solar)}/${yyyymmdd(plusDays(solar, 1))}`,
     details:
-      `Ngày giỗ Âm lịch ${member.ngay_gio_am} của ${member.ho_ten} (Đời ${member.doi}) — ` +
-      `Gia phả dòng tộc. Nhắc trước: đặt thông báo trước ${remindDays} ngày khi lưu sự kiện này.`,
+      `Ngày giỗ Âm lịch ${gioLunarText(member)} của ${member.ho_ten} (Đời ${member.doi}) — ` +
+      `Gia phả dòng tộc. Nhắc giỗ: khi lưu sự kiện này, đặt thông báo ${describeGioMocs(mocs)}.`,
     ctz: 'Asia/Ho_Chi_Minh',
   });
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
@@ -184,15 +247,32 @@ function icsStamp(now: Date): string {
 }
 
 /**
+ * TRIGGER của VALARM cho một mốc, tính từ 0 giờ ngày giỗ (sự kiện cả
+ * ngày): chuông kêu lúc GIO_ALARM_HOUR giờ sáng của ngày còn `moc` ngày.
+ * 7 → -P6DT17H, 3 → -P2DT17H, 1 → -PT17H, 0 → PT7H.
+ */
+export function gioAlarmTrigger(moc: GioRemindMoc): string {
+  if (moc === 0) return `PT${GIO_ALARM_HOUR}H`;
+  const hoursBefore = 24 - GIO_ALARM_HOUR;
+  return moc === 1 ? `-PT${hoursBefore}H` : `-P${moc - 1}DT${hoursBefore}H`;
+}
+
+function gioAlarmText(member: Pick<Member, 'ho_ten' | 'ngay_gio_am'>, moc: GioRemindMoc): string {
+  const when = moc === 0 ? 'Hôm nay' : moc === 1 ? 'Ngày mai' : `Còn ${moc} ngày nữa`;
+  return `${when}: ${gioEventTitle(member)}`;
+}
+
+/**
  * File .ics chứa sự kiện giỗ cả ngày quy đổi sẵn `years` năm tới cho mỗi
- * người đã chọn, kèm VALARM nhắc trước `remindDays` ngày.
+ * người đã chọn, mỗi mốc nhắc là một VALARM (7 giờ sáng ngày đó).
  */
 export function buildGioIcs(
   members: Member[],
-  remindDays: GioRemindDays,
+  mocs: readonly GioRemindMoc[],
   years = 5,
   today: Date = new Date(),
 ): string {
+  const alarmMocs = normalizeGioMocs(mocs);
   const lines: string[] = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -213,13 +293,15 @@ export function buildGioIcs(
         `DTEND;VALUE=DATE:${yyyymmdd(plusDays(solar, 1))}`,
         `SUMMARY:${icsEscape(gioEventTitle(member))}`,
         `DESCRIPTION:${icsEscape(
-          `Ngày giỗ Âm lịch ${member.ngay_gio_am} của ${member.ho_ten} (Đời ${member.doi}) — Gia phả dòng tộc.`,
+          `Ngày giỗ Âm lịch ${gioLunarText(member)} của ${member.ho_ten} (Đời ${member.doi}) — Gia phả dòng tộc.`,
         )}`,
-        'BEGIN:VALARM',
-        'ACTION:DISPLAY',
-        `DESCRIPTION:${icsEscape(gioEventTitle(member))}`,
-        `TRIGGER:-P${remindDays}D`,
-        'END:VALARM',
+        ...alarmMocs.flatMap((moc) => [
+          'BEGIN:VALARM',
+          'ACTION:DISPLAY',
+          `DESCRIPTION:${icsEscape(gioAlarmText(member, moc))}`,
+          `TRIGGER:${gioAlarmTrigger(moc)}`,
+          'END:VALARM',
+        ]),
         'END:VEVENT',
       );
     }
@@ -229,8 +311,8 @@ export function buildGioIcs(
 }
 
 /** Tải file .ics xuống máy (trình duyệt). */
-export function downloadGioIcs(members: Member[], remindDays: GioRemindDays): string {
-  const ics = buildGioIcs(members, remindDays, 5);
+export function downloadGioIcs(members: Member[], mocs: readonly GioRemindMoc[]): string {
+  const ics = buildGioIcs(members, mocs, 5);
   const fileName = 'nhac-gio.ics';
   const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);

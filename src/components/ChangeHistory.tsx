@@ -15,6 +15,13 @@ import {
   formatChangeValue,
 } from '../utils/changeLog';
 import type { MemberChangesResult } from '../hooks/useGenealogyStore';
+import { isSupabaseConfigured } from '../lib/supabase';
+
+// Bản chạy thử (chưa nối máy chủ) không có nơi lưu lịch sử: nói đúng như vậy,
+// đừng bảo người xem đi chạy lại tệp SQL.
+const UNAVAILABLE_MSG = isSupabaseConfigured
+  ? CHANGE_LOG_NOT_ACTIVATED_MSG
+  : 'Bản chạy thử không lưu lịch sử thay đổi. Khi dùng bản thật, mọi lần sửa đều được ghi lại ở đây.';
 
 export function formatChangeTime(iso: string): string {
   const d = new Date(iso);
@@ -75,7 +82,7 @@ const ChangeRow: React.FC<{
         className="px-2 py-1 rounded-lg border border-amber-400 bg-amber-50 hover:bg-amber-100 disabled:opacity-50 text-amber-950 font-bold inline-flex items-center gap-1 cursor-pointer"
       >
         <RotateCcw className="w-3 h-3" />
-        {restoring ? 'Đang khôi phục...' : 'Khôi phục giá trị này'}
+        {restoring ? 'Đang khôi phục…' : 'Khôi phục giá trị này'}
       </button>
     )}
   </div>
@@ -87,8 +94,6 @@ interface SectionProps {
   fetchMemberChanges: (memberId: string) => Promise<MemberChangesResult>;
   /** Admin khôi phục old_value của một dòng (ghi mới, không xóa dòng cũ). */
   onRestoreChange?: (member: Member, change: MemberChange) => Promise<void>;
-  /** Trường không hiện trong lịch sử (SĐT, địa chỉ với người không được xem). */
-  hiddenFields?: readonly string[];
 }
 
 /** Mục "Lịch sử thay đổi" trong thẻ chi tiết một người. */
@@ -97,13 +102,9 @@ export const MemberHistorySection: React.FC<SectionProps> = ({
   role,
   fetchMemberChanges,
   onRestoreChange,
-  hiddenFields,
 }) => {
   const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
-  const [allRows, setRows] = useState<MemberChange[]>([]);
-  const rows = hiddenFields?.length
-    ? allRows.filter((c) => !hiddenFields.includes(c.field))
-    : allRows;
+  const [rows, setRows] = useState<MemberChange[]>([]);
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
@@ -145,15 +146,15 @@ export const MemberHistorySection: React.FC<SectionProps> = ({
       <h3 className="flex items-center gap-1.5 font-bold text-stone-900 mb-2">
         <History className="w-4 h-4" /> Lịch sử thay đổi
       </h3>
-      {state === 'loading' && <p className="text-xs text-stone-500">Đang tải lịch sử...</p>}
+      {state === 'loading' && <p className="text-xs text-stone-500">Đang tải lịch sử…</p>}
       {state === 'unavailable' && (
         <p className="text-xs rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950 font-semibold">
-          {CHANGE_LOG_NOT_ACTIVATED_MSG}
+          {UNAVAILABLE_MSG}
         </p>
       )}
       {state === 'ready' && rows.length === 0 && (
         <p className="text-xs text-stone-500">
-          Chưa có thay đổi nào được ghi cho người này kể từ khi kích hoạt nhật ký.
+          Chưa có thay đổi nào được ghi cho người này.
         </p>
       )}
       {state === 'ready' && rows.length > 0 && (
@@ -235,7 +236,7 @@ export const ChangeHistoryModal: React.FC<ModalProps> = ({
               <History className="w-5 h-5 text-amber-300" /> Lịch sử thay đổi
             </h2>
             <p className="text-xs text-amber-200/90">
-              Nhật ký sửa kể cả Admin — tối đa 200 dòng mới nhất theo bộ lọc
+              Mọi lần sửa đều được ghi lại, kể cả của Admin. Hiện tối đa 200 dòng mới nhất theo bộ lọc.
             </p>
           </div>
           <button
@@ -302,10 +303,10 @@ export const ChangeHistoryModal: React.FC<ModalProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-1.5">
-          {state === 'loading' && <p className="text-xs text-stone-500">Đang tải lịch sử...</p>}
+          {state === 'loading' && <p className="text-xs text-stone-500">Đang tải lịch sử…</p>}
           {state === 'unavailable' && (
             <p className="text-xs rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-amber-950 font-semibold">
-              {CHANGE_LOG_NOT_ACTIVATED_MSG}
+              {UNAVAILABLE_MSG}
             </p>
           )}
           {state === 'ready' && rows.length === 0 && (

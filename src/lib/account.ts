@@ -1,6 +1,6 @@
-// Tài khoản cá nhân (migration supabase/migrations/100_tai_khoan_ca_nhan.sql):
-// chuẩn hóa kết quả RPC my_account(), đổi vai trò thật sang vai trò giao
-// diện, và dịch lỗi đăng nhập sang tiếng Việt. Không gọi mạng ở đây.
+// Tài khoản (bảng accounts trong supabase/schema.sql): chuẩn hóa kết quả
+// RPC my_account(), đổi vai trò thật sang vai trò giao diện, và dịch lỗi
+// đăng nhập / phân quyền sang tiếng Việt. Không gọi mạng ở đây.
 import type {
   AccountInfo,
   AccountListItem,
@@ -37,6 +37,7 @@ export function normalizeAccount(raw: unknown): AccountInfo {
       : [],
     status,
     effective_role: effective,
+    dung_chung: r.dung_chung === true,
   };
 }
 
@@ -58,29 +59,65 @@ export function normalizeAccountRow(raw: unknown): AccountListItem {
     status,
     approved_at: str(r.approved_at),
     created_at: str(r.created_at),
+    dung_chung: a.dung_chung,
   };
 }
 
 /**
- * Lỗi phân quyền từ database (migration 100 viết không dấu) sang câu tiếng
- * Việt. Lỗi lạ giữ nguyên để còn biết đường sửa.
+ * Lỗi từ database (schema.sql viết không dấu) sang câu tiếng Việt. `nameOf`
+ * đổi mã người (D5_012…) sang họ tên khi gọi từ nơi có danh sách người.
+ * Lỗi lạ giữ nguyên để còn biết đường sửa.
  */
-export function friendlyPermissionError(message: string): string {
+export function friendlyPermissionError(
+  message: string,
+  nameOf: (id: string) => string = (id) => id,
+): string {
   const m = message || '';
+  if (/failed to fetch|networkerror|load failed|network request failed/i.test(m)) {
+    return 'Không kết nối được máy chủ gia phả. Kiểm tra mạng rồi thử lại.';
+  }
   const rules: [RegExp, string | ((x: RegExpMatchArray) => string)][] = [
+    [/Tai khoan dung chung chi gui de xuat/, 'Tài khoản dùng chung chỉ gửi đề xuất, không sửa trực tiếp.'],
+    [/Tai khoan dung chung khong sua thong tin tai khoan/, 'Tài khoản dùng chung không sửa được thông tin tài khoản.'],
+    [/Tai khoan dung chung khong gan voi nguoi tren cay/, 'Tài khoản dùng chung không gắn với người nào trên cây.'],
+    [/Tai khoan dung chung chi co vai tro Thanh vien/, 'Tài khoản dùng chung chỉ có vai trò Thành viên.'],
+    [/Khong dat chinh tai khoan cua minh/, 'Không đặt chính tài khoản bạn đang dùng làm tài khoản dùng chung.'],
+    [/Khong dat tai khoan Admin lam tai khoan dung chung/, 'Không đặt tài khoản Admin làm tài khoản dùng chung.'],
+    [/Da co tai khoan dung chung khac/, 'Đã có một tài khoản dùng chung khác. Hãy tắt tài khoản đó trước.'],
+    [/Chi Admin dat tai khoan dung chung/, 'Chỉ Admin bật / tắt tài khoản dùng chung.'],
+    [/Thieu ho ten nguoi gui/, 'Vui lòng nhập họ tên của bạn trước khi gửi.'],
+    [/Hang cho de xuat da day/, 'Hàng chờ đề xuất đang đầy. Hãy đợi Admin duyệt bớt rồi gửi tiếp.'],
+    [/De xuat qua dai/, 'Đề xuất quá dài. Hãy rút gọn ghi chú hoặc chia thành nhiều đề xuất.'],
+    [/Con nguoi tro toi (\S+): (\S+)/, (x) => `Chưa xóa được ${nameOf(x[1])}: ${nameOf(x[2])} còn đang nối vào người này. Hãy chuyển hoặc xóa những người đó trước.`],
+    [/Ma (\S+) dang duoc nguoi khac tro toi/, (x) => `Mã ${x[1]} đang được người khác nối tới, chỉ Admin tạo được người mang mã này.`],
     [/Chi Admin duoc xoa nguoi/, 'Chỉ Admin được xóa người khỏi gia phả.'],
     [/Chi Admin duoc tach nguoi khoi cay/, 'Chỉ Admin được tách một người ra khỏi cây (bỏ trống bố).'],
     [/Thanh vien chi gui de xuat/, 'Thành viên chỉ gửi đề xuất, trưởng chi hoặc Admin sẽ duyệt.'],
-    [/Ngoai pham vi chi: tai khoan dang gan voi (\S+)/, (x) => `Tài khoản này đang gắn với ${x[1]} ở chi khác, chỉ Admin đổi được.`],
+    [/Ngoai pham vi chi: tai khoan dang gan voi (\S+)/, (x) => `Tài khoản này đang gắn với ${nameOf(x[1])} ở chi khác, chỉ Admin đổi được.`],
     [/Ngoai pham vi chi/, 'Người này nằm ngoài chi bạn quản lý.'],
     [/Tai khoan chua co ho ten/, 'Người xin vào chưa điền họ tên, chưa duyệt được.'],
-    [/Nguoi (\S+) da gan voi tai khoan khac/, (x) => `Người ${x[1]} đã gắn với một tài khoản khác.`],
-    [/Khong co nguoi (\S+) tren cay/, (x) => `Không có người mã ${x[1]} trên cây.`],
+    [/Nguoi (\S+) da gan voi tai khoan khac/, (x) => `${nameOf(x[1])} đã gắn với một tài khoản khác.`],
+    [/Khong co nguoi (\S+) tren cay/, (x) => `Không còn người mã ${x[1]} trên cây (có thể đã bị xóa).`],
+    [/Tai khoan da duoc Admin duyet, chi Admin gan nguoi/, 'Tài khoản này do Admin duyệt, chỉ Admin gắn với người trên cây.'],
+    [/Chi Admin mo khoa tai khoan/, 'Chỉ Admin mở khóa tài khoản.'],
+    [/Chi duyet hoac tu choi de xuat dang cho/, 'Đề xuất này đã được xử lý rồi.'],
+    [/Truong chi chi doi trang thai de xuat/, 'Trưởng chi chỉ duyệt hoặc từ chối, không sửa nội dung đề xuất.'],
+    [/Khong tim thay de xuat/, 'Không tìm thấy đề xuất này (có thể đã bị xóa).'],
+    [/Khong tim thay tai khoan/, 'Không tìm thấy tài khoản này.'],
+    [/Chua dang nhap hoac tai khoan chua duoc duyet|Chua dang nhap/, 'Bạn chưa đăng nhập hoặc tài khoản chưa được duyệt.'],
+    [/Chi Admin hoac truong chi duoc luu/, 'Chỉ Admin hoặc trưởng chi được lưu trực tiếp.'],
+    [/Chi Admin duoc go xac nhan/, 'Chỉ Admin được gỡ xác nhận.'],
+    [/Anh dai dien phai la file da tai len kho/, 'Ảnh đại diện phải là ảnh vừa tải lên, không dùng đường dẫn ngoài.'],
+    [/Phai dien ten nguoi tai anh/, 'Vui lòng nhập họ tên người tải ảnh.'],
+    [/Thieu ten nguoi xac nhan/, 'Vui lòng nhập họ tên người xác nhận.'],
+    [/Du lieu vua doi tren may khac/, 'Dữ liệu vừa được sửa trên máy khác. Hãy tải lại rồi thử lại.'],
+    [/Qua nhieu dong trong mot lan luu/, 'Quá nhiều dòng trong một lần lưu. Hãy chia nhỏ file rồi nhập lại.'],
     [/Phai con it nhat mot Admin/, 'Phải còn ít nhất một Admin đang hoạt động.'],
     [/Truong chi phai co it nhat mot nguoi goc/, 'Trưởng chi phải được giao ít nhất một người gốc chi.'],
     [/Truong chi chi duyet tai khoan Thanh vien/, 'Trưởng chi chỉ duyệt tài khoản Thành viên.'],
     [/Tai khoan da bi khoa, chi Admin mo lai/, 'Tài khoản đã bị khóa, chỉ Admin mở lại được.'],
     [/Chi Admin dat vai tro/, 'Chỉ Admin đổi vai trò.'],
+    [/Vai tro khong hop le|Trang thai khong hop le|Trang thai xac nhan khong hop le/, 'Lựa chọn không hợp lệ. Hãy tải lại trang rồi thử lại.'],
     [/Khong co quyen/, 'Bạn không có quyền làm việc này.'],
     [/row-level security|permission denied/i, 'Bạn không có quyền làm việc này.'],
   ];
@@ -101,25 +138,37 @@ export function uiRoleFromEffective(effective: EffectiveRole): UserRole {
   return 'guest';
 }
 
-/** Vai trò từ app_metadata.role của tài khoản dùng chung kiểu cũ. */
+/** Vai trò từ app_metadata.role của tài khoản kiểu cũ (không có hàng accounts). */
 export function uiRoleFromLegacy(appMetadataRole: unknown): UserRole {
   return appMetadataRole === 'admin' || appMetadataRole === 'member' ? appMetadataRole : 'guest';
 }
 
-/** Project chưa chạy migration 100 (chưa có hàm my_account). */
-export function isMissingAccountRpc(error: { code?: string; message?: string } | null): boolean {
+/** Database chưa có hàm này (chưa chạy bản supabase/schema.sql mới). */
+export function isMissingRpc(error: { code?: string; message?: string } | null | undefined): boolean {
   if (!error) return false;
   return (
     error.code === 'PGRST202' ||
     error.code === '42883' ||
-    /my_account/.test(error.message ?? '')
+    /could not find the function|function .* does not exist/i.test(error.message ?? '')
+  );
+}
+
+/** Database chưa có hàm my_account (bản cài rất cũ). */
+export function isMissingAccountRpc(error: { code?: string; message?: string } | null): boolean {
+  return isMissingRpc(error) || /my_account/.test(error?.message ?? '');
+}
+
+/** Lỗi mạng tạm thời (mất sóng, máy chủ chưa kịp trả lời), không phải lỗi quyền. */
+export function isNetworkError(error: { message?: string } | null | undefined): boolean {
+  return /failed to fetch|networkerror|load failed|network request failed|timeout|aborted/i.test(
+    error?.message ?? '',
   );
 }
 
 export const ROLE_LABELS: Record<AccountRole, string> = {
   member: 'Thành viên',
   truong_chi: 'Trưởng chi',
-  admin: 'Quản trị (Admin)',
+  admin: 'Admin (trưởng họ)',
 };
 
 export function isValidEmail(email: string): boolean {
@@ -137,15 +186,18 @@ export function friendlyAuthError(message: string): string {
   if (/rate limit/i.test(m)) {
     return 'Hệ thống đã gửi quá nhiều email trong giờ này. Vui lòng thử lại sau hoặc đăng nhập bằng Google.';
   }
-  if (/expired|invalid/i.test(m) && /otp|token|code/i.test(m)) {
-    return 'Mã không đúng hoặc đã hết hạn. Hãy kiểm tra lại, hoặc bấm gửi mã mới.';
+  if (/expired|invalid/i.test(m) && /otp|token|code|link/i.test(m)) {
+    return 'Mã hoặc đường dẫn đăng nhập không đúng hoặc đã hết hạn. Hãy bấm gửi mã mới.';
   }
+  if (/invalid login credentials/i.test(m)) return 'Mật khẩu không đúng.';
   if (/signups? not allowed|signup is disabled/i.test(m)) {
-    return 'Dòng họ chưa mở đăng ký tài khoản mới. Hãy báo trưởng họ.';
+    return 'Dòng họ chưa mở đăng ký tài khoản mới. Hãy báo Admin (trưởng họ).';
   }
   if (/provider is not enabled|unsupported provider/i.test(m)) {
-    return 'Đăng nhập Google chưa được bật. Hãy dùng email hoặc báo trưởng họ.';
+    return 'Đăng nhập Google chưa được bật. Hãy dùng email hoặc báo Admin (trưởng họ).';
   }
+  if (/access[_ ]denied/i.test(m)) return 'Bạn đã hủy đăng nhập.';
+  if (/Tai khoan dung chung/.test(m)) return 'Tài khoản dùng chung không sửa được thông tin tài khoản.';
   if (/Thieu ho ten/.test(m)) return 'Vui lòng nhập họ tên.';
   if (/Thong tin qua dai/.test(m)) return 'Thông tin quá dài, vui lòng rút gọn.';
   if (/da bi khoa/.test(m)) return 'Tài khoản đã bị khóa.';

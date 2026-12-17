@@ -19,3 +19,22 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
       },
     })
   : null;
+
+/**
+ * Hỏi Supabase xem project có bật đăng nhập Google không (đường dẫn công
+ * khai /auth/v1/settings). Trả null khi không hỏi được (mất mạng, bản cũ):
+ * khi đó nơi gọi coi như có bật, giữ cách hiện như trước.
+ */
+export async function fetchGoogleLoginEnabled(): Promise<boolean | null> {
+  if (!isSupabaseConfigured) return null;
+  try {
+    const res = await fetch(`${supabaseUrl.replace(/\/+$/, '')}/auth/v1/settings`, {
+      headers: { apikey: supabaseAnonKey },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { external?: { google?: unknown } } | null;
+    return typeof data?.external?.google === 'boolean' ? data.external.google : null;
+  } catch {
+    return null;
+  }
+}

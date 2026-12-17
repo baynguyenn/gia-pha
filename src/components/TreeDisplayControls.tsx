@@ -1,14 +1,22 @@
 import React from 'react';
 
-/** Ba thao tác mở/thu cây — trạng thái nằm trong OrgChartCanvas, App gọi qua đây. */
-export type TreeDisplayMode = 'default' | 'all' | 'collapsed';
+/**
+ * Ba thao tác mở/thu cây — trạng thái nằm trong OrgChartCanvas, App gọi qua đây.
+ * 'custom' = người dùng đã tự mở/thu từng nhánh nên cây không còn khớp nút nào.
+ */
+export type TreeDisplayMode = 'default' | 'all' | 'collapsed' | 'custom';
 
 export interface TreeControlActions {
   expandDefault: () => void;
   expandAll: () => void;
   collapseTop: () => void;
-  /** Thao tác vừa bấm — một nguồn duy nhất để highlight đúng nút ở mọi breakpoint. */
+  /**
+   * Chế độ cây ĐANG hiển thị (suy từ các ô trên màn hình, không phải nút vừa
+   * bấm) — một nguồn duy nhất để tô sáng đúng nút ở mọi breakpoint.
+   */
   activeMode?: TreeDisplayMode;
+  /** Đời của gốc đang xem (1 = Cụ Tổ; khác 1 khi "Xem riêng từ nhánh này"). */
+  baseDoi?: number;
 }
 
 interface TreeDisplayControlsProps {
@@ -36,8 +44,9 @@ export const TreeDisplayControls: React.FC<TreeDisplayControlsProps> = ({
 
   const legendText = onHeader ? 'text-amber-50' : '';
   const dot = onHeader ? 'text-amber-300/50' : 'text-stone-300';
+  // Màn cảm ứng (pointer: coarse): nút cao tối thiểu 36px cho dễ chạm.
   const btnBase =
-    'px-2 py-0.5 rounded-md font-medium transition cursor-pointer whitespace-nowrap';
+    'px-2 py-0.5 pointer-coarse:px-3 pointer-coarse:min-h-9 rounded-md font-medium transition cursor-pointer whitespace-nowrap';
   const btnPrimary = onHeader
     ? 'bg-amber-400 hover:bg-amber-300 text-amber-950 font-bold'
     : 'bg-red-50 hover:bg-red-100 text-red-900 border border-red-200';
@@ -47,6 +56,10 @@ export const TreeDisplayControls: React.FC<TreeDisplayControlsProps> = ({
   const activeMode = actions?.activeMode ?? 'default';
   const btnClass = (mode: TreeDisplayMode) =>
     `${btnBase} ${activeMode === mode ? btnPrimary : btnPlain}`;
+  // Nút mặc định mở 4 đời tính từ gốc đang xem: "Đời 1–4" với cả họ, "Đời 5–8"
+  // khi đang xem riêng nhánh có gốc ở đời 5.
+  const baseDoi = actions?.baseDoi ?? 1;
+  const defaultLabel = `Đời ${baseDoi}–${baseDoi + 3}`;
 
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -83,9 +96,9 @@ export const TreeDisplayControls: React.FC<TreeDisplayControlsProps> = ({
           onClick={run(actions?.expandDefault)}
           aria-pressed={activeMode === 'default'}
           className={btnClass('default')}
-          title="Mặc định mở Đời 1–4, thu gọn từ Đời 5"
+          title={`Mặc định: mở ${defaultLabel}, thu gọn từ Đời ${baseDoi + 4}`}
         >
-          Đời 1–4
+          {defaultLabel}
         </button>
         <button
           type="button"
@@ -101,7 +114,7 @@ export const TreeDisplayControls: React.FC<TreeDisplayControlsProps> = ({
           onClick={run(actions?.collapseTop)}
           aria-pressed={activeMode === 'collapsed'}
           className={btnClass('collapsed')}
-          title="Thu gọn"
+          title={`Thu gọn: chỉ hiện Đời ${baseDoi}–${baseDoi + 1} (${baseDoi === 1 ? 'Cụ Tổ' : 'gốc nhánh'} và các con)`}
         >
           Thu gọn
         </button>

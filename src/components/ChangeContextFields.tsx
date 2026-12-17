@@ -32,7 +32,7 @@ export const ChangeContextFields: React.FC<Props> = ({
       } space-y-2`}
     >
       <div className="font-bold text-amber-950">
-        Nhật ký sửa — ghi rõ ai sửa, ai xác nhận
+        Trước khi lưu: ghi ai sửa và dựa theo đâu
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div>
@@ -59,12 +59,12 @@ export const ChangeContextFields: React.FC<Props> = ({
             type="text"
             value={confirmedBy}
             onChange={(e) => onConfirmedByChange(e.target.value)}
-            placeholder="Vd: Cụ X xác nhận ngày… / phả cũ trang… / anh Y gửi"
+            placeholder="Ví dụ: cụ Ba xác nhận, phả cũ trang 12, anh Nam gửi"
             className="w-full px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white"
           />
         </div>
       </div>
-      {lockReason && <p className="font-semibold text-rose-800">{lockReason}</p>}
+      {lockReason && <p className="font-semibold text-amber-900">{lockReason}</p>}
     </div>
   );
 };

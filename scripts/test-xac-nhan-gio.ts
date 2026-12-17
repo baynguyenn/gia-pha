@@ -18,8 +18,15 @@ import {
 import { parseMembersCsv } from '../src/utils/csv';
 import {
   buildGioIcs,
+  describeGioMocs,
+  gioAlarmTrigger,
   googleCalendarGioUrl,
+  LS_GIO_REMIND_DAYS_KEY,
+  LS_GIO_REMIND_MOCS_KEY,
+  loadGioRemindMocs,
   nextGioSolarDate,
+  normalizeGioMocs,
+  saveGioRemindMocs,
   upcomingGioSolarDates,
 } from '../src/utils/gioReminder';
 import { lunarToSolar } from '../src/utils/lunar';
@@ -238,26 +245,92 @@ check(
   '5 lần giỗ tăng dần theo năm',
   fiveYears.every((d, i) => i === 0 || d.getTime() > fiveYears[i - 1].getTime()),
 );
-const ics = buildGioIcs([gioMember], 3, 5, today);
+const ics = buildGioIcs([gioMember], [3], 5, today);
 const pad = (n: number) => String(n).padStart(2, '0');
 const firstYmd = next
   ? `${next.getFullYear()}${pad(next.getMonth() + 1)}${pad(next.getDate())}`
   : '';
 check('.ics có DTSTART đúng ngày dương lần giỗ tới', ics.includes(`DTSTART;VALUE=DATE:${firstYmd}`));
 check('.ics có 5 sự kiện', (ics.match(/BEGIN:VEVENT/g) ?? []).length === 5);
-check('.ics có VALARM nhắc trước 3 ngày', ics.includes('TRIGGER:-P3D'));
+check(
+  '.ics chọn một mốc 3 ngày: mỗi sự kiện đúng 1 chuông, 7 giờ sáng ngày còn 3 ngày',
+  (ics.match(/BEGIN:VALARM/g) ?? []).length === 5 && ics.includes('TRIGGER:-P2DT17H'),
+);
+const icsAll = buildGioIcs([gioMember], [7, 3, 1, 0], 5, today);
+check(
+  '.ics đủ bốn mốc: 4 chuông × 5 sự kiện, đúng TRIGGER từng mốc',
+  (icsAll.match(/BEGIN:VALARM/g) ?? []).length === 20 &&
+    ['TRIGGER:-P6DT17H', 'TRIGGER:-P2DT17H', 'TRIGGER:-PT17H', 'TRIGGER:PT7H'].every((t) =>
+      icsAll.includes(t),
+    ),
+);
+check(
+  '.ics chuông ghi rõ còn bao lâu',
+  icsAll.includes('DESCRIPTION:Còn 7 ngày nữa: Giỗ MẪU VĂN GIỖ') &&
+    icsAll.includes('DESCRIPTION:Ngày mai: Giỗ MẪU VĂN GIỖ') &&
+    icsAll.includes('DESCRIPTION:Hôm nay: Giỗ MẪU VĂN GIỖ'),
+);
+check(
+  'TRIGGER: 7 → -P6DT17H, 3 → -P2DT17H, 1 → -PT17H, 0 → PT7H',
+  gioAlarmTrigger(7) === '-P6DT17H' &&
+    gioAlarmTrigger(3) === '-P2DT17H' &&
+    gioAlarmTrigger(1) === '-PT17H' &&
+    gioAlarmTrigger(0) === 'PT7H',
+);
+check(
+  'mô tả mốc nhắc',
+  describeGioMocs([0, 1, 3, 7]) === 'trước 7, 3, 1 ngày và sáng ngày giỗ' &&
+    describeGioMocs([3]) === 'trước 3 ngày' &&
+    describeGioMocs([0]) === 'sáng ngày giỗ',
+  describeGioMocs([0, 1, 3, 7]),
+);
+check(
+  'chuẩn hóa mốc: bỏ trùng, bỏ giá trị lạ, sắp xa → gần, rỗng → đủ bốn mốc',
+  JSON.stringify(normalizeGioMocs([1, 7, 1, 5, '3', 0])) === '[7,1,0]' &&
+    JSON.stringify(normalizeGioMocs([])) === '[7,3,1,0]',
+);
+{
+  const store = new Map<string, string>();
+  const g = globalThis as { localStorage?: unknown };
+  const saved = g.localStorage;
+  g.localStorage = {
+    getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+    setItem: (k: string, v: string) => void store.set(k, String(v)),
+    removeItem: (k: string) => void store.delete(k),
+  };
+  const fresh = JSON.stringify(loadGioRemindMocs());
+  store.set(LS_GIO_REMIND_DAYS_KEY, '7');
+  const fromOld = JSON.stringify(loadGioRemindMocs());
+  saveGioRemindMocs([0, 3]);
+  const afterSave = JSON.stringify(loadGioRemindMocs());
+  const stored = store.get(LS_GIO_REMIND_MOCS_KEY);
+  store.set(LS_GIO_REMIND_MOCS_KEY, 'không phải JSON');
+  const broken = JSON.stringify(loadGioRemindMocs());
+  g.localStorage = saved;
+  check(
+    'lưu mốc trên máy: mới dùng đủ bốn mốc, giữ lựa chọn cũ 7 ngày, lưu/đọc lại đúng',
+    fresh === '[7,3,1,0]' &&
+      fromOld === '[7]' &&
+      afterSave === '[3,0]' &&
+      stored === '[3,0]' &&
+      broken === '[7]',
+    `${fresh} ${fromOld} ${afterSave} ${stored} ${broken}`,
+  );
+}
 check(
   '.ics tiêu đề dạng "Giỗ <họ tên> (17/11 ÂL)"',
   ics.includes('SUMMARY:Giỗ MẪU VĂN GIỖ (17/11 ÂL)'),
 );
 check('.ics dùng CRLF', ics.includes('\r\n'));
-const gcal = googleCalendarGioUrl(gioMember, 7, today);
+const gcal = googleCalendarGioUrl(gioMember, [7, 3, 1, 0], today);
 check(
-  'link Google Calendar TEMPLATE đúng ngày + nhắc 7 ngày trong mô tả',
+  'link Google Calendar TEMPLATE đúng ngày + các mốc nhắc trong mô tả',
   gcal !== null &&
     gcal.startsWith('https://calendar.google.com/calendar/render?action=TEMPLATE') &&
     gcal.includes(`dates=${firstYmd}%2F`) &&
-    decodeURIComponent(gcal.replace(/\+/g, ' ')).includes('trước 7 ngày'),
+    decodeURIComponent(gcal.replace(/\+/g, ' ')).includes(
+      'đặt thông báo trước 7, 3, 1 ngày và sáng ngày giỗ',
+    ),
   gcal ?? 'null',
 );
 

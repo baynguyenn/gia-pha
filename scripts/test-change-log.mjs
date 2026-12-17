@@ -8,6 +8,7 @@ import ts from 'typescript';
 const here = dirname(fileURLToPath(import.meta.url));
 const src = readFileSync(join(here, '../src/utils/changeLog.ts'), 'utf8');
 const typesSrc = readFileSync(join(here, '../src/types/genealogy.ts'), 'utf8');
+const cellSrc = readFileSync(join(here, '../src/utils/csvCell.ts'), 'utf8');
 
 // Transpile 2 file TS thành JS và nạp qua data URL (changeLog import labels từ types).
 function transpile(code) {
@@ -17,10 +18,12 @@ function transpile(code) {
 }
 const typesUrl =
   'data:text/javascript;base64,' + Buffer.from(transpile(typesSrc)).toString('base64');
-const changeLogJs = transpile(src).replace(
-  /from\s+['"]\.\.\/types\/genealogy['"]/,
-  `from '${typesUrl}'`,
-);
+const cellUrl =
+  'data:text/javascript;base64,' + Buffer.from(transpile(cellSrc)).toString('base64');
+const changeLogJs = transpile(src)
+  .replace(/from\s+['"]\.\.\/types\/genealogy['"]/, `from '${typesUrl}'`)
+  .replace(/from\s+['"]\.\/csvCell['"]/, `from '${cellUrl}'`);
+const cell = await import(cellUrl);
 const cl = await import(
   'data:text/javascript;base64,' + Buffer.from(changeLogJs).toString('base64')
 );
@@ -30,6 +33,20 @@ function check(name, cond) {
   console.log(`${cond ? '✅' : '❌'} ${name}`);
   if (!cond) failed++;
 }
+
+// Ô CSV: chặn công thức khi mở bằng Excel, nhập lại vẫn ra đúng chữ cũ
+for (const raw of ['=1+1', '@SUM(A1)', '-cmd|x', '+abc', "'đã có nháy", "'=2", '\tTab']) {
+  const guarded = cell.csvGuard(raw);
+  check(`ô "${raw.trim()}" được thêm dấu nháy`, guarded === `'${raw}`);
+  check(`ô "${raw.trim()}" nhập lại ra đúng chữ cũ`, cell.csvUnguard(guarded) === raw);
+}
+for (const raw of ['Nguyễn Văn An', '+84 912 345 678', '-5', '0912345678', '1950', '']) {
+  check(`ô "${raw}" giữ nguyên`, cell.csvGuard(raw) === raw && cell.csvUnguard(raw) === raw);
+}
+check('ô có dấu phẩy được bọc nháy kép', cell.csvEscape('a, b') === '"a, b"');
+check('ô có nháy kép được nhân đôi', cell.csvEscape('nói "a"') === '"nói ""a"""');
+check('số giữ nguyên', cell.csvEscape(7) === '7');
+check('công thức có dấu phẩy: vừa chặn vừa bọc', cell.csvEscape('=A1,B1') === `"'=A1,B1"`);
 
 // batch_id: uuid, không trùng
 const ids = new Set(Array.from({ length: 500 }, () => cl.newBatchId()));
