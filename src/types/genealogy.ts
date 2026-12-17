@@ -321,6 +321,12 @@ export interface AccountInfo {
    * cây và gửi đề xuất (không sửa, không xác nhận, không xem SĐT/địa chỉ).
    */
   dung_chung: boolean;
+  /**
+   * Tên đăng nhập của tài khoản Admin cấp sẵn (đăng nhập bằng tên + mật
+   * khẩu); '' = đăng nhập bằng email hoặc Google. Khi có tên, `email` chỉ là
+   * email kỹ thuật, không hiện cho người dùng.
+   */
+  ten_dang_nhap: string;
 }
 
 /** Một dòng trong màn quản lý tài khoản (bảng accounts). */
@@ -337,4 +343,5 @@ export interface AccountListItem {
   approved_at: string;
   created_at: string;
   dung_chung: boolean;
+  ten_dang_nhap: string;
 }

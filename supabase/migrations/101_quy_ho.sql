@@ -1202,7 +1202,8 @@ begin
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object(
-             'user_id', a.user_id, 'ho_ten', a.ho_ten, 'email', a.email, 'role', a.role,
+             'user_id', a.user_id, 'ho_ten', a.ho_ten, 'email', a.email,
+             'ten_dang_nhap', a.ten_dang_nhap, 'role', a.role,
              'member_ho_ten', coalesce(m.ho_ten, ''), 'la_thu_quy', t.user_id is not null)
              order by (t.user_id is null), a.ho_ten, a.email)
       from public.accounts a

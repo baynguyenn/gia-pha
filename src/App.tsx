@@ -583,6 +583,8 @@ export function App() {
           onVerifyCode={store.verifyEmailCode}
           sharedEnabled={store.sharedLoginAvailable}
           onSharedLogin={(password) => store.loginWithPassword(password, false)}
+          nameLoginEnabled={store.loginNamesAvailable}
+          onNameLogin={store.loginWithUsername}
           adminPasswordEnabled={store.adminPasswordLoginAvailable}
           onOpenAdminPassword={() => setLoginModalOpen(true)}
         />
@@ -1778,6 +1780,8 @@ export function App() {
           onSetStatus={store.setAccountStatus}
           onSaveShared={store.role === 'admin' ? store.saveSharedAccount : undefined}
           onSetShared={store.role === 'admin' ? store.setAccountShared : undefined}
+          onProvision={store.role === 'admin' ? store.provisionAccount : undefined}
+          onSetPassword={store.role === 'admin' ? store.setAccountPassword : undefined}
         />
       )}
 
@@ -1833,6 +1837,7 @@ export function App() {
         onLogin={store.loginWithPassword}
         onLogout={store.logout}
         onClose={() => setLoginModalOpen(false)}
+        onChangePassword={store.changeMyPassword}
       />
 
       <PwaInstallModal

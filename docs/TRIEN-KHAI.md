@@ -33,8 +33,9 @@ Không gửi cho ai, không dán vào chat, không ghi vào file trong repo.**
 | `VITE_ADMIN_EMAIL` | Không | Email tài khoản Admin, để Admin đăng nhập chỉ bằng mật khẩu | **Không**: bỏ trống thì Admin đăng nhập bằng Google hoặc email |
 | `VITE_MEMBER_EMAIL` | Không | Kiểu cũ; nay tài khoản dùng chung bật trong app | **Không**, nên để trống |
 | `SUPABASE_URL` | Không, nhưng chỉ phía server | Các hàm `/api/...` nối tới database | **Có** |
-| `SUPABASE_SERVICE_ROLE_KEY` | **CÓ, rất nhạy** | Giữ Supabase không bị tạm dừng, tạo tài khoản dùng chung, nhắc giỗ | **Có** |
+| `SUPABASE_SERVICE_ROLE_KEY` | **CÓ, rất nhạy** | Giữ Supabase không bị tạm dừng, tạo tài khoản dùng chung, Admin cấp tài khoản, nhắc giỗ | **Có** |
 | `SHARED_ACCOUNT_EMAIL` | Không | Email đăng nhập của tài khoản dùng chung | Không: bỏ trống thì app tự đặt `dung-chung@<tên miền>` |
+| `LOGIN_NAME_EMAIL_DOMAIN` | Không | Tên miền cho email kỹ thuật của tài khoản tên đăng nhập (`docs/CAP-TAI-KHOAN.md`) | Không: bỏ trống thì dùng tên miền của trang |
 | `SITE_URL` | Không | Địa chỉ trang (đường dẫn cuối thư nhắc giỗ) | Không |
 | `RESEND_API_KEY` | **CÓ** | Gửi email nhắc giỗ qua Resend | Chỉ khi dùng nhắc giỗ |
 | `REMINDER_FROM_EMAIL` | Không | Địa chỉ gửi nhắc giỗ | Chỉ khi dùng nhắc giỗ |

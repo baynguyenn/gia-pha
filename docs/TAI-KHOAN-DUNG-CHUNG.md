@@ -92,7 +92,9 @@ Tài khoản dùng chung hợp với giai đoạn đầu, khi cần nhiều ngư
 tin nhanh. Về lâu dài, nên mời những người hay cập nhật đăng nhập bằng tài
 khoản riêng (Google hoặc email): khi đó app biết đúng ai gửi, người đó xem
 lại được đề xuất của mình, bấm xác nhận được, và trưởng chi có thể duyệt
-thay Admin trong chi của mình. Hai cách dùng song song được.
+thay Admin trong chi của mình. Hai cách dùng song song được. Người không
+dùng email thì Admin cấp sẵn tài khoản tên đăng nhập + mật khẩu
+(`docs/CAP-TAI-KHOAN.md`).
 
 ## 8. Lỗi thường gặp
 

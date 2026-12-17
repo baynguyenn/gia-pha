@@ -24,105 +24,36 @@
 //   SITE_URL  (tùy chọn) địa chỉ trang, dùng để suy ra tên miền ở trên.
 
 import { json } from './_cron.js';
+import {
+  MAX_PASSWORD,
+  MIN_PASSWORD,
+  authErrorCode,
+  bearerToken,
+  checkAdmin,
+  fail,
+  readJson,
+  serviceEnv,
+  serviceHeaders,
+  siteHost,
+} from './_serviceAuth.js';
 
-const MIN_PASSWORD = 8;
-const MAX_PASSWORD = 72;
 const SHARED_NAME = 'Tài khoản dùng chung';
-
-interface Env {
-  url: string;
-  key: string;
-}
-
-function fail(error: string, status: number): Response {
-  return json({ ok: false, error }, status);
-}
-
-function serviceHeaders(env: Env, extra: Record<string, string> = {}): Record<string, string> {
-  return {
-    apikey: env.key,
-    Authorization: `Bearer ${env.key}`,
-    'Content-Type': 'application/json',
-    ...extra,
-  };
-}
-
-/** Đọc JSON từ yêu cầu gửi tới hoặc từ câu trả lời của Supabase; hỏng thì trả null. */
-async function readJson(src: Request | Response): Promise<any> {
-  try {
-    return await src.json();
-  } catch {
-    return null;
-  }
-}
 
 /** Email đăng nhập của tài khoản dùng chung (xem chú thích đầu file). */
 export function sharedAccountEmail(requestUrl: string): string {
   const explicit = (process.env.SHARED_ACCOUNT_EMAIL || '').trim().toLowerCase();
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(explicit)) return explicit;
-  const hostOf = (value: string): string => {
-    const text = value.trim();
-    if (!text) return '';
-    try {
-      return new URL(text.includes('://') ? text : `https://${text}`).hostname.toLowerCase();
-    } catch {
-      return '';
-    }
-  };
-  let host =
-    hostOf(process.env.SITE_URL || '') ||
-    hostOf(process.env.VERCEL_PROJECT_PRODUCTION_URL || '') ||
-    hostOf(requestUrl);
-  host = host.replace(/^www\./, '');
-  if (!host || !host.includes('.') || /^[\d.]+$/.test(host)) host = 'gia-pha.example.org';
-  return `dung-chung@${host}`;
-}
-
-/** Người gọi có phải Admin đang hoạt động không (theo bảng accounts). */
-async function callerIsAdmin(env: Env, token: string): Promise<'ok' | 'chua-dang-nhap' | 'khong-phai-admin'> {
-  const userRes = await fetch(`${env.url}/auth/v1/user`, {
-    headers: { apikey: env.key, Authorization: `Bearer ${token}` },
-  });
-  if (!userRes.ok) return 'chua-dang-nhap';
-  const user = await readJson(userRes);
-  const userId = typeof user?.id === 'string' ? user.id : '';
-  if (!/^[0-9a-f-]{36}$/i.test(userId)) return 'chua-dang-nhap';
-
-  const accRes = await fetch(
-    `${env.url}/rest/v1/accounts?user_id=eq.${userId}&select=role,status`,
-    { headers: serviceHeaders(env) },
-  );
-  if (accRes.ok) {
-    const rows = await readJson(accRes);
-    if (Array.isArray(rows) && rows.length > 0) {
-      return rows[0]?.role === 'admin' && rows[0]?.status === 'hoat_dong' ? 'ok' : 'khong-phai-admin';
-    }
-  }
-  // Tài khoản Admin kiểu cũ (chưa có hàng accounts): vai trò ở app_metadata,
-  // đúng như cách database tính quyền cho các tài khoản này.
-  return user?.app_metadata?.role === 'admin' ? 'ok' : 'khong-phai-admin';
-}
-
-function authErrorCode(body: any): string {
-  const code = String(body?.error_code ?? body?.code ?? '');
-  const msg = String(body?.msg ?? body?.message ?? body?.error_description ?? '');
-  if (code === 'weak_password' || /password/i.test(msg)) return 'mat-khau-yeu';
-  if (code === 'email_exists' || /already (been )?registered|already exists/i.test(msg)) return 'email-da-dung';
-  return 'supabase-loi';
+  return `dung-chung@${siteHost(requestUrl)}`;
 }
 
 export async function POST(request: Request): Promise<Response> {
-  const env: Env = {
-    url: (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, ''),
-    key: (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim(),
-  };
-  if (!env.url || !env.key) {
+  const env = serviceEnv();
+  if (!env) {
     console.error('shared-account: thiếu SUPABASE_URL hoặc SUPABASE_SERVICE_ROLE_KEY');
     return fail('thieu-bien-moi-truong', 500);
   }
 
-  const header = (request.headers.get('authorization') || '').trim();
-  const token = /^Bearer\s+\S+$/i.test(header) ? header.replace(/^Bearer\s+/i, '') : '';
+  const token = bearerToken(request);
   if (!token) return fail('chua-dang-nhap', 401);
 
   const body = await readJson(request);
@@ -132,8 +63,8 @@ export async function POST(request: Request): Promise<Response> {
   if (password.length > MAX_PASSWORD) return fail('mat-khau-dai', 400);
 
   try {
-    const caller = await callerIsAdmin(env, token);
-    if (caller !== 'ok') return fail(caller, caller === 'chua-dang-nhap' ? 401 : 403);
+    const caller = await checkAdmin(env, token);
+    if (!caller.ok) return fail(caller.error, caller.status);
 
     // 1) Tài khoản dùng chung đang có (đang bật, hoặc đã tắt nhưng còn email cũ).
     const email = sharedAccountEmail(request.url);

@@ -146,7 +146,7 @@ export function CaiDatQuy({
   const dsLoc = useMemo(() => {
     const q = foldLower(loc.trim());
     if (!q) return taiKhoan;
-    return taiKhoan.filter((t) => foldLower(`${t.ho_ten} ${t.email}`).includes(q));
+    return taiKhoan.filter((t) => foldLower(`${t.ho_ten} ${t.email} ${t.ten_dang_nhap}`).includes(q));
   }, [taiKhoan, loc]);
 
   return (
@@ -266,13 +266,13 @@ export function CaiDatQuy({
                   <li key={t.user_id} className="flex items-center justify-between gap-2 px-3 py-2 flex-wrap">
                     <div className="min-w-0">
                       <div className="font-semibold text-stone-900">
-                        {t.ho_ten || t.email}
+                        {t.ho_ten || t.ten_dang_nhap || t.email}
                         {t.la_thu_quy && (
                           <span className="ml-2 px-2 py-0.5 rounded-full border border-amber-300 bg-amber-100 text-amber-900 text-xs font-bold">Thủ quỹ</span>
                         )}
                       </div>
                       <div className="text-xs text-stone-600">
-                        {t.email} · {VAI_TRO[t.role] ?? t.role}
+                        {t.ten_dang_nhap ? `Tên đăng nhập: ${t.ten_dang_nhap}` : t.email} · {VAI_TRO[t.role] ?? t.role}
                         {t.member_ho_ten && <> · trên cây: {t.member_ho_ten}</>}
                       </div>
                     </div>

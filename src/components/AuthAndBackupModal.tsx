@@ -45,6 +45,114 @@ interface LoginModalProps {
   onLogin: (password: string, asAdmin?: boolean) => Promise<UserRole>;
   onLogout: () => void;
   onClose: () => void;
+  /** Tài khoản tên đăng nhập tự đổi mật khẩu (ném Error tiếng Việt khi lỗi). */
+  onChangePassword?: (currentPassword: string, newPassword: string) => Promise<void>;
+}
+
+/** Tài khoản tên đăng nhập tự đổi mật khẩu (hỏi lại mật khẩu đang dùng). */
+function ChangePasswordSection({
+  onChange,
+}: {
+  onChange: (currentPassword: string, newPassword: string) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [again, setAgain] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [done, setDone] = useState(false);
+
+  const close = () => {
+    setOpen(false);
+    setCurrent('');
+    setNext('');
+    setAgain('');
+    setErr('');
+  };
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (next.trim().length < 8) return setErr('Mật khẩu mới cần ít nhất 8 ký tự.');
+    if (next.trim() !== again.trim()) return setErr('Hai lần gõ mật khẩu mới chưa khớp nhau.');
+    setBusy(true);
+    setErr('');
+    try {
+      await onChange(current, next);
+      close();
+      setDone(true);
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : 'Chưa đổi được mật khẩu. Hãy thử lại.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <div className="space-y-1.5">
+        {done && (
+          <p className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs">
+            Đã đổi mật khẩu. Lần đăng nhập sau dùng mật khẩu mới.
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true);
+            setDone(false);
+          }}
+          className="px-3.5 py-2 rounded-xl border border-stone-300 font-semibold text-stone-700 hover:bg-stone-100 inline-flex items-center gap-1.5 cursor-pointer"
+        >
+          <KeyRound className="w-4 h-4" /> Đổi mật khẩu
+        </button>
+      </div>
+    );
+  }
+  return (
+    <form onSubmit={submit} className="p-3 rounded-xl bg-white border border-stone-200 space-y-2.5">
+      <div className="font-bold text-stone-800">Đổi mật khẩu</div>
+      <div>
+        <label className="block font-semibold text-stone-700 mb-1" htmlFor="doi-mk-cu">
+          Mật khẩu đang dùng
+        </label>
+        <PasswordInput id="doi-mk-cu" value={current} onChange={setCurrent} autoFocus />
+      </div>
+      <div>
+        <label className="block font-semibold text-stone-700 mb-1" htmlFor="doi-mk-moi">
+          Mật khẩu mới (ít nhất 8 ký tự)
+        </label>
+        <PasswordInput id="doi-mk-moi" value={next} onChange={setNext} autoComplete="new-password" />
+      </div>
+      <div>
+        <label className="block font-semibold text-stone-700 mb-1" htmlFor="doi-mk-lai">
+          Gõ lại mật khẩu mới
+        </label>
+        <PasswordInput id="doi-mk-lai" value={again} onChange={setAgain} autoComplete="new-password" />
+      </div>
+      {err && (
+        <p role="alert" className="text-red-700 font-semibold">
+          {err}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={close}
+          className="px-3.5 py-2 rounded-xl border border-stone-300 font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer"
+        >
+          Hủy
+        </button>
+        <button
+          type="submit"
+          disabled={busy || !current.trim() || !next.trim() || !again.trim()}
+          className="px-3.5 py-2 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold cursor-pointer disabled:opacity-50"
+        >
+          {busy ? 'Đang lưu…' : 'Lưu mật khẩu mới'}
+        </button>
+      </div>
+    </form>
+  );
 }
 
 export const LoginModal: React.FC<LoginModalProps> = ({
@@ -56,6 +164,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   onLogin,
   onLogout,
   onClose,
+  onChangePassword,
 }) => {
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
@@ -110,15 +219,23 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 text-sm">
+        <div className="p-5 space-y-4 text-sm">
           {loggedIn && (
             <div className="p-3 rounded-xl bg-white border border-stone-200 space-y-1.5">
               <div className="text-stone-500 text-xs">Bạn đang đăng nhập với quyền</div>
               <div className="font-extrabold text-base text-red-900">{roleLabel}</div>
               {active && !shared && (
                 <>
-                  <div className="font-bold text-stone-900">{active.ho_ten || active.email}</div>
-                  {active.ho_ten && <div className="text-stone-500 text-xs break-all">{active.email}</div>}
+                  <div className="font-bold text-stone-900">
+                    {active.ho_ten || active.ten_dang_nhap || active.email}
+                  </div>
+                  {active.ten_dang_nhap ? (
+                    <div className="text-stone-500 text-xs break-all">
+                      Tên đăng nhập: <strong className="text-stone-700">{active.ten_dang_nhap}</strong>
+                    </div>
+                  ) : (
+                    active.ho_ten && <div className="text-stone-500 text-xs break-all">{active.email}</div>
+                  )}
                 </>
               )}
               {active?.role === 'truong_chi' && !shared && (
@@ -140,19 +257,24 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             </div>
           )}
 
+          {loggedIn && active?.ten_dang_nhap && !shared && onChangePassword && (
+            <ChangePasswordSection onChange={onChangePassword} />
+          )}
+
           {!loggedIn && showPasswordForm && (
-            <div>
+            <form id="admin-password-login" onSubmit={handleSubmit}>
               <label className="block font-bold text-stone-700 mb-1" htmlFor="admin-password">
                 Mật khẩu Admin
               </label>
               <PasswordInput
+                id="admin-password"
                 value={password}
                 onChange={setPassword}
                 placeholder="Nhập mật khẩu Admin"
                 autoFocus
               />
               {err && <p className="text-red-700 font-semibold mt-1.5">{err}</p>}
-            </div>
+            </form>
           )}
 
           <div className="flex flex-wrap justify-end gap-2">
@@ -178,6 +300,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               showPasswordForm && (
                 <button
                   type="submit"
+                  form="admin-password-login"
                   disabled={busy || !password.trim()}
                   className="px-4 py-2.5 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold cursor-pointer disabled:opacity-50"
                 >
@@ -186,7 +309,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               )
             )}
           </div>
-        </form>
+        </div>
       </div>
     </div>
   );
