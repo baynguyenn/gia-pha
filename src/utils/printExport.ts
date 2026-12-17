@@ -2,6 +2,7 @@ import { Member } from '../types/genealogy';
 import { layoutPoster, measurePoster, POSTER_MM, type PosterLayoutOptions, type PosterMeasure } from './posterLayout';
 import { POSTER_FONTS, type PosterFontKey } from './posterFonts';
 import { drawPoster } from './posterDraw';
+import { SITE_TITLE, SITE_TITLE_SENTENCE } from '../siteTitle';
 import { layoutRowPoster, measureRowPoster, type RowLayoutOptions, type RowMeasure } from './posterRowLayout';
 import { drawRowPoster } from './posterRowDraw';
 import { isLietSy } from './danhHieu';
@@ -622,7 +623,7 @@ function drawFamilyCard(
       ctx.fillStyle = '#451a03';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('GIA PHẢ DÒNG TỘC', x + w / 2, y + stripH / 2);
+      ctx.fillText(SITE_TITLE, x + w / 2, y + stripH / 2);
       ctx.textAlign = 'left';
       ctx.textBaseline = 'alphabetic';
     }
@@ -922,7 +923,7 @@ export async function renderPrintCanvas(
     ctx.fillStyle = COLORS.titleRed;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('GIA PHẢ DÒNG TỘC', totalW / 2, cy + 20);
+    ctx.fillText(SITE_TITLE, totalW / 2, cy + 20);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     cy += 44;
@@ -1047,7 +1048,7 @@ export async function renderPrintCanvas(
     cy + margin + treeH + 16,
   );
   ctx.fillText(
-    'Gia phả dòng tộc',
+    SITE_TITLE_SENTENCE,
     totalW / 2,
     cy + margin + treeH + 38,
   );

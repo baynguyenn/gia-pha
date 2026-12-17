@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Gia Phả Dòng Tộc",
+  "name": "Gia Phả Đại Tộc Nguyễn Văn",
   "short_name": "Gia Phả",
-  "description": "Gia phả dòng tộc: xem cây gia phả, tra cứu họ hàng, nhắc ngày giỗ",
+  "description": "Gia phả Đại tộc Nguyễn Văn: xem cây gia phả, tra cứu họ hàng, nhắc ngày giỗ",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

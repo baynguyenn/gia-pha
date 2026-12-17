@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useDialog } from '../hooks/useDialog';
 import { AlertCircle, CheckCircle2, Send, X } from 'lucide-react';
 import {
   CSV_COLUMNS,
@@ -128,6 +129,8 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
   sharedAccount = false,
   onApplyDirect,
 }) => {
+  const titleId = useId();
+  const dialogProps = useDialog(open && Boolean(targetMember), { onClose, closeOnEsc: false, labelledBy: titleId });
   const [mode, setMode] = useState<ProposalMode>(initialMode);
   const [senderName, setSenderName] = useState(() => {
     try {
@@ -338,14 +341,12 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-5 backdrop-blur-[1px]">
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="bg-[#fdfaf3] w-full max-w-2xl max-h-[94dvh] rounded-2xl shadow-2xl border border-amber-900/20 flex flex-col overflow-hidden"
+        {...dialogProps}
+        className="bg-[#fdfaf3] w-full max-w-2xl max-h-[94dvh] rounded-2xl shadow-2xl border border-amber-900/20 flex flex-col overflow-hidden outline-none"
       >
         <div className="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-red-900 to-red-800 text-white flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-base sm:text-lg font-bold">{title}</h2>
+            <h2 id={titleId} className="text-base sm:text-lg font-bold">{title}</h2>
             <p className="text-xs sm:text-sm text-red-100/90 truncate">
               {mode === 'edit' ? 'Người được sửa' : mode === 'add_child' ? 'Bố' : 'Chồng'}:{' '}
               <strong>{targetMember.ho_ten}</strong> (đời {targetMember.doi})

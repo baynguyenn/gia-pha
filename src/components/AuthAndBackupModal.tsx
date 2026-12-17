@@ -1,4 +1,5 @@
-import React, { useRef, useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
+import { useDialog } from '../hooks/useDialog';
 import {
   CloudUpload,
   Download,
@@ -169,6 +170,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const titleId = useId();
+  const dialogProps = useDialog(open, { onClose, closeOnEsc: true, labelledBy: titleId });
 
   if (!open) return null;
   const active = account && account.status === 'hoat_dong' ? account : null;
@@ -201,11 +204,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]">
-      <div className="bg-[#fdfaf3] w-full max-w-md rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden">
+      <div {...dialogProps} className="bg-[#fdfaf3] w-full max-w-md rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden outline-none">
         <div className="px-5 py-4 bg-gradient-to-r from-red-900 to-stone-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
             <KeyRound className="w-5 h-5 text-amber-300" />
-            <h2 className="font-bold text-base">
+            <h2 id={titleId} className="font-bold text-base">
               {loggedIn ? 'Tài khoản của bạn' : 'Đăng nhập Admin bằng mật khẩu'}
             </h2>
           </div>
@@ -385,6 +388,8 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
     notice?: string;
     nonce: number;
   } | null>(null);
+  const titleId = useId();
+  const dialogProps = useDialog(open, { onClose, closeOnEsc: false, labelledBy: titleId });
 
   if (!open) return null;
 
@@ -611,10 +616,10 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]">
-      <div className="bg-[#fdfaf3] w-full max-w-lg rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden">
+      <div {...dialogProps} className="bg-[#fdfaf3] w-full max-w-lg rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden outline-none">
         <div className="px-5 py-4 bg-gradient-to-r from-stone-900 to-red-900 text-white flex items-center justify-between">
           <div>
-            <h2 className="font-bold text-base">Sao lưu và nhập dữ liệu (chỉ Admin)</h2>
+            <h2 id={titleId} className="font-bold text-base">Sao lưu và nhập dữ liệu (chỉ Admin)</h2>
             <p className="text-xs text-amber-200/85">
               Tệp CSV mở được bằng Excel, không lỗi dấu tiếng Việt. Tệp JSON là bản sao lưu đầy đủ.
             </p>
@@ -818,15 +823,17 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
   onTriggerNativeInstall,
   onClose,
 }) => {
+  const titleId = useId();
+  const dialogProps = useDialog(open, { onClose, closeOnEsc: true, labelledBy: titleId });
   if (!open) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]">
-      <div className="bg-[#fdfaf3] w-full max-w-md rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden">
+      <div {...dialogProps} className="bg-[#fdfaf3] w-full max-w-md rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden outline-none">
         <div className="px-5 py-4 bg-gradient-to-r from-red-900 to-amber-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Smartphone className="w-5 h-5 text-amber-300" />
-            <h2 className="font-bold text-base">Cài app gia phả ra màn hình chính</h2>
+            <h2 id={titleId} className="font-bold text-base">Cài app gia phả ra màn hình chính</h2>
           </div>
           <button
             type="button"

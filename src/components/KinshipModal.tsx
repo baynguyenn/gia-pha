@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
+import { useDialog } from '../hooks/useDialog';
 import { ArrowLeftRight, Users, X } from 'lucide-react';
 import { Member } from '../types/genealogy';
 import { calculateVietnameseKinship } from '../utils/genealogyRules';
@@ -17,6 +18,8 @@ export const KinshipModal: React.FC<KinshipModalProps> = ({
   initialMemberA,
   onClose,
 }) => {
+  const titleId = useId();
+  const dialogProps = useDialog(open, { onClose, closeOnEsc: true, labelledBy: titleId });
   const [idA, setIdA] = useState<string>('');
   const [idB, setIdB] = useState<string>('');
   const [filterA, setFilterA] = useState('');
@@ -75,12 +78,12 @@ export const KinshipModal: React.FC<KinshipModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-3 sm:p-6 backdrop-blur-[1px]">
-      <div className="bg-[#fdfaf3] w-full max-w-2xl rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden flex flex-col max-h-[90vh]">
+      <div {...dialogProps} className="bg-[#fdfaf3] w-full max-w-2xl rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden flex flex-col max-h-[90vh] outline-none">
         <div className="px-5 py-4 bg-gradient-to-r from-red-900 to-amber-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Users className="w-5 h-5 text-amber-300" />
             <div>
-              <h2 className="text-base sm:text-lg font-bold">Tra cứu cách xưng hô</h2>
+              <h2 id={titleId} className="text-base sm:text-lg font-bold">Tra cứu cách xưng hô</h2>
               <p className="text-xs text-amber-100/85">
                 Chọn hai người để xem họ gọi nhau là gì (tính theo đời, thứ bậc anh em, bên nội hay bên ngoại)
               </p>

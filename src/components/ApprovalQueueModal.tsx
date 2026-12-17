@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
+import { useDialog } from '../hooks/useDialog';
 import {
   AlertTriangle,
   Check,
@@ -55,6 +56,8 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
   onUpdateReminderSettings,
   onClose,
 }) => {
+  const titleId = useId();
+  const dialogProps = useDialog(open, { onClose, closeOnEsc: false, labelledBy: titleId });
   const [tab, setTab] = useState<'PENDING' | 'HISTORY' | 'PASSWORDS'>('PENDING');
   // Map of req_id -> { field -> 'keep_current' | 'use_new' }
   const [resolutions, setResolutions] = useState<
@@ -157,13 +160,13 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6 backdrop-blur-[1px]">
-      <div className="bg-[#fdfaf3] w-full max-w-4xl max-h-[92vh] rounded-2xl shadow-2xl border border-amber-900/20 flex flex-col overflow-hidden">
+      <div {...dialogProps} className="bg-[#fdfaf3] w-full max-w-4xl max-h-[92vh] rounded-2xl shadow-2xl border border-amber-900/20 flex flex-col overflow-hidden outline-none">
         {/* Header */}
         <div className="px-5 py-4 bg-gradient-to-r from-red-950 via-red-900 to-stone-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <ShieldCheck className="w-6 h-6 text-amber-300" />
             <div>
-              <h2 className="text-base sm:text-lg font-bold">
+              <h2 id={titleId} className="text-base sm:text-lg font-bold">
                 {isAdmin ? 'Duyệt đề xuất và cài đặt' : 'Duyệt đề xuất trong chi của bạn'}
               </h2>
               <p className="text-xs text-amber-100/85">

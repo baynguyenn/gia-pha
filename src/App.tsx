@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { AdminBranchEditorTab } from './components/AdminBranchEditorTab';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { SITE_TITLE, SITE_TITLE_SENTENCE } from './siteTitle';
 import { AdminDirectEditModal } from './components/AdminDirectEditModal';
 import { ApprovalQueueModal } from './components/ApprovalQueueModal';
 import {
@@ -607,14 +608,12 @@ export function App() {
         <div className="relative w-full max-w-xl">
           <img
             src="/images/ui-title-banner.png"
-            alt="Gia phả dòng tộc"
+            alt={SITE_TITLE_SENTENCE}
             className="w-full h-auto rounded-xl shadow-lg border-2 border-amber-700/40"
           />
         </div>
         <div className="mt-6 max-w-md w-full bg-white/85 backdrop-blur border border-amber-900/25 rounded-2xl shadow-xl p-6 text-center">
-          <h1 className="font-display font-bold text-xl text-red-900">
-            Gia phả dòng tộc
-          </h1>
+          <h1 className="font-display font-bold text-xl text-red-900">Bản chạy thử</h1>
           <p className="mt-2 text-sm text-stone-600 leading-relaxed">
             Đây là bản chạy thử trên máy, chưa nối với máy chủ gia phả. Dữ liệu
             bạn sửa chỉ lưu trong trình duyệt này, người khác không thấy.
@@ -725,8 +724,9 @@ export function App() {
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="font-extrabold text-sm sm:text-lg tracking-tight text-amber-100 truncate">
-                  GIA PHẢ DÒNG TỘC
+                {/* Tên dài: điện thoại cho xuống 2 dòng thay vì cắt mất "NGUYỄN VĂN". */}
+                <h1 className="font-extrabold text-xs min-[400px]:text-sm sm:text-lg leading-snug sm:leading-normal tracking-tight text-amber-100 text-balance line-clamp-2 sm:line-clamp-1">
+                  {SITE_TITLE}
                 </h1>
                 {/* Realtime Connection Pill */}
                 <span
@@ -767,7 +767,11 @@ export function App() {
                   {summaryCounts.martyrs}
                 </p>
               )}
-              {!headerCollapsed && <SymbolLegend />}
+              {!headerCollapsed && (
+                <div className="hidden lg:block">
+                  <SymbolLegend />
+                </div>
+              )}
             </div>
             {/* Thu gọn / Mở rộng phần đầu (để xem cây rộng hơn trên điện thoại) */}
             <button
@@ -853,7 +857,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setConfirmationListOpen(true)}
-              className="order-2 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
+              className="order-2 px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
               title="Danh sách đã xác nhận / chưa xác nhận"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
@@ -905,7 +909,7 @@ export function App() {
               title="Lọc theo đời, còn sống hay đã mất, học vị, cần kiểm tra lại"
             >
               <Filter className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Lọc</span>
+              <span>Lọc</span>
               {isAnyFilterActive && (
                 <span className="px-1.5 rounded-full bg-red-900 text-white text-[10px]">
                   {filteredMembers.length}
@@ -924,7 +928,7 @@ export function App() {
               title="Lịch giỗ theo âm lịch và các ngày cúng trong năm"
             >
               <Calendar className="w-3.5 h-3.5 text-amber-300" />
-              <span className="hidden sm:inline">Lịch giỗ</span>
+              <span>Lịch giỗ</span>
             </button>
 
             {/* Văn khấn tự điền */}
@@ -935,7 +939,7 @@ export function App() {
               title="Văn khấn tự điền ngày âm lịch, tên cụ"
             >
               <BookOpen className="w-3.5 h-3.5 text-amber-300" />
-              <span className="hidden sm:inline">Văn khấn</span>
+              <span>Văn khấn</span>
             </button>
 
             {/* Clan Statistics */}
@@ -946,7 +950,7 @@ export function App() {
               title="Thống kê dòng họ"
             >
               <BarChart3 className="w-3.5 h-3.5 text-amber-300" />
-              <span className="hidden sm:inline">Thống kê</span>
+              <span>Thống kê</span>
             </button>
 
             {/* Print family tree as image (nhóm B) */}
@@ -957,7 +961,7 @@ export function App() {
               title="In gia phả: xuất ảnh, lịch sử các bản in, tra cứu phạm húy"
             >
               <Printer className="w-3.5 h-3.5 text-amber-300" />
-              <span className="hidden sm:inline">In ấn</span>
+              <span>In ấn</span>
             </button>
 
             {/* Sổ quỹ họ (migration 101): ai đã được duyệt cũng xem; Admin, trưởng chi ghi thu */}
@@ -969,7 +973,7 @@ export function App() {
                 title="Quỹ họ — thu đóng góp giỗ họ theo từng chi"
               >
                 <Wallet className="w-3.5 h-3.5 text-amber-300" />
-                <span className="hidden sm:inline">Quỹ họ</span>
+                <span>Quỹ họ</span>
               </button>
             )}
 
@@ -984,14 +988,14 @@ export function App() {
               title="Tra cách xưng hô giữa hai người trong họ"
             >
               <Users className="w-3.5 h-3.5 text-amber-300" />
-              <span className="hidden xl:inline">Xưng hô</span>
+              <span>Xưng hô</span>
             </button>
 
             {/* Lệnh 016: Xác nhận X / tổng — mọi người đã đăng nhập */}
             <button
               type="button"
               onClick={() => setConfirmationListOpen(true)}
-              className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
+              className="px-2.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
               title="Danh sách đã xác nhận / chưa xác nhận"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
@@ -1031,7 +1035,7 @@ export function App() {
                 title={store.role === 'admin' ? 'Duyệt đề xuất và cài đặt' : 'Duyệt đề xuất trong chi của bạn'}
               >
                 <Bell className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Duyệt</span>
+                <span>Duyệt</span>
                 <span className="px-1.5 py-0.2 rounded-full bg-red-900 text-white text-[10px]">
                   {pendingReviewCount}
                 </span>
@@ -1050,7 +1054,7 @@ export function App() {
                 title="Duyệt người xin vào, giao trưởng chi, khóa tài khoản"
               >
                 <Users className="w-3.5 h-3.5 text-amber-300" />
-                <span className="hidden md:inline">Tài khoản</span>
+                <span>Tài khoản</span>
                 {store.pendingAccountCount > 0 && (
                   <span className="px-1.5 py-0.2 rounded-full bg-red-700 text-white text-[10px]">
                     {store.pendingAccountCount}
@@ -1071,18 +1075,18 @@ export function App() {
                   title="Lịch sử thay đổi: ai sửa gì, lúc nào"
                 >
                   <History className="w-3.5 h-3.5 text-amber-300" />
-                  <span className="hidden md:inline">Lịch sử thay đổi</span>
+                  <span>Lịch sử thay đổi</span>
                 </button>
 
                 {/* Exclusive CSV / JSON Export & Import */}
                 <button
                   type="button"
                   onClick={() => setBackupModalOpen(true)}
-                  className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
                   title="Sao lưu và nhập dữ liệu (tệp CSV, JSON)"
                 >
                   <Database className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">Sao lưu</span>
+                  <span>Sao lưu</span>
                 </button>
               </>
             )}
@@ -1304,6 +1308,9 @@ export function App() {
               variant="panel"
               onAction={() => setDisplayGuideOpen(false)}
             />
+            <div className="mt-2 pt-2 border-t border-amber-200">
+              <SymbolLegend tone="light" />
+            </div>
           </div>
         )}
       </div>
@@ -1501,9 +1508,11 @@ export function App() {
           avatarUrls={store.avatarUrls}
           hideLegendBar
           onRegisterTreeControls={registerTreeControls}
+          chuTo={chuTo}
         />
       ) : (
         <AdminBranchEditorTab
+          showToast={store.showToast}
           members={store.members}
           unlocked={store.role === 'admin' || store.editTabUnlocked}
           onVerifyPassword={store.verifyAdminForEditTab}

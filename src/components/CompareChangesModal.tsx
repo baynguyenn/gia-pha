@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
+import { useDialog } from '../hooks/useDialog';
 import { AlertTriangle, CheckCircle2, GitCompareArrows, ShieldAlert, X } from 'lucide-react';
 import { Member, MemberChange } from '../types/genealogy';
 import { applySelectedDiff, buildMemberDiff, SelectedWritePlan } from '../utils/diffCompare';
@@ -61,6 +62,8 @@ export const CompareChangesModal: React.FC<CompareChangesModalProps> = ({
   onCancel,
   onConfirm,
 }) => {
+  const titleId = useId();
+  const dialogProps = useDialog(open, { onClose: onCancel, closeOnEsc: true, labelledBy: titleId });
   const diff = useMemo(
     () => buildMemberDiff(current, proposed, { mode, history }),
     [current, proposed, mode, history],
@@ -150,10 +153,10 @@ export const CompareChangesModal: React.FC<CompareChangesModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/55 p-3 sm:p-4 backdrop-blur-[1px]">
-      <div className="bg-[#fdfaf3] w-full max-w-3xl max-h-[92vh] flex flex-col rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden">
+      <div {...dialogProps} className="bg-[#fdfaf3] w-full max-w-3xl max-h-[92vh] flex flex-col rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden outline-none">
         <div className="px-5 py-4 bg-gradient-to-r from-red-900 to-stone-900 text-white flex items-start justify-between gap-3 shrink-0">
           <div>
-            <h2 className="font-bold text-base flex items-center gap-2">
+            <h2 id={titleId} className="font-bold text-base flex items-center gap-2">
               <GitCompareArrows className="w-5 h-5 text-amber-300" /> So sánh trước khi lưu
             </h2>
             <p className="text-xs text-amber-200/90 mt-0.5">{title}</p>

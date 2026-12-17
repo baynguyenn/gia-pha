@@ -420,8 +420,8 @@ check('(0b) Khoảng hở line–mép ô nhà khác ≥3mm', gapsLineBox[0].d >=
   const rootM = [...members].sort((a, b) => a.doi - b.doi)[0];
   const surname = (rootM?.ho_ten ?? '').trim().split(/\s+/)[0].toUpperCase();
   const fit = (t) => { let s = 28; while (s > 10 && R.textWidthMm(t, s, { font: 'semi' }) > TZ.maxTextW) s -= 1; return s; };
-  const size = Math.min(fit('GIA PHẢ DÒNG TỘC'), surname ? fit(`HỌ ${surname}`) : 28);
-  const w1 = R.textWidthMm('GIA PHẢ DÒNG TỘC', size, { font: 'semi' });
+  const size = Math.min(fit('GIA PHẢ ĐẠI TỘC'), surname ? fit(`HỌ ${surname}`) : 28);
+  const w1 = R.textWidthMm('GIA PHẢ ĐẠI TỘC', size, { font: 'semi' });
   const w2 = surname ? R.textWidthMm(`HỌ ${surname}`, size, { font: 'semi' }) : 0;
   const titleOk = (TZ.x0 + TZ.x1) / 2 - w1 / 2 >= TZ.x0 && (TZ.x0 + TZ.x1) / 2 + w1 / 2 <= TZ.x1
     && (TZ.x0 + TZ.x1) / 2 - w2 / 2 >= TZ.x0 && (TZ.x0 + TZ.x1) / 2 + w2 / 2 <= TZ.x1

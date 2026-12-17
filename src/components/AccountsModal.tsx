@@ -4,7 +4,8 @@
 // lại mật khẩu cho tài khoản tên đăng nhập.
 // Admin thấy mọi tài khoản; trưởng chi thấy người đang xin vào và tài khoản
 // gắn với người trong chi mình (database lọc bằng RLS, quyền do RPC kiểm).
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
+import { useDialog } from '../hooks/useDialog';
 import {
   Check,
   Copy,
@@ -1067,6 +1068,8 @@ export function AccountsModal(props: Props) {
   const [tab, setTab] = useState<Tab>('cho_duyet');
   const [query, setQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const titleId = useId();
+  const dialogProps = useDialog(open, { onClose, closeOnEsc: false, labelledBy: titleId });
   const byId = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
   const takenBy = useMemo(() => {
     const map = new Map<string, string>();
@@ -1099,12 +1102,12 @@ export function AccountsModal(props: Props) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-6 backdrop-blur-[1px]">
-      <div className="bg-[#fdfaf3] w-full max-w-3xl max-h-[92vh] rounded-2xl shadow-2xl border border-amber-900/20 flex flex-col overflow-hidden text-sm">
+      <div {...dialogProps} className="bg-[#fdfaf3] w-full max-w-3xl max-h-[92vh] rounded-2xl shadow-2xl border border-amber-900/20 flex flex-col overflow-hidden text-sm outline-none">
         <div className="px-5 py-4 bg-gradient-to-r from-red-950 via-red-900 to-stone-900 text-white flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Users className="w-6 h-6 text-amber-300" />
             <div>
-              <h2 className="text-base sm:text-lg font-bold">Quản lý tài khoản</h2>
+              <h2 id={titleId} className="text-base sm:text-lg font-bold">Quản lý tài khoản</h2>
               <p className="text-xs text-amber-100/85">
                 {isAdmin
                   ? 'Cấp tài khoản, duyệt người xin vào, gắn với người trên cây, giao trưởng chi, khóa tài khoản.'

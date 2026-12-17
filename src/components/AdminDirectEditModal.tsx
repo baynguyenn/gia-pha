@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
+import { useDialog } from '../hooks/useDialog';
 import { Save, Trash2, X } from 'lucide-react';
 import { CSV_COLUMNS, FIELD_LABELS, Member } from '../types/genealogy';
 import { ChangeContextFields } from './ChangeContextFields';
@@ -53,6 +54,9 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmedBy, setConfirmedBy] = useState('');
   const [bypassReasons, setBypassReasons] = useState<Record<string, string>>({});
+  const titleId = useId();
+  // draft được nạp trong effect sau khi mở, nên chỉ coi là mở khi khung đã dựng.
+  const dialogProps = useDialog(open && draft !== null, { onClose, closeOnEsc: false, labelledBy: titleId });
 
   useEffect(() => {
     if (open && member) {
@@ -124,10 +128,10 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-5 backdrop-blur-[1px]">
-      <div className="bg-[#fdfaf3] w-full max-w-3xl max-h-[92vh] rounded-2xl shadow-2xl border border-amber-900/20 flex flex-col overflow-hidden">
+      <div {...dialogProps} className="bg-[#fdfaf3] w-full max-w-3xl max-h-[92vh] rounded-2xl shadow-2xl border border-amber-900/20 flex flex-col overflow-hidden outline-none">
         <div className="px-5 py-3.5 bg-gradient-to-r from-stone-900 to-red-900 text-white flex items-center justify-between">
           <div>
-            <h2 className="text-base font-bold">
+            <h2 id={titleId} className="text-base font-bold">
               {isNew ? `Thêm người mới (${actorLabel})` : `Sửa trực tiếp: ${draft.ho_ten}`}
             </h2>
             <p className="text-xs text-amber-200/90">

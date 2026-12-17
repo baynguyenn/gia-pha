@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BookOpen, Copy, Minus, Pencil, Plus, Printer, RotateCcw, Search, X } from 'lucide-react';
+import { BookOpen, ChevronDown, Copy, Minus, Pencil, Plus, Printer, RotateCcw, Search, X } from 'lucide-react';
 import type { Member } from '../types/genealogy';
+import { useDialog } from '../hooks/useDialog';
 import { nextGioSolarDate } from '../utils/gioReminder';
 import { searchPeople } from '../utils/search';
 import {
@@ -71,6 +72,12 @@ export function VanKhanModal({ open, request, members, tenHo, myMemberId = '', o
   const [override, setOverride] = useState<string | null>(null);
   const [pickQuery, setPickQuery] = useState('');
   const [msg, setMsg] = useState('');
+  // Trên điện thoại, khối "Thông tin điền vào bài" mở sẵn khi chưa có tên người khấn (lần đầu dùng).
+  const [infoOpen, setInfoOpen] = useState(() => !loadVanKhanPrefs().tin_chu);
+  const titleId = useId();
+  const infoId = useId();
+  // Esc đóng hộp, trừ lúc đang sửa chữ bài khấn (tránh mất chữ).
+  const dialogProps = useDialog(open, { onClose, closeOnEsc: override === null, labelledBy: titleId });
 
   const byId = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
   const founder = useMemo(() => findFounder(members), [members]);
@@ -90,6 +97,7 @@ export function VanKhanModal({ open, request, members, tenHo, myMemberId = '', o
     if (!open) return;
     const p = loadVanKhanPrefs();
     setPrefs(p);
+    setInfoOpen(!p.tin_chu);
     let member = request?.memberId ? byId.get(request.memberId) ?? null : null;
     let tpl: VanKhanId = request?.templateId ?? 'ram-mung-mot';
     if (!member && tpl === 'gio-to-ho') member = founder;
@@ -204,16 +212,16 @@ export function VanKhanModal({ open, request, members, tenHo, myMemberId = '', o
   return (
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-2 sm:p-6 backdrop-blur-[1px]"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Văn khấn"
     >
-      <div className="bg-[#fdfaf3] w-full max-w-5xl max-h-[94vh] rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden flex flex-col">
+      <div
+        {...dialogProps}
+        className="bg-[#fdfaf3] w-full max-w-5xl max-h-[94vh] rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden flex flex-col outline-none"
+      >
         <div className="px-5 py-3.5 bg-gradient-to-r from-red-900 via-red-800 to-amber-900 text-white flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <BookOpen className="w-6 h-6 text-amber-300 shrink-0" />
             <div className="min-w-0">
-              <h2 className="text-lg font-bold">Văn khấn</h2>
+              <h2 id={titleId} className="text-lg font-bold">Văn khấn</h2>
               <p className="text-xs text-amber-100/90 truncate">
                 Tự điền ngày âm lịch, tên cụ, người khấn — sửa được trước khi đọc hoặc in
               </p>
@@ -324,6 +332,18 @@ export function VanKhanModal({ open, request, members, tenHo, myMemberId = '', o
               </div>
             )}
 
+            {/* Điện thoại: thu gọn được cho bài khấn lên sớm; từ 640px trở lên luôn hiện đủ. */}
+            <button
+              type="button"
+              onClick={() => setInfoOpen((v) => !v)}
+              aria-expanded={infoOpen}
+              aria-controls={infoId}
+              className="sm:hidden w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-stone-300 bg-stone-50 font-semibold text-stone-800 cursor-pointer"
+            >
+              Thông tin điền vào bài
+              <ChevronDown className={`w-4 h-4 transition-transform ${infoOpen ? 'rotate-180' : ''}`} />
+            </button>
+            <div id={infoId} className={`space-y-3 ${infoOpen ? '' : 'hidden sm:block'}`}>
             {fields.map((f) => (
               <div key={f}>
                 <label className="block font-semibold text-stone-800 mb-1" htmlFor={`vk-${f}`}>
@@ -370,6 +390,7 @@ export function VanKhanModal({ open, request, members, tenHo, myMemberId = '', o
               />
               Có câu niệm Phật (Nam mô A Di Đà Phật…)
             </label>
+            </div>
           </div>
 
           {/* Cột phải: bài khấn */}

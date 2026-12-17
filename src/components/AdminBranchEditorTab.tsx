@@ -36,6 +36,8 @@ import { canSaveWithChangeContext, changeContextLockReason } from '../utils/chan
 import { matchesQuery } from '../utils/search';
 
 interface AdminBranchEditorTabProps {
+  /** Thông báo nhanh của app (thay hộp alert của trình duyệt). */
+  showToast?: (message: string, tone?: 'success' | 'error' | 'info') => void;
   members: Member[];
   unlocked: boolean;
   onVerifyPassword: (password?: string) => boolean;
@@ -98,7 +100,12 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
   onOpenDirectEditModal,
   generateNextMemberId,
   avatarUrls,
+  showToast,
 }) => {
+  const notify = (message: string, tone: 'error' | 'info' = 'error') => {
+    if (showToast) showToast(message, tone);
+    else window.alert(message);
+  };
   const [passErr, setPassErr] = useState('');
 
   const [subMode, setSubMode] = useState<'VISUAL_TREE' | 'EXCEL_TABLE'>('VISUAL_TREE');
@@ -262,7 +269,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
   // thao tác kèm nhắc rõ (nút Lưu Excel bị khóa, nối/ngắt báo nhắc).
   const guardChangeContext = (): boolean => {
     if (canSaveWithChangeContext(editorName, confirmedBy)) return true;
-    alert(changeContextLockReason(editorName, confirmedBy));
+    notify(changeContextLockReason(editorName, confirmedBy));
     return false;
   };
 
@@ -284,7 +291,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       : proposedRows;
     const diff = buildMemberDiff(members, proposed, { mode });
     if (diff.totalChanges === 0) {
-      alert('Không có gì thay đổi so với gia phả hiện tại nên không cần lưu.');
+      notify('Không có gì thay đổi so với gia phả hiện tại nên không cần lưu.', 'info');
       return;
     }
     const involvedIds = [...new Set(diff.cells.map((c) => c.memberId))];
@@ -407,7 +414,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       const guard = new Set<string>();
       while (check && check.id_bo && !guard.has(check.id)) {
         if (check.id_bo === source.id) {
-          alert('Không nối được: người này là bố hoặc ông của người kia nên không thể làm con cháu của họ.');
+          notify('Không nối được: người này là bố hoặc ông của người kia nên không thể làm con cháu của họ.');
           return;
         }
         guard.add(check.id);

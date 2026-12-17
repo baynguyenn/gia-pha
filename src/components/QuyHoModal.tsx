@@ -4,7 +4,8 @@
 // vàng, thủ quỹ (2); mã QR chuyển khoản, ghi từ sao kê (3); thành viên tự báo
 // đã đóng (4). App chỉ ghi sổ, không giữ tiền.
 // Quyền do database kiểm (migration 101_quy_ho.sql); ở đây chỉ ẩn / hiện nút.
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useDialog } from '../hooks/useDialog';
 import {
   Ban,
   BellRing,
@@ -1040,6 +1041,8 @@ function nhatKyTomTat(n: QuyNhatKy): string {
 export function QuyHoModal(props: Props) {
   const { open, onClose, members, isAdmin, branchIds, myName, tenHo, showToast } = props;
   const api = props.api ?? defaultApi;
+  const titleId = useId();
+  const dialogProps = useDialog(open, { onClose, closeOnEsc: false, labelledBy: titleId });
   const [dots, setDots] = useState<QuyDot[]>([]);
   const [dotId, setDotId] = useState('');
   const [view, setView] = useState<QuyXemDot | null>(null);
@@ -1274,12 +1277,12 @@ export function QuyHoModal(props: Props) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-6 backdrop-blur-[1px]">
-      <div className="bg-[#fdfaf3] w-full max-w-4xl max-h-[94vh] rounded-2xl shadow-2xl border border-amber-900/20 flex flex-col overflow-hidden text-sm">
+      <div {...dialogProps} className="bg-[#fdfaf3] w-full max-w-4xl max-h-[94vh] rounded-2xl shadow-2xl border border-amber-900/20 flex flex-col overflow-hidden text-sm outline-none">
         <div className="px-5 py-4 bg-gradient-to-r from-red-950 via-red-900 to-stone-900 text-white flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Wallet className="w-6 h-6 text-amber-300" />
             <div>
-              <h2 className="text-base sm:text-lg font-bold">Quỹ họ</h2>
+              <h2 id={titleId} className="text-base sm:text-lg font-bold">Quỹ họ</h2>
               <p className="text-xs text-amber-100/85">
                 {isAdmin
                   ? 'Mở đợt thu, theo dõi từng chi, chi tiêu, báo cáo, chốt sổ. App chỉ ghi sổ, không giữ tiền.'
