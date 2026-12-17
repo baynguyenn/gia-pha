@@ -386,7 +386,7 @@ check(
 );
 check(
   'mô tả trong file .ics ghi ngày giỗ dạng chuẩn',
-  buildGioIcs([ram], 3, 1, new Date(2026, 7, 24))
+  buildGioIcs([ram], [3], 1, new Date(2026, 7, 24))
     .replace(/\r\n /g, '')
     .includes('Ngày giỗ Âm lịch 15/7 của MẪU VĂN RẰM'),
 );

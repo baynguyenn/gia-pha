@@ -22,6 +22,7 @@ import {
 } from '../types/genealogy';
 import { disputesForMember, isCreateRequest } from '../utils/confirmation';
 import { PasswordInput } from './PasswordInput';
+import { describeEmailMocs } from '../utils/gioReminder';
 
 interface ApprovalQueueModalProps {
   open: boolean;
@@ -71,7 +72,7 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
   const [passMsg, setPassMsg] = useState('');
   // Nhắc giỗ qua email (bản Nâng cấp)
   const [reminderEmail, setReminderEmail] = useState(settings.reminder_email ?? '');
-  const [reminderDays, setReminderDays] = useState(settings.reminder_days_before ?? 3);
+  const [reminderDays, setReminderDays] = useState(settings.reminder_days_before ?? 7);
   const [reminderMsg, setReminderMsg] = useState('');
   const [tenHo, setTenHo] = useState(settings.ten_ho ?? '');
   const [cauDoiTrai, setCauDoiTrai] = useState(settings.cau_doi_trai ?? '');
@@ -82,7 +83,7 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
   useEffect(() => {
     if (settingsDirty) return;
     setReminderEmail(settings.reminder_email ?? '');
-    setReminderDays(settings.reminder_days_before ?? 3);
+    setReminderDays(settings.reminder_days_before ?? 7);
     setTenHo(settings.ten_ho ?? '');
     setCauDoiTrai(settings.cau_doi_trai ?? '');
     setCauDoiPhai(settings.cau_doi_phai ?? '');
@@ -719,7 +720,7 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
                 Nhắc giỗ qua email
               </div>
               <p className="text-stone-600">
-                Mỗi sáng app tự kiểm tra và gửi email nhắc trước ngày giỗ (âm lịch). Để trống ô email
+                Mỗi sáng (8 giờ) app tự kiểm tra và gửi email nhắc ngày giỗ (âm lịch). Để trống ô email
                 nếu chỉ cần nhắc ở đầu trang. Muốn app gửi được email, người hỗ trợ kỹ thuật cần cài
                 RESEND_API_KEY trên Vercel (xem tệp TRIEN-KHAI.md).
               </p>
@@ -739,10 +740,11 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
                 />
               </div>
               <div>
-                <label className="block font-semibold text-stone-700 mb-1">
-                  Nhắc trước ngày giỗ (số ngày)
+                <label className="block font-semibold text-stone-700 mb-1" htmlFor="dq-nhac-lan-dau">
+                  Nhắc lần đầu trước ngày giỗ (số ngày)
                 </label>
                 <input
+                  id="dq-nhac-lan-dau"
                   type="number"
                   min={0}
                   max={30}
@@ -753,6 +755,11 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
                   }}
                   className="w-full px-3 py-2 border border-stone-300 rounded-lg text-sm"
                 />
+                <p className="mt-1 text-stone-600">
+                  Mỗi ngày giỗ được nhắc{' '}
+                  <strong>{describeEmailMocs(reminderDays)}</strong>. Lỡ một ngày (máy chủ bận) thì
+                  hôm sau nhắc bù.
+                </p>
               </div>
               <div className="font-bold text-sm text-red-900 pt-2">Chữ trên bản in</div>
               <div><label className="block font-semibold text-stone-700 mb-1" htmlFor="dq-ten-ho">Tên họ (cuộn thư ghi HỌ …)</label>

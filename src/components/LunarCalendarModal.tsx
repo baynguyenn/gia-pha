@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Calendar, ChevronDown, ChevronUp, Flame, Search, X } from 'lucide-react';
 import { Member } from '../types/genealogy';
 import { buildLunarAnniversaryCalendar, LUNAR_MONTH_NAMES } from '../utils/genealogyRules';
-import type { GioRemindDays } from '../utils/gioReminder';
+import { GIO_REMIND_MOCS, type GioRemindMoc } from '../utils/gioReminder';
 import { GioReminderPanel } from './GioReminderPanel';
 import { matchesQuery } from '../utils/search';
 
@@ -13,11 +13,11 @@ interface LunarCalendarModalProps {
   onSelectMember: (member: Member) => void;
   /** Nhắc giỗ cá nhân (lưu localStorage trên máy). */
   gioSelectedIds?: string[];
-  gioRemindDays?: GioRemindDays;
+  gioRemindMocs?: GioRemindMoc[];
   editorName?: string;
   onToggleGioSelected?: (memberId: string, selected: boolean) => void;
   onClearGioSelected?: () => void;
-  onGioRemindDaysChange?: (days: GioRemindDays) => void;
+  onGioRemindMocsChange?: (mocs: GioRemindMoc[]) => void;
   showToast?: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
 
@@ -27,11 +27,11 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
   onClose,
   onSelectMember,
   gioSelectedIds = [],
-  gioRemindDays = 3,
+  gioRemindMocs = [...GIO_REMIND_MOCS],
   editorName,
   onToggleGioSelected,
   onClearGioSelected,
-  onGioRemindDaysChange,
+  onGioRemindMocsChange,
   showToast,
 }) => {
   const [selectedMonth, setSelectedMonth] = useState<number | 'all'>('all');
@@ -130,13 +130,13 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
-          {onToggleGioSelected && onClearGioSelected && onGioRemindDaysChange && (
+          {onToggleGioSelected && onClearGioSelected && onGioRemindMocsChange && (
             <GioReminderPanel
               members={members}
               selectedIds={gioSelectedIds}
-              remindDays={gioRemindDays}
+              remindMocs={gioRemindMocs}
               editorName={editorName}
-              onRemindDaysChange={onGioRemindDaysChange}
+              onRemindMocsChange={onGioRemindMocsChange}
               onClearSelected={onClearGioSelected}
               showToast={showToast}
             />

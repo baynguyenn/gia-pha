@@ -153,11 +153,14 @@ create index if not exists pending_requests_status_idx
 create table if not exists public.app_settings (
   id text primary key,
   reminder_email text not null default '',
-  reminder_days_before integer not null default 3,
+  reminder_days_before integer not null default 7,
   updated_at timestamptz not null default now()
 );
 alter table public.app_settings add column if not exists reminder_email text not null default '';
-alter table public.app_settings add column if not exists reminder_days_before integer not null default 3;
+alter table public.app_settings add column if not exists reminder_days_before integer not null default 7;
+-- Mặc định nhắc lần đầu trước 7 ngày (rồi 3, 1 ngày và sáng ngày giỗ).
+-- Chỉ đổi giá trị mặc định cho dòng mới, không đổi cài đặt Admin đã lưu.
+alter table public.app_settings alter column reminder_days_before set default 7;
 alter table public.app_settings add column if not exists ten_ho text not null default '';
 alter table public.app_settings add column if not exists cau_doi_trai text not null default '';
 alter table public.app_settings add column if not exists cau_doi_phai text not null default '';
@@ -276,12 +279,36 @@ create unique index if not exists accounts_dung_chung_uniq
 
 -- 1.11 gio_reminder_log: email nhắc giỗ đã gửi (hàm /api/remind-gio dùng
 -- để không gửi trùng và gửi bù khi lỡ một ngày). Chỉ khóa service đọc/ghi.
+-- moc = mốc nhắc (số ngày còn lại: lần đầu, 7, 3, 1, 0 = sáng ngày giỗ);
+-- -1 = dòng ghi trước khi có cột này (bản cũ mỗi lần giỗ nhắc một lần).
 create table if not exists public.gio_reminder_log (
   member_id text not null,
   gio_date date not null,
+  moc integer not null default -1,
   sent_at timestamptz not null default now(),
-  primary key (member_id, gio_date)
+  primary key (member_id, gio_date, moc)
 );
+alter table public.gio_reminder_log add column if not exists moc integer not null default -1;
+-- Bảng cũ có khóa chính (member_id, gio_date) → đổi sang (member_id, gio_date, moc)
+-- để mỗi lần giỗ ghi được nhiều mốc. Chạy lại nhiều lần vẫn đúng.
+do $$
+declare
+  pk_name text;
+  pk_cols text[];
+begin
+  select c.conname, array_agg(a.attname::text order by a.attnum)
+    into pk_name, pk_cols
+  from pg_constraint c
+  join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey)
+  where c.conrelid = 'public.gio_reminder_log'::regclass and c.contype = 'p'
+  group by c.conname;
+  if pk_name is null then
+    alter table public.gio_reminder_log add primary key (member_id, gio_date, moc);
+  elsif not ('moc' = any (pk_cols)) then
+    execute format('alter table public.gio_reminder_log drop constraint %I', pk_name);
+    alter table public.gio_reminder_log add primary key (member_id, gio_date, moc);
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------
 -- 2. HÀM VAI TRÒ VÀ PHẠM VI CHI

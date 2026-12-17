@@ -9,12 +9,15 @@
 //   (Admin cài trong giao diện, mục "Nhắc giỗ qua email").
 // - "Hôm nay" tính theo lịch Việt Nam (UTC+7), không theo ngày UTC của máy chủ.
 // - Ứng viên là các ngày giỗ (ngay_gio_am, âm lịch) còn từ 0 đến
-//   `reminder_days_before` ngày nữa. Lần giỗ nào đã có trong bảng nhật ký
-//   gio_reminder_log thì bỏ qua; phần còn lại gửi chung 1 email qua Resend,
-//   email được nhận rồi mới ghi nhật ký. Nhờ vậy Cron lỡ một ngày thì hôm sau
-//   vẫn nhắc bù, và không nhắc trùng.
-// - Chưa có bảng gio_reminder_log (chưa chạy migration): quay về cách cũ, chỉ
-//   nhắc đúng ngày còn `reminder_days_before` ngày.
+//   `reminder_days_before` ngày nữa. Mỗi lần giỗ được nhắc ở nhiều mốc: lần
+//   đầu khi còn `reminder_days_before` ngày, rồi nhắc lại khi còn 7, 3, 1 ngày
+//   và sáng ngày giỗ (mốc nào gần hơn lần đầu) — xem api/_gioMoc.ts.
+// - Mốc nào của lần giỗ nào đã có trong bảng nhật ký gio_reminder_log
+//   (member_id, gio_date, moc) thì bỏ qua; phần còn lại gửi chung 1 email
+//   qua Resend, email được nhận rồi mới ghi nhật ký. Nhờ vậy Cron lỡ một
+//   ngày thì hôm sau vẫn nhắc bù mốc vừa lỡ, và không nhắc trùng.
+// - Bảng nhật ký chưa có cột moc (chưa chạy lại schema.sql): nhắc mỗi lần giỗ
+//   một lần như bản cũ. Chưa có bảng nhật ký: chỉ nhắc đúng ngày của các mốc.
 // - Chưa cấu hình RESEND_API_KEY hoặc chưa có email nhận → trả 200 {skipped},
 //   không lỗi; app vẫn nhắc giỗ trong giao diện.
 // - Câu trả lời chỉ gồm số đếm, không có tên người hay địa chỉ email.
@@ -34,6 +37,7 @@
 //                         có cả hai thì thư không có dòng đường dẫn.
 
 import { cronSecret, hasCronBearer, json, unauthorized } from './_cron.js';
+import { describeMocs, mocForDaysLeft, reminderMocs } from './_gioMoc.js';
 import {
   gioAmHint,
   solarToLunar,
@@ -52,6 +56,8 @@ interface MemberRow {
 interface LogRow {
   member_id: string;
   gio_date: string;
+  /** Mốc đã nhắc; -1 = dòng ghi trước khi có cột moc. Bảng cũ không có cột này. */
+  moc?: number;
 }
 
 interface RestFailure {
@@ -153,6 +159,7 @@ function buildEmail(
   today: Date,
   unreadable: number,
   link: string,
+  mocs: readonly number[],
 ): { subject: string; text: string } {
   const lines = due.map((item) => {
     const doi = Number.isFinite(Number(item.member.doi)) ? ` (Đời ${item.member.doi})` : '';
@@ -192,7 +199,8 @@ function buildEmail(
       : []),
     ...(link ? ['', `Xem chi tiết trên web gia phả: ${link}`] : []),
     '',
-    'Thư này do ứng dụng gia phả gửi tự động. Admin (trưởng họ) có thể đổi email nhận và số ngày nhắc trước trong mục "Nhắc giỗ qua email" của ứng dụng.',
+    `Thư này do ứng dụng gia phả gửi tự động, mỗi ngày giỗ được nhắc ${describeMocs(mocs)}. ` +
+      'Admin (trưởng họ) có thể đổi email nhận và số ngày nhắc lần đầu trong mục "Nhắc giỗ qua email" của ứng dụng.',
   ].join('\n');
   return { subject: subject.slice(0, 200), text };
 }
@@ -244,7 +252,7 @@ export async function GET(request: Request): Promise<Response> {
 
   // 3. Cài đặt nhắc giỗ (project cũ có thể chưa có 2 cột này → bỏ qua êm).
   let reminderEmail = '';
-  let daysBefore = 3;
+  let daysBefore = 7;
   try {
     const res = await fetch(
       `${supabaseUrl}/rest/v1/app_settings?id=eq.default&select=reminder_email,reminder_days_before`,
@@ -290,22 +298,27 @@ export async function GET(request: Request): Promise<Response> {
   // 5. Ứng viên: giỗ còn từ 0 đến daysBefore ngày, tính từ hôm nay theo lịch
   // Việt Nam (Cron chạy 01:00 UTC = 08:00 giờ Việt Nam cùng ngày).
   const today = todayInVietnam(new Date(Date.now()));
+  const mocs = reminderMocs(daysBefore);
   const candidates = upcomingAnniversaries(members, daysBefore, today);
-  const counts = { daysBefore, members: members.length, unreadable, candidates: candidates.length };
+  const counts = { daysBefore, mocs, members: members.length, unreadable, candidates: candidates.length };
   if (candidates.length === 0) {
     return json({ ok: true, sent: 0, ...counts });
   }
+  /** Mốc đang tới hạn của từng ứng viên (luôn có vì 0 ≤ daysLeft ≤ daysBefore). */
+  const mocOf = (item: UpcomingAnniversary<MemberRow>): number => mocForDaysLeft(item.daysLeft, mocs) ?? 0;
 
-  // 6. Bỏ các lần giỗ đã nhắc (theo nhật ký). Chưa có bảng nhật ký thì chỉ
-  // nhắc đúng ngày như trước đây.
-  const logKey = (memberId: string, gioDate: string): string => `${memberId}|${gioDate}`;
+  // 6. Bỏ các mốc đã nhắc (theo nhật ký).
   const lastDay = new Date(today.getFullYear(), today.getMonth(), today.getDate() + daysBefore);
-  const logResult = await fetchAllRows<LogRow>(
-    `${supabaseUrl}/rest/v1/${LOG_TABLE}?select=member_id,gio_date` +
-      `&gio_date=gte.${isoDate(today)}&gio_date=lte.${isoDate(lastDay)}&order=member_id.asc,gio_date.asc`,
-    headers,
-  );
-  let hasLog = true;
+  const logQuery = (columns: string): string =>
+    `${supabaseUrl}/rest/v1/${LOG_TABLE}?select=${columns}` +
+    `&gio_date=gte.${isoDate(today)}&gio_date=lte.${isoDate(lastDay)}&order=member_id.asc,gio_date.asc`;
+  let logResult = await fetchAllRows<LogRow>(logQuery('member_id,gio_date,moc'), headers);
+  let logMode: 'theo-moc' | 'mot-lan' | 'khong-co' = 'theo-moc';
+  if ('failure' in logResult && isMissingColumn(logResult.failure)) {
+    // Bảng nhật ký bản cũ (khóa member_id, gio_date): mỗi lần giỗ chỉ nhắc một lần.
+    logMode = 'mot-lan';
+    logResult = await fetchAllRows<LogRow>(logQuery('member_id,gio_date'), headers);
+  }
   let due: UpcomingAnniversary<MemberRow>[];
   if ('failure' in logResult) {
     if (!isMissingTable(logResult.failure)) {
@@ -315,22 +328,36 @@ export async function GET(request: Request): Promise<Response> {
       );
       return json({ error: 'khong-doc-duoc-nhat-ky', status: logResult.failure.status }, 502);
     }
-    hasLog = false;
-    due = candidates.filter((item) => item.daysLeft === daysBefore);
+    // Chưa có bảng nhật ký: chỉ gửi đúng ngày của các mốc, không nhắc bù được.
+    logMode = 'khong-co';
+    due = candidates.filter((item) => mocs.includes(item.daysLeft));
+  } else if (logMode === 'mot-lan') {
+    const sent = new Set(logResult.rows.map((row) => `${row.member_id}|${String(row.gio_date).slice(0, 10)}`));
+    due = candidates.filter((item) => !sent.has(`${item.member.id}|${isoDate(item.solarDate)}`));
   } else {
-    const sentKeys = new Set(
-      logResult.rows.map((row) => logKey(String(row.member_id), String(row.gio_date).slice(0, 10))),
+    // Dòng ghi trước khi có cột moc (moc = -1) coi như đã nhắc mốc đầu.
+    const sent = new Set(
+      logResult.rows.map((row) => {
+        const moc = Number(row.moc);
+        return `${row.member_id}|${String(row.gio_date).slice(0, 10)}|${moc >= 0 ? moc : mocs[0]}`;
+      }),
     );
-    due = candidates.filter((item) => !sentKeys.has(logKey(item.member.id, isoDate(item.solarDate))));
+    due = candidates.filter((item) => !sent.has(`${item.member.id}|${isoDate(item.solarDate)}|${mocOf(item)}`));
   }
-  const mode = hasLog ? 'nhac-bu-theo-nhat-ky' : 'dung-ngay-chua-co-bang-nhat-ky';
+  const mode =
+    logMode === 'theo-moc'
+      ? 'nhac-theo-moc'
+      : logMode === 'mot-lan'
+        ? 'nhac-bu-theo-nhat-ky'
+        : 'dung-ngay-chua-co-bang-nhat-ky';
+  const hasLog = logMode !== 'khong-co';
   const alreadySent = hasLog ? candidates.length - due.length : 0;
   if (due.length === 0) {
     return json({ ok: true, sent: 0, ...counts, alreadySent, mode });
   }
 
-  // 7. Gửi 1 email cho tất cả lần giỗ chưa nhắc.
-  const { subject, text } = buildEmail(due, today, unreadable, siteLink());
+  // 7. Gửi 1 email cho tất cả lần giỗ tới mốc nhắc.
+  const { subject, text } = buildEmail(due, today, unreadable, siteLink(), mocs);
   const from = process.env.REMINDER_FROM_EMAIL || 'Gia phả dòng tộc <onboarding@resend.dev>';
   try {
     const sendRes = await fetch('https://api.resend.com/emails', {
@@ -356,17 +383,25 @@ export async function GET(request: Request): Promise<Response> {
   let logged = 0;
   if (hasLog) {
     try {
-      const logRes = await fetch(`${supabaseUrl}/rest/v1/${LOG_TABLE}?on_conflict=member_id,gio_date`, {
-        method: 'POST',
-        headers: {
-          ...headers,
-          'content-type': 'application/json',
-          Prefer: 'resolution=ignore-duplicates,return=minimal',
+      const byMoc = logMode === 'theo-moc';
+      const logRes = await fetch(
+        `${supabaseUrl}/rest/v1/${LOG_TABLE}?on_conflict=${byMoc ? 'member_id,gio_date,moc' : 'member_id,gio_date'}`,
+        {
+          method: 'POST',
+          headers: {
+            ...headers,
+            'content-type': 'application/json',
+            Prefer: 'resolution=ignore-duplicates,return=minimal',
+          },
+          body: JSON.stringify(
+            due.map((item) => ({
+              member_id: item.member.id,
+              gio_date: isoDate(item.solarDate),
+              ...(byMoc ? { moc: mocOf(item) } : {}),
+            })),
+          ),
         },
-        body: JSON.stringify(
-          due.map((item) => ({ member_id: item.member.id, gio_date: isoDate(item.solarDate) })),
-        ),
-      });
+      );
       if (logRes.ok) {
         logged = due.length;
       } else {

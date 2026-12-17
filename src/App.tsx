@@ -1525,11 +1525,11 @@ export function App() {
         onClose={() => setLunarModalOpen(false)}
         onSelectMember={(m) => jumpAndFocusMember(m, true)}
         gioSelectedIds={store.gioSelectedIds}
-        gioRemindDays={store.gioRemindDays}
+        gioRemindMocs={store.gioRemindMocs}
         editorName={store.editorName}
         onToggleGioSelected={store.toggleGioSelected}
         onClearGioSelected={store.clearGioSelected}
-        onGioRemindDaysChange={store.setGioRemindDays}
+        onGioRemindMocsChange={store.setGioRemindMocs}
         showToast={store.showToast}
       />
 

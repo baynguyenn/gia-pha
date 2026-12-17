@@ -9,6 +9,8 @@
 import { GET as remindGio } from '../api/remind-gio';
 import { GET as keepAlive } from '../api/keep-alive';
 import { safeEqual } from '../api/_cron';
+import { describeMocs, mocForDaysLeft, reminderMocs } from '../api/_gioMoc';
+import { describeEmailMocs } from '../src/utils/gioReminder';
 
 let passed = 0;
 let failed = 0;
@@ -38,6 +40,7 @@ interface MemberRow {
 interface LogRow {
   member_id: string;
   gio_date: string;
+  moc?: number;
 }
 interface Call {
   url: string;
@@ -50,6 +53,8 @@ interface FakeState {
   members: MemberRow[];
   /** Bảng nhật ký; `{ fail }` = máy chủ trả lỗi khi đọc (404 = chưa có bảng). */
   log: LogRow[] | { fail: number; code?: string };
+  /** false = bảng nhật ký bản cũ, chưa có cột moc (khóa member_id, gio_date). */
+  logHasMoc: boolean;
   /** Giới hạn số dòng mỗi lần gọi của máy chủ (Supabase mặc định 1.000). */
   maxRows: number;
   resendStatus: number;
@@ -68,6 +73,7 @@ function newState(partial: Partial<FakeState> = {}): FakeState {
     settings: { reminder_email: REMINDER_EMAIL, reminder_days_before: 3 },
     members: [],
     log: [],
+    logHasMoc: true,
     maxRows: 1000,
     resendStatus: 200,
     logInsertStatus: 201,
@@ -137,19 +143,31 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promis
     if (!Array.isArray(state.log)) {
       return reply({ code: state.log.code ?? '', message: 'error' }, state.log.fail);
     }
+    const key = (r: LogRow): string =>
+      state.logHasMoc ? `${r.member_id}|${r.gio_date}|${r.moc ?? -1}` : `${r.member_id}|${r.gio_date}`;
     if (method === 'POST') {
       if (state.logInsertStatus >= 400) return reply({ code: 'XX000', message: 'error' }, state.logInsertStatus);
-      for (const row of JSON.parse(body) as LogRow[]) {
-        if (!state.log.some((r) => r.member_id === row.member_id && r.gio_date === row.gio_date)) {
-          state.log.push({ member_id: row.member_id, gio_date: row.gio_date });
-        }
+      const incoming = JSON.parse(body) as LogRow[];
+      if (!state.logHasMoc && incoming.some((row) => 'moc' in row)) {
+        return reply({ code: 'PGRST204', message: "Could not find the 'moc' column" }, 400);
+      }
+      for (const row of incoming) {
+        const clean: LogRow = state.logHasMoc
+          ? { member_id: row.member_id, gio_date: row.gio_date, moc: row.moc ?? -1 }
+          : { member_id: row.member_id, gio_date: row.gio_date };
+        if (!state.log.some((r) => key(r) === key(clean))) state.log.push(clean);
       }
       return new Response(null, { status: 201 });
+    }
+    const columns = (url.searchParams.get('select') ?? '').split(',');
+    if (columns.includes('moc') && !state.logHasMoc) {
+      return reply({ code: '42703', message: 'column gio_reminder_log.moc does not exist' }, 400);
     }
     const [gte, lte] = url.searchParams.getAll('gio_date').map((v) => v.replace(/^(gte|lte)\./, ''));
     const rows = state.log
       .filter((r) => r.gio_date >= gte && r.gio_date <= lte)
-      .sort((a, b) => (a.member_id + a.gio_date < b.member_id + b.gio_date ? -1 : 1));
+      .sort((a, b) => (key(a) < key(b) ? -1 : 1))
+      .map((r) => Object.fromEntries(columns.map((c) => [c, (r as unknown as Record<string, unknown>)[c]])));
     return reply(page(rows, url.searchParams));
   }
   return reply({ code: 'PGRST205', message: 'not found' }, 404);
@@ -228,8 +246,35 @@ function familyMembers(): MemberRow[] {
 const MORNING_24 = '2026-08-24T01:00:00Z'; // 08:00 ngày 24/8/2026 giờ Việt Nam
 const dueIds = (): string[] =>
   state.emails.flatMap((e) => familyMembers().filter((m) => e.text.includes(`- ${m.ho_ten} (`)).map((m) => m.id));
+const byMember = (a: LogRow, b: LogRow): number =>
+  a.member_id + a.gio_date + String(a.moc ?? '') < b.member_id + b.gio_date + String(b.moc ?? '') ? -1 : 1;
+const vnMorning = (day: string): string => `${day}T01:00:00Z`; // 08:00 giờ Việt Nam
 
 async function main(): Promise<void> {
+  console.log('0) Mốc nhắc qua email: lần đầu rồi 7, 3, 1 ngày và sáng ngày giỗ');
+  check(
+    'reminderMocs: 7 → 7,3,1,0; 3 → 3,1,0; 10 → 10,7,3,1,0; 1 → 1,0; 0 → 0; 99 → trần 30',
+    show(reminderMocs(7)) === show([7, 3, 1, 0]) &&
+      show(reminderMocs(3)) === show([3, 1, 0]) &&
+      show(reminderMocs(10)) === show([10, 7, 3, 1, 0]) &&
+      show(reminderMocs(1)) === show([1, 0]) &&
+      show(reminderMocs(0)) === show([0]) &&
+      show(reminderMocs(99)) === show([30, 7, 3, 1, 0]),
+  );
+  check(
+    'mocForDaysLeft: còn 7 → 7; 6, 5, 4 → 7 (nhắc bù); 3, 2 → 3; 1 → 1; 0 → 0; ngoài tầm → null',
+    show([7, 6, 5, 4, 3, 2, 1, 0].map((d) => mocForDaysLeft(d, reminderMocs(7)))) === show([7, 7, 7, 7, 3, 3, 1, 0]) &&
+      mocForDaysLeft(8, reminderMocs(7)) === null &&
+      mocForDaysLeft(-1, reminderMocs(7)) === null,
+  );
+  check(
+    'mô tả mốc ở máy chủ và ở giao diện Admin khớp nhau từ 0 tới 30 ngày',
+    Array.from({ length: 31 }, (_, n) => n).every((n) => describeMocs(reminderMocs(n)) === describeEmailMocs(n)) &&
+      describeEmailMocs(7) === 'khi còn 7, 3, 1 ngày và sáng ngày giỗ' &&
+      describeEmailMocs(0) === 'vào sáng ngày giỗ',
+    describeEmailMocs(7),
+  );
+
   console.log('1) remind-gio: chưa đặt CRON_SECRET thì khóa, đặt rồi thì phải đúng Bearer');
   setClock(MORNING_24);
   state = newState({ members: familyMembers() });
@@ -295,12 +340,13 @@ async function main(): Promise<void> {
           ok: true,
           sent: 4,
           daysBefore: 3,
+          mocs: [3, 1, 0],
           members: 1608,
           unreadable: 1,
           candidates: 4,
           alreadySent: 0,
           logged: 4,
-          mode: 'nhac-bu-theo-nhat-ky',
+          mode: 'nhac-theo-moc',
         }),
     r.raw,
   );
@@ -343,6 +389,7 @@ async function main(): Promise<void> {
     mail.text.startsWith('Kính gửi Admin (trưởng họ),\n\nGia phả dòng tộc xin nhắc 4 ngày giỗ sắp tới:\n\n- ') &&
       mail.text.includes('\nHôm nay là Thứ Hai, ngày 24/8/2026 dương lịch, tức ngày 12/7 âm lịch.\n') &&
       mail.text.includes('Lưu ý: còn 1 người có ngày giỗ ghi chưa đúng dạng nên chưa được nhắc. Admin (trưởng họ) mở mục') &&
+      mail.text.includes('mỗi ngày giỗ được nhắc khi còn 3, 1 ngày và sáng ngày giỗ.') &&
       mail.text.trimEnd().endsWith('trong mục "Nhắc giỗ qua email" của ứng dụng.'),
     mail.text,
   );
@@ -354,22 +401,22 @@ async function main(): Promise<void> {
   const resendIdx = state.calls.findIndex((c) => c.url.includes('api.resend.com'));
   const insertIdx = state.calls.findIndex((c) => c.method === 'POST' && c.url.includes('gio_reminder_log'));
   check(
-    'nhật ký chỉ ghi SAU khi Resend nhận thư; đủ 4 dòng (member_id, gio_date dương lịch)',
+    'nhật ký chỉ ghi SAU khi Resend nhận thư; đủ 4 dòng (member_id, gio_date dương lịch, mốc)',
     resendIdx > 0 &&
       insertIdx > resendIdx &&
-      show([...(state.log as LogRow[])].sort((a, b) => (a.member_id < b.member_id ? -1 : 1))) ===
+      show([...(state.log as LogRow[])].sort(byMember)) ===
         show([
-          { member_id: 'Z1', gio_date: '2026-08-27' },
-          { member_id: 'Z2', gio_date: '2026-08-27' },
-          { member_id: 'Z3', gio_date: '2026-08-26' },
-          { member_id: 'Z4', gio_date: '2026-08-24' },
+          { member_id: 'Z1', gio_date: '2026-08-27', moc: 3 },
+          { member_id: 'Z2', gio_date: '2026-08-27', moc: 3 },
+          { member_id: 'Z3', gio_date: '2026-08-26', moc: 3 },
+          { member_id: 'Z4', gio_date: '2026-08-24', moc: 0 },
         ]),
     show(state.log),
   );
   const insertCall = state.calls[insertIdx];
   check(
-    'ghi nhật ký kiểu "trùng thì bỏ qua" theo khóa (member_id, gio_date)',
-    new URL(insertCall.url).searchParams.get('on_conflict') === 'member_id,gio_date' &&
+    'ghi nhật ký kiểu "trùng thì bỏ qua" theo khóa (member_id, gio_date, moc)',
+    new URL(insertCall.url).searchParams.get('on_conflict') === 'member_id,gio_date,moc' &&
       insertCall.headers.prefer.includes('resolution=ignore-duplicates'),
     show(insertCall.headers),
   );
@@ -379,25 +426,113 @@ async function main(): Promise<void> {
       state.calls[resendIdx].headers.authorization === 'Bearer re_test',
   );
 
-  console.log('4) remind-gio: không nhắc trùng, nhắc bù khi Cron lỡ ngày');
+  console.log('4) remind-gio: không nhắc trùng, nhắc lại ở từng mốc, nhắc bù khi Cron lỡ ngày');
   state.calls = [];
   state.emails = [];
   r = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
   check(
-    'chạy lại cùng ngày: không gửi thêm thư nào (4 lần giỗ đã có trong nhật ký)',
+    'chạy lại cùng ngày: không gửi thêm thư nào (4 mốc đã có trong nhật ký)',
     r.status === 200 && r.body.sent === 0 && r.body.alreadySent === 4 && state.emails.length === 0 && !state.calls.some((c) => c.method === 'POST'),
     r.raw,
   );
   setClock('2026-08-25T01:00:00Z');
+  state.emails = [];
   r = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
   check(
-    'hôm sau: chỉ nhắc lần giỗ mới vào tầm (16/7 âm, còn 3 ngày); tiêu đề dạng một người',
-    r.body.sent === 1 &&
-      r.body.alreadySent === 3 &&
-      show(dueIds()) === show(['Z8']) &&
-      state.emails[0].subject === 'Nhắc giỗ: MẪU VĂN MƯỜI SÁU — còn 3 ngày (16/7 âm lịch)' &&
-      state.emails[0].text.includes('Gia phả dòng tộc xin nhắc ngày giỗ sắp tới:'),
+    'hôm sau: nhắc giỗ mới vào tầm (16/7, còn 3 ngày) + nhắc lại mốc 1 ngày (14/7, ngày mai); rằm tháng 7 còn 2 ngày thì không nhắc lại',
+    r.body.sent === 2 &&
+      r.body.alreadySent === 2 &&
+      show(dueIds().sort()) === show(['Z3', 'Z8']) &&
+      state.emails[0].subject === 'Nhắc giỗ dòng tộc: 2 ngày giỗ sắp tới, gần nhất ngày mai' &&
+      state.emails[0].text.includes('- MẪU VĂN MƯỜI BỐN (Đời 5): giỗ ngày 14/7 âm lịch, tức Thứ Tư, ngày 26/8/2026 dương lịch — ngày mai.'),
     `${r.raw} ${state.emails[0]?.subject}`,
+  );
+  // Chạy tiếp mỗi sáng tới 28/8: mỗi lần giỗ nhận đúng các mốc 3, 1 ngày và sáng ngày giỗ.
+  for (const day of ['2026-08-26', '2026-08-27', '2026-08-28', '2026-08-29']) {
+    setClock(vnMorning(day));
+    await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+  }
+  const mocsOf = (id: string): number[] =>
+    (state.log as LogRow[]).filter((row) => row.member_id === id).map((row) => row.moc ?? -1).sort((a, b) => b - a);
+  check(
+    'sau 6 buổi sáng: mỗi giỗ được nhắc đúng một lần ở mỗi mốc 3, 1, 0 (giỗ hôm nay chỉ mốc 0)',
+    show(mocsOf('Z1')) === show([3, 1, 0]) &&
+      show(mocsOf('Z2')) === show([3, 1, 0]) &&
+      show(mocsOf('Z3')) === show([3, 1, 0]) &&
+      show(mocsOf('Z8')) === show([3, 1, 0]) &&
+      show(mocsOf('Z4')) === show([0]),
+    show([...(state.log as LogRow[])].sort(byMember)),
+  );
+  // Nhắc lần đầu trước 7 ngày: giỗ rằm tháng 7 (27/8) nhận thư ngày 20, 24, 26, 27/8.
+  setEnv(FULL_ENV);
+  state = newState({
+    members: familyMembers().filter((m) => m.id === 'Z1'),
+    settings: { reminder_email: REMINDER_EMAIL, reminder_days_before: 7 },
+  });
+  const mailDays: string[] = [];
+  for (let d = 18; d <= 28; d += 1) {
+    const day = `2026-08-${String(d).padStart(2, '0')}`;
+    const before = state.emails.length;
+    setClock(vnMorning(day));
+    await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+    if (state.emails.length > before) mailDays.push(day.slice(8));
+  }
+  check(
+    'nhắc trước 7 ngày: thư đến đúng các sáng còn 7, 3, 1 ngày và sáng ngày giỗ (20, 24, 26, 27/8)',
+    show(mailDays) === show(['20', '24', '26', '27']) &&
+      state.emails[0].subject === 'Nhắc giỗ: MẪU VĂN RẰM — còn 7 ngày (15/7 âm lịch)' &&
+      state.emails[3].subject === 'Nhắc giỗ: MẪU VĂN RẰM — hôm nay (15/7 âm lịch)' &&
+      state.emails[0].text.includes('mỗi ngày giỗ được nhắc khi còn 7, 3, 1 ngày và sáng ngày giỗ.'),
+    `${show(mailDays)} ${show(state.emails.map((e) => e.subject))}`,
+  );
+  // Cron lỡ sáng 24/8 (mốc 3 ngày): sáng 25/8 nhắc bù "còn 2 ngày", rồi 26/8 vẫn nhắc mốc 1 ngày.
+  state = newState({
+    members: familyMembers().filter((m) => m.id === 'Z1'),
+    settings: { reminder_email: REMINDER_EMAIL, reminder_days_before: 7 },
+  });
+  const catchUp: string[] = [];
+  for (const day of ['2026-08-20', '2026-08-25', '2026-08-26']) {
+    const before = state.emails.length;
+    setClock(vnMorning(day));
+    await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+    if (state.emails.length > before) catchUp.push(`${day.slice(8)}:${state.emails[state.emails.length - 1].subject.split(' — ')[1]}`);
+  }
+  check(
+    'lỡ sáng mốc 3 ngày: hôm sau nhắc bù (còn 2 ngày), không bỏ mốc 1 ngày',
+    show(catchUp) === show(['20:còn 7 ngày (15/7 âm lịch)', '25:còn 2 ngày (15/7 âm lịch)', '26:ngày mai (15/7 âm lịch)']),
+    show(catchUp),
+  );
+  // Dòng nhật ký ghi trước khi có cột moc (moc = -1) coi như đã nhắc mốc đầu.
+  setClock(MORNING_24);
+  state = newState({ members: familyMembers(), log: [{ member_id: 'Z1', gio_date: '2026-08-27', moc: -1 }] });
+  r = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+  check(
+    'dòng nhật ký cũ (moc = -1) tính là đã nhắc mốc đầu: không nhắc lại Z1 hôm nay',
+    r.body.sent === 3 && r.body.alreadySent === 1 && show(dueIds().sort()) === show(['Z2', 'Z3', 'Z4']),
+    `${r.raw} ${show(dueIds())}`,
+  );
+  // Bảng nhật ký bản cũ, chưa có cột moc: mỗi lần giỗ chỉ nhắc một lần như trước.
+  state = newState({ members: familyMembers(), logHasMoc: false });
+  r = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+  const oldInsert = state.calls.find((c) => c.method === 'POST' && c.url.includes('gio_reminder_log'));
+  check(
+    'bảng nhật ký chưa có cột moc: vẫn gửi, ghi nhật ký theo (member_id, gio_date) không kèm moc',
+    r.status === 200 &&
+      r.body.sent === 4 &&
+      r.body.logged === 4 &&
+      r.body.mode === 'nhac-bu-theo-nhat-ky' &&
+      oldInsert !== undefined &&
+      new URL(oldInsert.url).searchParams.get('on_conflict') === 'member_id,gio_date' &&
+      !oldInsert.body.includes('moc'),
+    r.raw,
+  );
+  setClock('2026-08-25T01:00:00Z');
+  state.emails = [];
+  r = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+  check(
+    'bảng chưa có cột moc, hôm sau: chỉ nhắc giỗ mới vào tầm, không nhắc lại mốc (tránh gửi lặp mỗi ngày)',
+    r.body.sent === 1 && show(dueIds()) === show(['Z8']),
+    `${r.raw} ${show(dueIds())}`,
   );
   // Cron lỡ hai ngày 24 và 25/8, tới 26/8 mới chạy: cách cũ (chỉ gửi khi còn đúng 3 ngày) mất hẳn
   // lời nhắc của Z1, Z2, Z3; nay phải nhắc bù tất cả trong một thư.
@@ -436,7 +571,7 @@ async function main(): Promise<void> {
     r.raw,
   );
 
-  console.log('6) remind-gio: chưa có bảng gio_reminder_log → cách cũ, chỉ nhắc đúng ngày');
+  console.log('6) remind-gio: chưa có bảng gio_reminder_log → chỉ nhắc đúng ngày của các mốc');
   for (const missing of [
     { fail: 404, code: 'PGRST205' },
     { fail: 404, code: '' },
@@ -445,12 +580,12 @@ async function main(): Promise<void> {
     state = newState({ members: familyMembers(), log: missing });
     r = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
     check(
-      `bảng chưa có (HTTP ${missing.fail} ${missing.code || 'không mã'}): chỉ nhắc giỗ còn đúng 3 ngày, không ghi nhật ký`,
+      `bảng chưa có (HTTP ${missing.fail} ${missing.code || 'không mã'}): chỉ nhắc giỗ còn đúng 3, 1 ngày hoặc hôm nay, không ghi nhật ký`,
       r.status === 200 &&
-        r.body.sent === 2 &&
+        r.body.sent === 3 &&
         r.body.mode === 'dung-ngay-chua-co-bang-nhat-ky' &&
         r.body.logged === 0 &&
-        show(dueIds().sort()) === show(['Z1', 'Z2']) &&
+        show(dueIds().sort()) === show(['Z1', 'Z2', 'Z4']) &&
         !state.calls.some((c) => c.method === 'POST' && c.url.includes('gio_reminder_log')),
       `${r.raw} ${show(dueIds())}`,
     );
@@ -487,7 +622,7 @@ async function main(): Promise<void> {
       state.emails[0].text.includes(
         '- MẪU THỊ CHẠP (Đời 2): giỗ ngày 30/12 âm lịch (năm nay tháng 12 âm lịch thiếu, chỉ có 29 ngày, nên cúng vào ngày 29/12), tức Thứ Ba, ngày 28/1/2025 dương lịch — còn 3 ngày.',
       ) &&
-      show(state.log) === show([{ member_id: 'C1', gio_date: '2025-01-28' }]),
+      show(state.log) === show([{ member_id: 'C1', gio_date: '2025-01-28', moc: 3 }]),
     `${r.raw}\n${state.emails[0]?.text}`,
   );
   check(

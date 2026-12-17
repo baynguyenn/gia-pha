@@ -139,6 +139,10 @@ Nhắc giỗ trong giao diện luôn chạy. Email nhắc giỗ do `api/remind-g
 mỗi ngày lúc 01:00 UTC (8 giờ sáng Việt Nam), **qua Resend** (không dùng Gmail).
 Chưa cấu hình thì hàm chỉ trả `skipped`, không báo lỗi.
 
+Mỗi ngày giỗ được nhắc nhiều lần: lần đầu trước N ngày (Admin đặt, mặc định 7),
+rồi nhắc lại khi còn 7, 3, 1 ngày và sáng ngày giỗ. Cron lỡ một ngày thì hôm sau
+nhắc bù mốc vừa lỡ; bảng `gio_reminder_log` ghi lại mốc đã gửi để không gửi trùng.
+
 1. Tạo tài khoản Resend, vào **API Keys → Create API Key**, chép khóa.
 2. Trên Vercel, đặt các biến: `RESEND_API_KEY`, `SUPABASE_URL`,
    `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, và `REMINDER_FROM_EMAIL`
@@ -149,7 +153,7 @@ Chưa cấu hình thì hàm chỉ trả `skipped`, không báo lỗi.
    `Gia phả dòng tộc <nhac@ten-mien-cua-ban>`.
 4. Redeploy.
 5. Đăng nhập Admin trong app, vào **Công cụ → Duyệt → thẻ Cài đặt**: nhập email
-   nhận và số ngày báo trước.
+   nhận và số ngày nhắc lần đầu.
 6. Thử: Vercel → **Settings → Cron Jobs** → bấm **Run** ở `/api/remind-gio`,
    hoặc xem **Logs**.
 

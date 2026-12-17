@@ -3,9 +3,13 @@ import { Bell, CalendarPlus, Download, Trash2 } from 'lucide-react';
 import type { Member } from '../types/genealogy';
 import {
   canRemindGio,
+  describeGioMocs,
   downloadGioIcs,
+  GIO_ALARM_HOUR,
+  GIO_REMIND_MOCS,
   gioLunarText,
-  GioRemindDays,
+  gioMocLabel,
+  type GioRemindMoc,
   googleCalendarGioUrl,
   nextGioSolarDate,
 } from '../utils/gioReminder';
@@ -13,9 +17,9 @@ import {
 interface Props {
   members: Member[];
   selectedIds: string[];
-  remindDays: GioRemindDays;
+  remindMocs: GioRemindMoc[];
   editorName?: string;
-  onRemindDaysChange: (days: GioRemindDays) => void;
+  onRemindMocsChange: (mocs: GioRemindMoc[]) => void;
   onClearSelected: () => void;
   showToast?: (message: string, tone?: 'success' | 'error' | 'info') => void;
 }
@@ -28,9 +32,9 @@ interface Props {
 export function GioReminderPanel({
   members,
   selectedIds,
-  remindDays,
+  remindMocs,
   editorName,
-  onRemindDaysChange,
+  onRemindMocsChange,
   onClearSelected,
   showToast,
 }: Props) {
@@ -60,21 +64,33 @@ export function GioReminderPanel({
       </p>
 
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-        <span className="font-bold text-stone-800">Nhắc trước:</span>
-        {([1, 3, 7] as GioRemindDays[]).map((d) => (
-          <button
-            key={d}
-            type="button"
-            onClick={() => onRemindDaysChange(d)}
-            className={`px-2.5 py-1.5 rounded-lg border font-bold cursor-pointer ${
-              remindDays === d
-                ? 'bg-red-800 text-white border-red-800'
-                : 'bg-white text-stone-800 border-stone-300 hover:bg-stone-50'
-            }`}
-          >
-            {d} ngày
-          </button>
-        ))}
+        <span className="font-bold text-stone-800">Nhắc khi còn:</span>
+        {GIO_REMIND_MOCS.map((moc) => {
+          const on = remindMocs.includes(moc);
+          const onlyOne = on && remindMocs.length === 1;
+          return (
+            <button
+              key={moc}
+              type="button"
+              aria-pressed={on}
+              disabled={onlyOne}
+              title={onlyOne ? 'Cần giữ ít nhất một mốc nhắc' : undefined}
+              onClick={() =>
+                onRemindMocsChange(on ? remindMocs.filter((x) => x !== moc) : [...remindMocs, moc])
+              }
+              className={`px-2.5 py-1.5 rounded-lg border font-bold ${
+                onlyOne ? 'cursor-not-allowed' : 'cursor-pointer'
+              } ${
+                on
+                  ? 'bg-red-800 text-white border-red-800'
+                  : 'bg-white text-stone-800 border-stone-300 hover:bg-stone-50'
+              }`}
+            >
+              {on ? '✓ ' : ''}
+              {gioMocLabel(moc)}
+            </button>
+          );
+        })}
         <span className="text-stone-600">
           Đã chọn <strong>{selected.length}</strong> giỗ
         </span>
@@ -97,7 +113,7 @@ export function GioReminderPanel({
           <ul className="mt-3 space-y-1.5">
             {selected.map((m) => {
               const solar = nextGioSolarDate(m);
-              const url = googleCalendarGioUrl(m, remindDays);
+              const url = googleCalendarGioUrl(m, remindMocs);
               return (
                 <li
                   key={m.id}
@@ -130,8 +146,8 @@ export function GioReminderPanel({
             <button
               type="button"
               onClick={() => {
-                const fileName = downloadGioIcs(selected, remindDays);
-                const text = `Đã tải ${fileName}: ${selected.length} giỗ × 5 năm tới, nhắc trước ${remindDays} ngày. Mở file để thêm vào lịch máy.`;
+                const fileName = downloadGioIcs(selected, remindMocs);
+                const text = `Đã tải ${fileName}: ${selected.length} giỗ × 5 năm tới, nhắc ${describeGioMocs(remindMocs)}. Mở file để thêm vào lịch máy.`;
                 setMsg(text);
                 showToast?.(text, 'success');
               }}
@@ -141,8 +157,9 @@ export function GioReminderPanel({
             </button>
             <span className="text-[11px] text-stone-600 max-w-md">
               Đường dẫn Google Calendar mở sẵn sự kiện cho lần giỗ tới; Google không cho đặt sẵn
-              thông báo qua đường dẫn nên khi bấm Lưu hãy đặt thông báo trước {remindDays} ngày (đã
-              ghi trong mô tả sự kiện). File .ics đã có sẵn nhắc trước {remindDays} ngày.
+              thông báo qua đường dẫn nên khi bấm Lưu hãy tự thêm thông báo{' '}
+              {describeGioMocs(remindMocs)} (đã ghi trong mô tả sự kiện). File .ics đã cài sẵn
+              chuông lúc {GIO_ALARM_HOUR} giờ sáng ở mỗi mốc ({describeGioMocs(remindMocs)}).
             </span>
           </div>
         </>

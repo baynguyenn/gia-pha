@@ -66,10 +66,11 @@ import {
   untickIfEditedAfterConfirm,
 } from '../utils/confirmation';
 import {
-  GioRemindDays,
-  loadGioRemindDays,
+  type GioRemindMoc,
+  loadGioRemindMocs,
   loadGioSelected,
-  saveGioRemindDays,
+  normalizeGioMocs,
+  saveGioRemindMocs,
   saveGioSelected,
 } from '../utils/gioReminder';
 
@@ -82,7 +83,7 @@ const LS_ROLE_KEY = 'gia_pha_mau_role_v1';
 const DEFAULT_SETTINGS: AppSettings = {
   id: 'default',
   reminder_email: '',
-  reminder_days_before: 3,
+  reminder_days_before: 7,
   // Bản chạy thử (chưa nối máy chủ) dùng họ "MẪU". Gia phả thật để trống
   // cho tới khi Admin đặt tên họ; bản in khi đó lấy họ của Cụ Tổ.
   ten_ho: isSupabaseConfigured ? '' : 'MẪU',
@@ -96,7 +97,7 @@ function normalizeSettings(row: any): AppSettings {
   return {
     id: 'default',
     reminder_email: typeof row?.reminder_email === 'string' ? row.reminder_email : '',
-    reminder_days_before: Number.isFinite(days) ? Math.min(30, Math.max(0, Math.round(days))) : 3,
+    reminder_days_before: Number.isFinite(days) ? Math.min(30, Math.max(0, Math.round(days))) : 7,
     ten_ho: typeof row?.ten_ho === 'string' ? row.ten_ho : DEFAULT_SETTINGS.ten_ho,
     cau_doi_trai: typeof row?.cau_doi_trai === 'string' ? row.cau_doi_trai : 'Phúc Đức Tổ Tiên Gieo Trồng Từ Kiếp Trước',
     cau_doi_phai: typeof row?.cau_doi_phai === 'string' ? row.cau_doi_phai : 'Nhân Tâm Con Cháu Bồi Đắp Mãi Về Sau',
@@ -580,10 +581,11 @@ export function useGenealogyStore() {
   const [confirmations, setConfirmations] = useState<MemberConfirmation[]>([]);
   // Chạy local không Supabase: nút xác nhận ghi localStorage nên coi như đã kích hoạt.
   const [confirmationAvailable, setConfirmationAvailable] = useState<boolean>(!isSupabaseConfigured);
-  // Nhắc giỗ cá nhân: danh sách đã chọn + nhắc trước, lưu localStorage máy này.
+  // Nhắc giỗ cá nhân: danh sách đã chọn + các mốc nhắc (7, 3, 1 ngày, sáng
+  // ngày giỗ), lưu localStorage máy này.
   const [gioSelectedIds, setGioSelectedIds] = useState<string[]>(() => loadGioSelected());
-  const [gioRemindDays, setGioRemindDaysState] = useState<GioRemindDays>(() =>
-    loadGioRemindDays(),
+  const [gioRemindMocs, setGioRemindMocsState] = useState<GioRemindMoc[]>(() =>
+    loadGioRemindMocs(),
   );
   const [mediaAvailable, setMediaAvailable] = useState<boolean>(false);
   const [storiesAvailable, setStoriesAvailable] = useState<boolean>(false);
@@ -1981,9 +1983,10 @@ export function useGenealogyStore() {
     saveGioSelected([]);
     setGioSelectedIds([]);
   }, []);
-  const setGioRemindDays = useCallback((days: GioRemindDays) => {
-    saveGioRemindDays(days);
-    setGioRemindDaysState(days);
+  const setGioRemindMocs = useCallback((mocs: GioRemindMoc[]) => {
+    const next = normalizeGioMocs(mocs);
+    saveGioRemindMocs(next);
+    setGioRemindMocsState(next);
   }, []);
 
   // Upsert batch of members to Supabase or LocalStorage, kèm ngữ cảnh nhật ký.
@@ -3452,8 +3455,8 @@ export function useGenealogyStore() {
     gioSelectedIds,
     toggleGioSelected,
     clearGioSelected,
-    gioRemindDays,
-    setGioRemindDays,
+    gioRemindMocs,
+    setGioRemindMocs,
     fetchMemberChanges,
     fetchChangeHistory,
     fetchAllMemberChanges,
