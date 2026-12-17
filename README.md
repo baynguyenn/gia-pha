@@ -33,7 +33,8 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
 - Nhắc giỗ cho riêng mình: mỗi người chọn các cụ muốn nhắc, thêm vào Google
   Calendar hoặc tải tệp lịch `.ics`.
 - Nhắc giỗ qua email (tùy chọn): mỗi sáng máy chủ gửi thư tới một địa chỉ do
-  Admin đặt, ở các mốc 7, 3, 1 ngày trước và sáng ngày giỗ.
+  Admin đặt, ở các mốc 7, 3, 1 ngày trước và sáng ngày giỗ. Trưởng chi tự bật
+  trong mục Tài khoản để nhận thư riêng chỉ gồm các ngày giỗ trong chi mình.
 - **Mộ phần**: nơi an táng, vị trí trên bản đồ (bấm **Lấy vị trí của tôi**
   khi đứng ở mộ), ghi chú đường đi. Danh sách cả họ gom theo nghĩa trang để
   đi tảo mộ, có nút mở Google Maps và chép gửi Zalo. Admin và trưởng chi (trong

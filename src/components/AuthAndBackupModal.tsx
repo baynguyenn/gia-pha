@@ -48,6 +48,71 @@ interface LoginModalProps {
   onClose: () => void;
   /** Tài khoản tên đăng nhập tự đổi mật khẩu (ném Error tiếng Việt khi lỗi). */
   onChangePassword?: (currentPassword: string, newPassword: string) => Promise<void>;
+  /** Trưởng chi bật / tắt nhận email nhắc giỗ của chi (ném Error tiếng Việt khi lỗi). */
+  onSetGioReminder?: (on: boolean) => Promise<void>;
+}
+
+/** Trưởng chi tự bật / tắt nhận email nhắc giỗ của chi mình. */
+function GioReminderSection({
+  account,
+  onSet,
+}: {
+  account: AccountInfo;
+  onSet: (on: boolean) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const inputId = useId();
+  const byName = Boolean(account.ten_dang_nhap);
+  const on = account.nhan_nhac_gio && !byName;
+  const toggle = async () => {
+    if (busy || byName) return;
+    setBusy(true);
+    setErr('');
+    try {
+      await onSet(!on);
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : 'Chưa lưu được. Hãy thử lại.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="p-3 rounded-xl bg-white border border-stone-200 space-y-2">
+      <label
+        htmlFor={inputId}
+        className={`flex items-center gap-3 min-h-[44px] text-base font-bold text-stone-900 ${
+          byName ? 'opacity-60' : 'cursor-pointer'
+        }`}
+      >
+        <input
+          id={inputId}
+          type="checkbox"
+          checked={on}
+          disabled={busy || byName}
+          onChange={() => void toggle()}
+          className="w-6 h-6 shrink-0 accent-red-800"
+        />
+        <span>Gửi email nhắc giỗ của chi tôi</span>
+      </label>
+      {byName ? (
+        <p className="text-base text-stone-700 leading-relaxed">
+          Tài khoản đăng nhập bằng tên nên không có email nhận thư; nhờ Admin đổi sang đăng nhập bằng email.
+        </p>
+      ) : (
+        <p className="text-base text-stone-700 leading-relaxed">
+          Mỗi sáng, nếu trong chi bạn quản lý có ngày giỗ sắp tới, app gửi một email tới{' '}
+          <strong className="break-all">{account.email}</strong>. Mỗi ngày giỗ được nhắc ở các mốc Admin đã đặt
+          (thường khi còn 7, 3, 1 ngày và sáng ngày giỗ). Bạn tắt lúc nào cũng được.
+        </p>
+      )}
+      {err && (
+        <p role="alert" className="text-base text-red-700 font-semibold">
+          {err}
+        </p>
+      )}
+    </div>
+  );
 }
 
 /** Tài khoản tên đăng nhập tự đổi mật khẩu (hỏi lại mật khẩu đang dùng). */
@@ -166,6 +231,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   onLogout,
   onClose,
   onChangePassword,
+  onSetGioReminder,
 }) => {
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
@@ -258,6 +324,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 </p>
               )}
             </div>
+          )}
+
+          {loggedIn && active?.role === 'truong_chi' && !shared && onSetGioReminder && (
+            <GioReminderSection account={active} onSet={onSetGioReminder} />
           )}
 
           {loggedIn && active?.ten_dang_nhap && !shared && onChangePassword && (

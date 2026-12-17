@@ -1889,6 +1889,7 @@ export function App() {
         onLogout={store.logout}
         onClose={() => setLoginModalOpen(false)}
         onChangePassword={store.changeMyPassword}
+        onSetGioReminder={store.setMyGioReminder}
       />
 
       <PwaInstallModal
