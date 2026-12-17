@@ -17,6 +17,10 @@ updates:
       # .github/workflows), không theo bản Node mới nhất.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
+      # TypeScript 7 (viết lại bằng Go) bỏ API JavaScript mà Vercel dùng để
+      # dựng các hàm api/*.ts. Chỉ nâng khi đã thử triển khai được.
+      - dependency-name: 'typescript'
+        update-types: ['version-update:semver-major']
     commit-message:
       prefix: 'Cap nhat thu vien'
   - package-ecosystem: github-actions

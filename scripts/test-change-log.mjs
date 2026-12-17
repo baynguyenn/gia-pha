@@ -3,18 +3,17 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import ts from 'typescript';
+import { transformSync } from 'esbuild';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const src = readFileSync(join(here, '../src/utils/changeLog.ts'), 'utf8');
 const typesSrc = readFileSync(join(here, '../src/types/genealogy.ts'), 'utf8');
 const cellSrc = readFileSync(join(here, '../src/utils/csvCell.ts'), 'utf8');
 
-// Transpile 2 file TS thành JS và nạp qua data URL (changeLog import labels từ types).
+// Transpile các file TS thành JS và nạp qua data URL (changeLog import labels từ types).
+// Dùng esbuild: TypeScript 7 (bản viết bằng Go) không còn API JavaScript transpileModule.
 function transpile(code) {
-  return ts.transpileModule(code, {
-    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
+  return transformSync(code, { loader: 'ts', format: 'esm', target: 'es2022' }).code;
 }
 const typesUrl =
   'data:text/javascript;base64,' + Buffer.from(transpile(typesSrc)).toString('base64');

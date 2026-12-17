@@ -482,9 +482,8 @@ export function getFamilyRelations(members: Member[], memberId: string): FamilyR
   const father = parentLink && parentLink.vai_tro === 'xuat_dinh' ? parentLink : null;
   // Mẹ: ưu tiên id_me; nối theo mẹ (id_bo trỏ về mẹ con_gai) thì mẹ chính là
   // hàng id_bo — không hiện trùng một người ở cả dòng Bố lẫn dòng Mẹ.
-  const mother =
-    (member.id_me ? (byId.get(member.id_me) ?? null) : null) ??
-    (parentLink && isMotherLink(parentLink) ? parentLink : null);
+  const motherById = member.id_me ? (byId.get(member.id_me) ?? null) : null;
+  const mother = motherById ?? (parentLink && isMotherLink(parentLink) ? parentLink : null);
   const fatherWives = father
     ? members
         .filter((m) => m.vai_tro === 'vo_dau' && m.id_chong === father.id)
