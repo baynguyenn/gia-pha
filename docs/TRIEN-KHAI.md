@@ -30,10 +30,12 @@ Không gửi cho ai, không dán vào chat, không ghi vào file trong repo.**
 |---|---|---|---|
 | `VITE_SUPABASE_URL` | Không (công khai trong trang web) | Địa chỉ project Supabase | Có |
 | `VITE_SUPABASE_ANON_KEY` | Không (khóa anon/publishable, công khai) | Khóa công khai cho trình duyệt | Có |
-| `VITE_ADMIN_EMAIL` | Không | Email tài khoản Admin dùng chung kiểu cũ | **Không**: bỏ trống thì màn đăng nhập ẩn lối mật khẩu dùng chung |
-| `VITE_MEMBER_EMAIL` | Không | Email tài khoản Thành viên dùng chung kiểu cũ | **Không** (như trên) |
-| `SUPABASE_URL` | Không, nhưng chỉ phía server | Cron đọc database | Có nếu dùng nhắc giỗ; nên đặt |
-| `SUPABASE_SERVICE_ROLE_KEY` | **CÓ, rất nhạy** | Khóa toàn quyền database cho cron | Có nếu dùng nhắc giỗ; nên đặt |
+| `VITE_ADMIN_EMAIL` | Không | Email tài khoản Admin, để Admin đăng nhập chỉ bằng mật khẩu | **Không**: bỏ trống thì Admin đăng nhập bằng Google hoặc email |
+| `VITE_MEMBER_EMAIL` | Không | Kiểu cũ; nay tài khoản dùng chung bật trong app | **Không**, nên để trống |
+| `SUPABASE_URL` | Không, nhưng chỉ phía server | Các hàm `/api/...` nối tới database | **Có** |
+| `SUPABASE_SERVICE_ROLE_KEY` | **CÓ, rất nhạy** | Giữ Supabase không bị tạm dừng, tạo tài khoản dùng chung, nhắc giỗ | **Có** |
+| `SHARED_ACCOUNT_EMAIL` | Không | Email đăng nhập của tài khoản dùng chung | Không: bỏ trống thì app tự đặt `dung-chung@<tên miền>` |
+| `SITE_URL` | Không | Địa chỉ trang (đường dẫn cuối thư nhắc giỗ) | Không |
 | `RESEND_API_KEY` | **CÓ** | Gửi email nhắc giỗ qua Resend | Chỉ khi dùng nhắc giỗ |
 | `REMINDER_FROM_EMAIL` | Không | Địa chỉ gửi nhắc giỗ | Chỉ khi dùng nhắc giỗ |
 | `CRON_SECRET` | **CÓ** | Chặn người lạ gọi `/api/...` | Nên đặt (chuỗi ngẫu nhiên dài) |
@@ -50,6 +52,9 @@ Ghi chú:
 - Thêm hay sửa biến xong phải **Redeploy** (Deployments → dấu ba chấm →
   Redeploy) thì mới có hiệu lực.
 - Mỗi lần đẩy code lên nhánh chính trên GitHub, Vercel tự triển khai lại.
+- Repo có sẵn `.github/workflows/kiem-tra.yml`: mỗi lần đẩy lên nhánh chính
+  hoặc mở pull request, GitHub tự chạy các bài kiểm thử và dựng thử. Thấy
+  dấu đỏ ở tab Actions thì đừng triển khai bản đó.
 
 ---
 
@@ -134,6 +139,10 @@ Nhắc giỗ trong giao diện luôn chạy. Email nhắc giỗ do `api/remind-g
 mỗi ngày lúc 01:00 UTC (8 giờ sáng Việt Nam), **qua Resend** (không dùng Gmail).
 Chưa cấu hình thì hàm chỉ trả `skipped`, không báo lỗi.
 
+Mỗi ngày giỗ được nhắc nhiều lần: lần đầu trước N ngày (Admin đặt, mặc định 7),
+rồi nhắc lại khi còn 7, 3, 1 ngày và sáng ngày giỗ. Cron lỡ một ngày thì hôm sau
+nhắc bù mốc vừa lỡ; bảng `gio_reminder_log` ghi lại mốc đã gửi để không gửi trùng.
+
 1. Tạo tài khoản Resend, vào **API Keys → Create API Key**, chép khóa.
 2. Trên Vercel, đặt các biến: `RESEND_API_KEY`, `SUPABASE_URL`,
    `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, và `REMINDER_FROM_EMAIL`
@@ -143,17 +152,18 @@ Chưa cấu hình thì hàm chỉ trả `skipped`, không báo lỗi.
    thực tên miền trên Resend rồi đặt, ví dụ
    `Gia phả dòng tộc <nhac@ten-mien-cua-ban>`.
 4. Redeploy.
-5. Đăng nhập Admin trong app, vào **Phê duyệt → cài đặt nhắc giỗ**: nhập email
-   nhận và số ngày báo trước.
+5. Đăng nhập Admin trong app, vào **Công cụ → Duyệt → thẻ Cài đặt**: nhập email
+   nhận và số ngày nhắc lần đầu.
 6. Thử: Vercel → **Settings → Cron Jobs** → bấm **Run** ở `/api/remind-gio`,
    hoặc xem **Logs**.
 
 ## F. Giữ Supabase Free không bị tạm dừng
 
 `vercel.json` có sẵn cron `/api/keep-alive` chạy hằng ngày lúc 00:00 UTC, đọc
-nhẹ một dòng database. Không cần làm gì thêm. Nên đặt `SUPABASE_URL` và
-`SUPABASE_SERVICE_ROLE_KEY` (mục A); chưa đặt thì dùng hai biến `VITE_` vẫn
-đủ để giữ project hoạt động.
+nhẹ một dòng database. **Bắt buộc** đặt `SUPABASE_URL` và
+`SUPABASE_SERVICE_ROLE_KEY` (mục A): người chưa đăng nhập không đọc được gì
+trong database nên khóa công khai `VITE_` không dùng thay được; thiếu khóa
+thì hàm báo lỗi và Supabase vẫn có thể bị tạm dừng.
 
 Kiểm tra: Vercel → **Settings → Cron Jobs** phải thấy 2 lịch. Bấm **Run** ở
 `/api/keep-alive`, kết quả mong đợi là `ok: true`.
@@ -237,8 +247,7 @@ Không bao giờ khôi phục thẳng đè lên project đang chạy nếu chưa
 Cách khuyên dùng: **khôi phục vào một project Supabase mới**.
 
 1. Tạo project Supabase mới.
-2. Trong **SQL Editor** chạy `supabase/schema.sql`, rồi
-   `supabase/migrations/100_tai_khoan_ca_nhan.sql` (như cài mới).
+2. Trong **SQL Editor** chạy `supabase/schema.sql` (như cài mới).
 3. Cài `psql` trên máy (bản 15 trở lên), lấy chuỗi kết nối Session pooler của
    project **mới**.
 4. Giải nén file `...-chi-du-lieu.sql.gz` thành `.sql`, rồi chạy (một lệnh,
@@ -270,9 +279,8 @@ database Postgres trống (không phải Supabase).
 
 ### G2. Lớp thứ hai: nút xuất trong app
 
-Admin đăng nhập, mở cửa sổ **Đăng nhập / Sao lưu** (AuthAndBackupModal), dùng
-nút **Xuất CSV 23 cột (Excel)** hoặc **Xuất JSON Sao lưu** (bản sao lưu đầy
-đủ, nhập lại được). Nên xuất một lần mỗi quý và trước mỗi lần chỉnh sửa lớn,
+Admin đăng nhập, bấm **Công cụ → Sao lưu**, dùng nút xuất tệp CSV 24 cột
+(mở được bằng Excel) hoặc xuất tệp JSON sao lưu (bản đầy đủ, nhập lại được). Nên xuất một lần mỗi quý và trước mỗi lần chỉnh sửa lớn,
 cất vào ổ cá nhân. File này dễ đọc cho người không chuyên kỹ thuật, nhưng
 không gồm ảnh.
 
@@ -291,17 +299,16 @@ Thử trên bản `https://<ten>.vercel.app`:
    thấy cây gia phả.
 6. Admin duyệt tài khoản đó, người ấy vào được với vai trò Thành viên.
 7. Thành viên đề xuất sửa, Admin/Trưởng chi thấy ở hàng chờ duyệt.
+   Nếu dùng tài khoản dùng chung: đăng nhập bằng mật khẩu dùng chung trên
+   điện thoại, gửi thử một đề xuất, Admin thấy nút **Duyệt** có số đỏ.
 8. Tải lại một đường dẫn sâu (F5) vẫn vào được app (không lỗi 404).
 9. Vercel → Settings → Cron Jobs: `/api/keep-alive` chạy được (Run → ok).
 10. Actions → chạy tay **Sao lưu database hằng tuần**, thấy xanh, tải được file.
-11. **SĐT/địa chỉ** (migration 100 mục 11): Admin nhập SĐT cho một người. Đăng
-    nhập bằng một Thành viên **khác chi**: thẻ chi tiết người đó không có SĐT,
-    địa chỉ. Đăng nhập bằng chính người đó hoặc trưởng chi của chi ấy: thấy.
-12. **Realtime vẫn chạy**: mở app trên hai máy (Admin và Thành viên), Admin sửa
-    nghề nghiệp một người, máy kia thấy đổi trong vài giây mà không cần tải
-    lại trang. Admin sửa SĐT một người: SĐT trên máy Admin vẫn đúng sau vài
-    giây. Không thấy cập nhật thì báo lại để kiểm tra quyền realtime theo cột.
-13. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
+11. **SĐT/địa chỉ**: Admin nhập SĐT cho một người. Đăng nhập bằng một Thành
+    viên **khác chi** (hoặc tài khoản dùng chung): thẻ chi tiết người đó không
+    có SĐT, địa chỉ. Đăng nhập bằng chính người đó hoặc trưởng chi của chi ấy:
+    thấy.
+12. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
     dụng Gmail, chuỗi kết nối database) không có trong repo, chat, hay ảnh chụp
     màn hình đã gửi người khác.
 
@@ -311,5 +318,9 @@ Thử trên bản `https://<ten>.vercel.app`:
 - **Sau đăng nhập quay về localhost**: Site URL ở mục B chưa đổi.
 - **Không nhận email**: kiểm tra Spam, mục D, mật khẩu ứng dụng, Rate Limits.
 - **Cron lỗi 500 "Thiếu biến môi trường"**: thiếu biến ở mục A; Redeploy.
+- **Trang trắng, ảnh hoặc dữ liệu không tải sau khi đổi sang Supabase có tên
+  miền riêng**: `vercel.json` chỉ cho trang nối tới `*.supabase.co` (tiêu đề
+  Content-Security-Policy). Dùng tên miền khác thì thêm tên miền đó vào các
+  mục `connect-src`, `img-src`, `media-src` trong `vercel.json`.
 - **Cron lỗi 401**: `CRON_SECRET` đã đặt nhưng gọi tay không kèm khóa; chạy
   bằng nút Run của Vercel.

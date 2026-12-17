@@ -22,6 +22,9 @@ export const CSV_COLUMNS = [
   'ghi_chu',
   'chua_xac_minh',
   'id_me',
+  // Thêm sau (12/2026), đặt cuối để tệp cũ 23 cột vẫn đúng vị trí; tệp thiếu
+  // cột này vẫn nhập được.
+  'ten_khac',
 ] as const;
 
 export type CsvColumnKey = (typeof CSV_COLUMNS)[number];
@@ -43,6 +46,8 @@ export type TrangThai = 'con_song' | 'da_mat';
 export interface Member {
   id: string;
   ho_ten: string;
+  /** Tên khác: húy, tự, thụy, hiệu, tên thường gọi… (ghi tự do, có thể trống). */
+  ten_khac: string;
   vai_tro: VaiTro;
   gioi_tinh: GioiTinh;
   doi: number;
@@ -78,6 +83,7 @@ export interface Member {
 
 export interface NewMemberInput {
   ho_ten: string;
+  ten_khac: string;
   vai_tro: VaiTro;
   gioi_tinh: GioiTinh;
   doi: number;
@@ -113,7 +119,7 @@ export type RequestType = 'CAP_NHAT_MOI' | 'THEM_NGUOI';
 export const REQUEST_TYPE_LABELS: Record<string, string> = {
   CAP_NHAT_MOI: 'Cập nhật thông tin',
   THEM_NGUOI: 'Thêm người mới',
-  xac_nhan: 'Xác nhận cả họ — đề xuất sửa',
+  xac_nhan: 'Đề xuất sửa từ trang xác nhận',
   gan_me: 'Đề xuất chọn con của mẹ',
 };
 
@@ -176,7 +182,7 @@ export interface MemberStory {
 
 export interface DataWarning {
   id: string;
-  category: 'broken_link' | 'generation_mismatch' | 'ocr_warning';
+  category: 'broken_link' | 'generation_mismatch' | 'ocr_warning' | 'gio_unparsed';
   memberId: string;
   memberName: string;
   doi: number;
@@ -199,10 +205,10 @@ export const FIELD_LABELS: Record<CsvColumnKey, string> = {
   id_bo: 'Bố',
   id_chong: 'Chồng',
   thu_tu: 'Thứ tự',
-  trang_thai: 'Trạng thái',
-  nam_sinh: 'Năm / Ngày sinh',
-  ngay_mat: 'Ngày / Năm mất',
-  ngay_gio_am: 'Ngày giỗ Âm lịch (DD/MM)',
+  trang_thai: 'Tình trạng',
+  nam_sinh: 'Năm sinh (hoặc ngày sinh)',
+  ngay_mat: 'Năm mất (hoặc ngày mất)',
+  ngay_gio_am: 'Ngày giỗ (âm lịch)',
   thong_tin_chong: 'Thông tin nhà chồng (với con gái)',
   nghe_nghiep: 'Nghề nghiệp',
   noi_cong_tac: 'Nơi công tác',
@@ -210,21 +216,12 @@ export const FIELD_LABELS: Record<CsvColumnKey, string> = {
   hoc_ham: 'Học hàm',
   giai_thuong: 'Giải thưởng / Danh hiệu',
   so_dien_thoai: 'Số điện thoại',
-  dia_chi: 'Địa chỉ cư trú',
+  dia_chi: 'Địa chỉ',
   ghi_chu: 'Ghi chú',
   chua_xac_minh: 'Chưa xác minh (hiện dấu "?")',
   id_me: 'Mẹ',
+  ten_khac: 'Tên khác (húy, tự, thường gọi…)',
 };
-
-/**
- * Thông tin liên lạc của cá nhân (Luật Bảo vệ dữ liệu cá nhân): chỉ chính
- * người đó, trưởng chi (người trong chi) và Admin xem được.
- */
-export const PRIVATE_FIELDS: readonly CsvColumnKey[] = ['so_dien_thoai', 'dia_chi'];
-
-/** Ghi chú hiện thay cho SĐT/địa chỉ khi người xem không được xem. */
-export const PRIVATE_FIELDS_HIDDEN_NOTE =
-  'Số điện thoại và địa chỉ chỉ hiện với chính người này, trưởng chi và Admin.';
 
 export const VAI_TRO_LABELS: Record<VaiTro, string> = {
   xuat_dinh: 'Suất đinh',
@@ -300,7 +297,7 @@ export interface MemberConfirmation {
   created_at: string;
 }
 
-/** Tài khoản cá nhân (migration 100): trạng thái do trưởng chi/Admin duyệt. */
+/** Tài khoản cá nhân: trạng thái do trưởng chi/Admin duyệt. */
 export type AccountStatus = 'cho_duyet' | 'hoat_dong' | 'khoa' | 'khong_co_tai_khoan';
 export type AccountRole = 'member' | 'truong_chi' | 'admin';
 /** Vai trò thật đang có hiệu lực; rỗng = chưa duyệt hoặc bị khóa. */
@@ -319,6 +316,11 @@ export interface AccountInfo {
   branch_roots: string[];
   status: AccountStatus;
   effective_role: EffectiveRole;
+  /**
+   * Tài khoản dùng chung: nhiều người đăng nhập bằng một mật khẩu, chỉ xem
+   * cây và gửi đề xuất (không sửa, không xác nhận, không xem SĐT/địa chỉ).
+   */
+  dung_chung: boolean;
 }
 
 /** Một dòng trong màn quản lý tài khoản (bảng accounts). */
@@ -334,4 +336,5 @@ export interface AccountListItem {
   status: Exclude<AccountStatus, 'khong_co_tai_khoan'>;
   approved_at: string;
   created_at: string;
+  dung_chung: boolean;
 }

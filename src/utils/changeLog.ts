@@ -1,11 +1,12 @@
 import type { ChangeContext, ChangeSource, MemberChange } from '../types/genealogy';
 import { CHANGE_SOURCE_LABELS } from '../types/genealogy';
+import { csvEscape } from './csvCell';
 
 /** localStorage: tên người sửa ("Bạn là ai") để ghi changed_by vào nhật ký. */
 export const LS_EDITOR_NAME_KEY = 'gia_pha_editor_name_v1';
 
 export const CHANGE_LOG_NOT_ACTIVATED_MSG =
-  'Nhật ký chưa kích hoạt — cần chạy migration-2026-12-12-nhat-ky-sua.sql trên Supabase';
+  'Chưa đọc được lịch sử thay đổi. Nếu tải lại trang vẫn vậy, Admin cần chạy lại tệp supabase/schema.sql trên Supabase.';
 
 export function loadEditorName(): string {
   try {
@@ -62,7 +63,7 @@ export function changeContextLockReason(editorName: string, confirmedBy: string)
   if (!editorName.trim()) missing.push('"Bạn là ai"');
   if (!confirmedBy.trim()) missing.push('"Người xác nhận / nguồn"');
   if (missing.length === 0) return '';
-  return `Chưa lưu được: cần điền ${missing.join(' và ')} để ghi nhật ký sửa.`;
+  return `Cần điền ${missing.join(' và ')} trước khi lưu (để ghi vào lịch sử thay đổi).`;
 }
 
 export function canSaveWithChangeContext(editorName: string, confirmedBy: string): boolean {
@@ -138,12 +139,6 @@ export function formatChangeValue(field: string, value: string | null | undefine
   const v = (value ?? '').trim();
   if (['id', 'id_bo', 'id_chong', 'id_me'].includes(field)) return v === '' ? '(chưa nối)' : '(đã nối người thân)';
   return v === '' ? '(trống)' : v;
-}
-
-function csvEscape(value: string | null | undefined): string {
-  const s = String(value ?? '');
-  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-  return s;
 }
 
 /** Xuất toàn bộ nhật ký ra CSV (UTF-8 BOM cho Excel), cột đúng chuẩn đã chốt. */

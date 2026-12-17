@@ -146,7 +146,7 @@ export function StatisticsModal({ open, onClose, members }: Props) {
             </tbody>
           </table>
           <p className="mt-3 text-xs text-stone-500">
-            Thống kê tính trên toàn bộ dữ liệu hiện tại (kể cả thẻ đã mất).
+            Thống kê tính trên toàn bộ gia phả hiện có (kể cả người đã mất).
           </p>
         </div>
       </div>

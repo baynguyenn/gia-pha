@@ -4,7 +4,15 @@ import { CSV_COLUMNS, FIELD_LABELS, Member } from '../types/genealogy';
 import { ChangeContextFields } from './ChangeContextFields';
 import { canSaveWithChangeContext } from '../utils/changeLog';
 import { newBlockingIssues } from '../utils/dataRules.mjs';
+import { gioAmHint } from '../utils/lunar';
 import { DataRuleGate, allBypassed, bypassNoteFromReasons } from './DataRuleGate';
+
+// Thứ tự ô trên biểu mẫu: Tên khác ngay sau Họ tên (trong tệp CSV cột này nằm cuối).
+const FORM_COLUMNS = CSV_COLUMNS.filter((col) => col !== 'id' && col !== 'ten_khac').flatMap((col) =>
+  col === 'ho_ten' ? [col, 'ten_khac' as const] : [col],
+);
+
+const TEN_KHAC_PLACEHOLDER = 'Ví dụ: húy Tý; tự Bình; thường gọi Cả Tư';
 
 interface AdminDirectEditModalProps {
   open: boolean;
@@ -41,6 +49,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
 }) => {
   const [draft, setDraft] = useState<Member | null>(null);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmedBy, setConfirmedBy] = useState('');
   const [bypassReasons, setBypassReasons] = useState<Record<string, string>>({});
@@ -48,6 +57,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
   useEffect(() => {
     if (open && member) {
       setDraft({ ...member });
+      setSaveError('');
       setConfirmDelete(false);
       setConfirmedBy('');
       setBypassReasons({});
@@ -95,6 +105,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
     if (!draft.id.trim() || !draft.ho_ten.trim()) return;
     if (!canSaveWithChangeContext(editorName, confirmedBy) || !gateOk) return;
     setSaving(true);
+    setSaveError('');
     try {
       await onSave(
         draft,
@@ -102,6 +113,10 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
         { confirmedBy: confirmedByWithBypass, changedBy: editorName.trim() },
       );
       onClose();
+    } catch (err) {
+      setSaveError(
+        err instanceof Error && err.message ? err.message : 'Chưa lưu được. Vui lòng thử lại.',
+      );
     } finally {
       setSaving(false);
     }
@@ -113,16 +128,17 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
         <div className="px-5 py-3.5 bg-gradient-to-r from-stone-900 to-red-900 text-white flex items-center justify-between">
           <div>
             <h2 className="text-base font-bold">
-              {isNew ? `➕ Thêm Thành Viên Mới (${actorLabel})` : `🛠️ ${actorLabel} Sửa Trực Tiếp: ${draft.ho_ten}`}
+              {isNew ? `Thêm người mới (${actorLabel})` : `Sửa trực tiếp: ${draft.ho_ten}`}
             </h2>
             <p className="text-xs text-amber-200/90">
-              Chỉnh sửa toàn bộ 23 cột chuẩn CSV • Hỗ trợ nút Hoàn tác (Undo)
+              Lưu là hiện ngay trên gia phả. Mọi lần sửa đều được ghi vào lịch sử thay đổi.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full bg-white/15 hover:bg-white/25 cursor-pointer"
+            aria-label="Đóng"
+            className="p-2 rounded-full bg-white/15 hover:bg-white/25 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -141,7 +157,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
             onReasonsChange={setBypassReasons}
           />
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {CSV_COLUMNS.filter((col) => col !== 'id').map((col) => {
+            {FORM_COLUMNS.map((col) => {
               const label = FIELD_LABELS[col];
               const spanFull = col === 'ghi_chu' || col === 'dia_chi';
 
@@ -168,9 +184,9 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                       }}
                       className="w-full px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white font-semibold"
                     >
-                      <option value="xuat_dinh">xuat_dinh (Đỏ - Đàn ông suất đinh)</option>
-                      <option value="vo_dau">vo_dau (Đen - Vợ / Con dâu)</option>
-                      <option value="con_gai">con_gai (Xanh - Con gái)</option>
+                      <option value="xuat_dinh">Suất đinh (nam trong họ, thẻ đỏ)</option>
+                      <option value="vo_dau">Vợ / con dâu (thẻ đen)</option>
+                      <option value="con_gai">Con gái (thẻ xanh)</option>
                     </select>
                   </div>
                 );
@@ -190,7 +206,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                       className="w-full px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white font-semibold"
                     >
                       <option value="Nam">Nam</option>
-                      <option value="Nu">Nữ (Nu)</option>
+                      <option value="Nu">Nữ</option>
                     </select>
                   </div>
                 );
@@ -211,8 +227,8 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                       }
                       className="w-full px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white font-semibold"
                     >
-                      <option value="con_song">con_song (Còn sống)</option>
-                      <option value="da_mat">da_mat (Đã mất)</option>
+                      <option value="con_song">Còn sống</option>
+                      <option value="da_mat">Đã mất</option>
                     </select>
                   </div>
                 );
@@ -230,10 +246,10 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                       }
                       className="w-full px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white disabled:bg-stone-100 disabled:text-stone-400"
                     >
-                      <option value="">-- Chưa rõ / chưa gán mẹ --</option>
+                      <option value="">— Chưa rõ, chưa gán mẹ —</option>
                       {currentMother && (
                         <option value={currentMother.id}>
-                          {currentMother.ho_ten} — hiện tại, không phải vợ của bố
+                          {currentMother.ho_ten} (đang ghi, nhưng không phải vợ của bố)
                         </option>
                       )}
                       {motherCandidates.map((c) => (
@@ -244,7 +260,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                     </select>
                     <p className="mt-1 text-stone-500">
                       {draft.vai_tro === 'vo_dau'
-                        ? 'Vợ/con dâu không ghi mẹ (để trống).'
+                        ? 'Vợ, con dâu thì không ghi mẹ (để trống).'
                         : motherCandidates.length === 0
                           ? 'Bố chưa có vợ trong dữ liệu nên chưa chọn được mẹ.'
                           : 'Chọn trong các vợ của bố; bố nhiều vợ cần chọn đúng mẹ.'}
@@ -294,7 +310,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                       }}
                       className="w-full px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white"
                     >
-                      <option value="">-- Chưa nối / Trống --</option>
+                      <option value="">— Chưa nối —</option>
                       {candidates.map((c) => (
                         <option key={c.id} value={c.id}>
                           [Đời {c.doi}] {c.ho_ten}
@@ -341,7 +357,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                       />
                       {label}
                       <span className="font-normal text-stone-500">
-                        — tick khi thông tin người này còn cần các cụ xác nhận (đời 1–3 mặc định tick sẵn)
+                        Tích khi thông tin người này còn cần các cụ xác nhận (đời 1–3 được tích sẵn).
                       </span>
                     </label>
                   </div>
@@ -357,32 +373,66 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                     onChange={(e) =>
                       setDraft((prev) => (prev ? { ...prev, [col]: e.target.value } : prev))
                     }
+                    placeholder={col === 'ten_khac' ? TEN_KHAC_PLACEHOLDER : undefined}
                     className="w-full px-2.5 py-1.5 border rounded-lg bg-white border-stone-300"
                   />
+                  {col === 'ngay_gio_am' && gioAmHint(draft.ngay_gio_am) && (
+                    <p className="mt-1 font-semibold text-amber-800">{gioAmHint(draft.ngay_gio_am)}</p>
+                  )}
+                  {col === 'ngay_gio_am' &&
+                    draft.trang_thai !== 'da_mat' &&
+                    String(draft.ngay_gio_am ?? '').trim() !== '' && (
+                      <p className="mt-1 font-semibold text-amber-800">
+                        Đang ghi "Còn sống" mà có ngày giỗ. Nếu đã mất, hãy đổi ô Tình trạng thành "Đã mất".
+                      </p>
+                    )}
                 </div>
               );
             })}
           </div>
 
+          {saveError && (
+            <p
+              role="alert"
+              className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 font-semibold text-rose-800"
+            >
+              {saveError}
+            </p>
+          )}
+
           <div className="pt-3 border-t border-stone-200 flex flex-wrap items-center justify-between gap-2">
             {!isNew && onDelete ? (
               confirmDelete ? (
                 <div className="flex items-center gap-2">
-                  <span className="text-rose-800 font-bold">Xác nhận xóa thẻ này?</span>
+                  <span className="text-rose-800 font-bold">Xóa hẳn người này khỏi gia phả?</span>
                   <button
                     type="button"
                     disabled={!canSaveWithChangeContext(editorName, confirmedBy)}
                     title={
                       canSaveWithChangeContext(editorName, confirmedBy)
                         ? undefined
-                        : 'Cần điền "Bạn là ai" và "Người xác nhận / nguồn" để ghi nhật ký xóa'
+                        : 'Cần điền "Bạn là ai" và "Người xác nhận / nguồn" để ghi vào lịch sử thay đổi'
                     }
                     onClick={async () => {
-                      await onDelete(draft.id, {
-                        confirmedBy: confirmedBy.trim(),
-                        changedBy: editorName.trim(),
-                      });
-                      onClose();
+                      if (saving) return;
+                      setSaving(true);
+                      setSaveError('');
+                      try {
+                        await onDelete(draft.id, {
+                          confirmedBy: confirmedBy.trim(),
+                          changedBy: editorName.trim(),
+                        });
+                        onClose();
+                      } catch (err) {
+                        setSaveError(
+                          err instanceof Error && err.message
+                            ? err.message
+                            : 'Chưa xóa được. Vui lòng thử lại.',
+                        );
+                        setConfirmDelete(false);
+                      } finally {
+                        setSaving(false);
+                      }
                     }}
                     className="px-3 py-1.5 rounded-lg bg-rose-700 text-white font-bold disabled:opacity-40 cursor-pointer"
                   >
@@ -402,7 +452,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                   onClick={() => setConfirmDelete(true)}
                   className="px-3 py-1.5 rounded-xl border border-rose-300 text-rose-800 hover:bg-rose-50 font-semibold inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <Trash2 className="w-3.5 h-3.5" /> Xóa thẻ
+                  <Trash2 className="w-3.5 h-3.5" /> Xóa người này
                 </button>
               )
             ) : (
@@ -423,12 +473,12 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                 title={
                   canSaveWithChangeContext(editorName, confirmedBy)
                     ? undefined
-                    : 'Cần điền "Bạn là ai" và "Người xác nhận / nguồn" để ghi nhật ký sửa'
+                    : 'Cần điền "Bạn là ai" và "Người xác nhận / nguồn" để ghi vào lịch sử thay đổi'
                 }
                 className="px-4 py-2 rounded-xl bg-red-800 hover:bg-red-900 disabled:opacity-40 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Save className="w-4 h-4" />
-                {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
+                {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
               </button>
             </div>
           </div>

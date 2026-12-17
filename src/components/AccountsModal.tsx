@@ -3,10 +3,15 @@
 // Admin thấy mọi tài khoản; trưởng chi thấy người đang xin vào và tài khoản
 // gắn với người trong chi mình (database lọc bằng RLS, quyền do RPC kiểm).
 import React, { useMemo, useState } from 'react';
-import { Check, Lock, RefreshCw, Search, ShieldCheck, Unlock, UserCheck, Users, X } from 'lucide-react';
+import { Check, KeyRound, Lock, RefreshCw, Search, ShieldCheck, Unlock, UserCheck, Users, X } from 'lucide-react';
 import type { AccountListItem, AccountRole, Member } from '../types/genealogy';
 import { ROLE_LABELS } from '../lib/account';
-import { foldVietnamese, memberLabel, searchMembers } from '../utils/branchScope';
+import { memberLabel, searchMembers } from '../utils/branchScope';
+import { matchesQuery } from '../utils/search';
+import { PasswordInput } from './PasswordInput';
+
+/** Tên database đặt cho tài khoản dùng chung (schema.sql, set_account_shared). */
+const SHARED_ACCOUNT_NAME = 'Tài khoản dùng chung';
 
 interface Props {
   open: boolean;
@@ -23,11 +28,16 @@ interface Props {
   onApprove: (userId: string, memberId: string) => Promise<void>;
   onSetRole: (userId: string, role: AccountRole, roots: string[]) => Promise<void>;
   onSetStatus: (userId: string, status: 'hoat_dong' | 'khoa') => Promise<void>;
+  /** Admin: tạo tài khoản dùng chung hoặc đổi mật khẩu của nó (true = xong). */
+  onSaveShared?: (password: string, signOutAll: boolean) => Promise<boolean>;
+  /** Admin: tắt tài khoản dùng chung (shared = false). */
+  onSetShared?: (userId: string, shared: boolean) => Promise<void>;
 }
 
-type Tab = 'cho_duyet' | 'hoat_dong' | 'khoa';
+type StatusTab = 'cho_duyet' | 'hoat_dong' | 'khoa';
+type Tab = StatusTab | 'dung_chung';
 
-const TAB_LABELS: Record<Tab, string> = {
+const TAB_LABELS: Record<StatusTab, string> = {
   cho_duyet: 'Chờ duyệt',
   hoat_dong: 'Đang hoạt động',
   khoa: 'Đã khóa',
@@ -358,7 +368,7 @@ function AccountCard({
             <Lock className="w-4 h-4" /> {account.status === 'cho_duyet' ? 'Từ chối' : 'Khóa'}
           </button>
         )}
-        {account.status === 'khoa' && isAdmin && (
+        {account.status === 'khoa' && isAdmin && account.ho_ten !== SHARED_ACCOUNT_NAME && (
           <button
             type="button"
             disabled={busy}
@@ -369,6 +379,167 @@ function AccountCard({
           </button>
         )}
       </div>
+      {account.status === 'khoa' && isAdmin && account.ho_ten === SHARED_ACCOUNT_NAME && (
+        <p className="text-xs text-stone-500">
+          Đây là tài khoản dùng chung đã tắt. Muốn bật lại, mở thẻ "Dùng chung" và đặt mật khẩu mới.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Thẻ "Dùng chung" (chỉ Admin): tạo, đổi mật khẩu, tắt tài khoản dùng chung. */
+function SharedAccountPanel({
+  shared,
+  onSave,
+  onSetShared,
+}: {
+  shared: AccountListItem | undefined;
+  onSave: (password: string, signOutAll: boolean) => Promise<boolean>;
+  onSetShared?: (userId: string, shared: boolean) => Promise<void>;
+}) {
+  const [password, setPassword] = useState('');
+  const [signOutAll, setSignOutAll] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (password.trim().length < 8) {
+      setError('Mật khẩu dùng chung cần ít nhất 8 ký tự.');
+      return;
+    }
+    setError('');
+    setBusy(true);
+    try {
+      const ok = await onSave(password, shared ? signOutAll : false);
+      if (ok) {
+        setPassword('');
+        setSignOutAll(false);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Chưa lưu được. Vui lòng thử lại.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const turnOff = async () => {
+    if (!shared || !onSetShared || busy) return;
+    if (
+      !window.confirm(
+        'Tắt tài khoản dùng chung? Mọi máy đang dùng tài khoản này sẽ không xem được gia phả nữa. Các đề xuất đã gửi vẫn được giữ.',
+      )
+    ) {
+      return;
+    }
+    setError('');
+    setBusy(true);
+    try {
+      await onSetShared(shared.user_id, false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Chưa tắt được. Vui lòng thử lại.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="rounded-xl border border-sky-200 bg-sky-50 p-3.5 text-sky-950 leading-relaxed space-y-2">
+        <p>
+          Cả họ dùng chung <strong>một mật khẩu</strong>. Con cháu mở trang gia phả, nhập mật khẩu này
+          là xem được gia phả và gửi đề xuất bổ sung, sửa thông tin. Không cần đăng ký, không cần chờ
+          duyệt từng người.
+        </p>
+        <ul className="list-disc pl-5 space-y-0.5">
+          <li>Xem được cây gia phả, lịch giỗ, thống kê.</li>
+          <li>
+            Gửi được đề xuất sửa thông tin, thêm con, thêm vợ. Đề xuất vào mục <strong>Duyệt</strong> để
+            bạn xem rồi cập nhật vào gia phả.
+          </li>
+          <li>
+            Không sửa trực tiếp được gia phả, không xem được số điện thoại và địa chỉ, không bấm xác
+            nhận, không tải ảnh.
+          </li>
+        </ul>
+        <p>
+          Ai có mật khẩu cũng vào xem được, nên chỉ gửi mật khẩu trong nhóm riêng của gia đình. Khi
+          nghi mật khẩu đã lộ ra ngoài, hãy đổi mật khẩu và chọn bắt mọi máy đăng nhập lại.
+        </p>
+      </div>
+
+      <form onSubmit={submit} className="rounded-xl border border-stone-200 bg-white p-3.5 space-y-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          <KeyRound className="w-4 h-4 text-red-900" />
+          <span className="font-bold text-stone-900">
+            {shared ? 'Tài khoản dùng chung đang bật' : 'Chưa có tài khoản dùng chung'}
+          </span>
+          {shared && (
+            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold">
+              Đang bật{shared.approved_at ? ` từ ${formatDate(shared.approved_at)}` : ''}
+            </span>
+          )}
+        </div>
+        <div>
+          <label className="block font-semibold text-stone-700 mb-1" htmlFor="tk-mat-khau-dung-chung">
+            {shared ? 'Mật khẩu dùng chung mới' : 'Đặt mật khẩu dùng chung'}
+          </label>
+          <PasswordInput
+            id="tk-mat-khau-dung-chung"
+            autoComplete="new-password"
+            value={password}
+            onChange={setPassword}
+          />
+          <p className="mt-1 text-xs text-stone-500">
+            Ít nhất 8 ký tự. Nên chọn cụm dễ đọc qua điện thoại nhưng người ngoài khó đoán, không dùng
+            tên họ hay năm sinh.
+          </p>
+        </div>
+        {shared && (
+          <label className="flex items-start gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={signOutAll}
+              onChange={(e) => setSignOutAll(e.target.checked)}
+              className="mt-0.5 w-4 h-4 accent-red-800 cursor-pointer"
+            />
+            <span>
+              Bắt mọi máy đang dùng mật khẩu cũ phải đăng nhập lại
+              <span className="block text-xs text-stone-500">
+                Nên chọn khi nghi mật khẩu đã lộ. Không chọn thì máy đang xem vẫn xem tiếp, chỉ lần đăng
+                nhập sau mới cần mật khẩu mới.
+              </span>
+            </span>
+          </label>
+        )}
+        {error && (
+          <p role="alert" className="font-semibold text-rose-700">
+            {error}
+          </p>
+        )}
+        <div className="flex gap-2 flex-wrap justify-end">
+          {shared && onSetShared && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void turnOff()}
+              className="px-3.5 py-2 rounded-xl border border-rose-300 text-rose-800 hover:bg-rose-50 font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <Lock className="w-4 h-4" /> Tắt tài khoản dùng chung
+            </button>
+          )}
+          <button
+            type="submit"
+            disabled={busy}
+            className="px-3.5 py-2 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <Check className="w-4 h-4" />
+            {busy ? 'Đang lưu…' : shared ? 'Đổi mật khẩu' : 'Tạo tài khoản dùng chung'}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }
@@ -384,19 +555,22 @@ export function AccountsModal(props: Props) {
     for (const a of accounts) if (a.member_id) map.set(a.member_id, a.ho_ten || a.email);
     return map;
   }, [accounts]);
+  // Tài khoản dùng chung có thẻ riêng, không nằm lẫn với tài khoản cá nhân.
+  const sharedAccount = useMemo(
+    () => accounts.find((a) => a.dung_chung && a.status === 'hoat_dong'),
+    [accounts],
+  );
+  const personal = useMemo(() => accounts.filter((a) => !a.dung_chung), [accounts]);
   const counts = useMemo(() => {
-    const c: Record<Tab, number> = { cho_duyet: 0, hoat_dong: 0, khoa: 0 };
-    for (const a of accounts) c[a.status] += 1;
+    const c: Record<StatusTab, number> = { cho_duyet: 0, hoat_dong: 0, khoa: 0 };
+    for (const a of personal) c[a.status] += 1;
     return c;
-  }, [accounts]);
-  const visible = useMemo(() => {
-    const q = foldVietnamese(query);
-    return accounts.filter(
-      (a) =>
-        a.status === tab &&
-        (!q || foldVietnamese(`${a.ho_ten} ${a.email} ${a.gioi_thieu}`).includes(q)),
-    );
-  }, [accounts, tab, query]);
+  }, [personal]);
+  const visible = useMemo(
+    () => personal.filter((a) => a.status === tab && matchesQuery(query, a.ho_ten, a.email, a.gioi_thieu)),
+    [personal, tab, query],
+  );
+  const showSharedTab = isAdmin && Boolean(props.onSaveShared);
 
   if (!open) return null;
 
@@ -427,14 +601,14 @@ export function AccountsModal(props: Props) {
 
         {!accountsAvailable ? (
           <div className="p-5 text-stone-700 leading-relaxed">
-            Chưa bật tài khoản cá nhân: cần chạy file{' '}
-            <code className="px-1 bg-stone-100 rounded">supabase/migrations/100_tai_khoan_ca_nhan.sql</code> trong
-            Supabase SQL Editor (xem <code>docs/CAI-DAT-SUPABASE.md</code>).
+            Máy chủ chưa bật phần tài khoản. Admin cần chạy tệp{' '}
+            <code className="px-1 bg-stone-100 rounded">supabase/schema.sql</code> trong SQL Editor của
+            Supabase (xem <code>docs/CAI-DAT-SUPABASE.md</code>) rồi tải lại trang.
           </div>
         ) : (
           <>
             <div className="px-4 pt-3 flex items-center gap-2 flex-wrap border-b border-stone-200 bg-white/60">
-              {(Object.keys(TAB_LABELS) as Tab[]).map((t) => (
+              {(Object.keys(TAB_LABELS) as StatusTab[]).map((t) => (
                 <button
                   key={t}
                   type="button"
@@ -446,6 +620,26 @@ export function AccountsModal(props: Props) {
                   {TAB_LABELS[t]} ({counts[t]})
                 </button>
               ))}
+              {showSharedTab && (
+                <button
+                  type="button"
+                  onClick={() => setTab('dung_chung')}
+                  className={`px-3 py-2 -mb-px border-b-2 font-bold cursor-pointer inline-flex items-center gap-1.5 ${
+                    tab === 'dung_chung'
+                      ? 'border-red-800 text-red-900'
+                      : 'border-transparent text-stone-500 hover:text-stone-800'
+                  }`}
+                >
+                  Dùng chung
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[11px] ${
+                      sharedAccount ? 'bg-emerald-100 text-emerald-900' : 'bg-stone-200 text-stone-600'
+                    }`}
+                  >
+                    {sharedAccount ? 'đang bật' : 'chưa có'}
+                  </span>
+                </button>
+              )}
               <div className="ml-auto flex items-center gap-2 pb-2">
                 <input
                   value={query}
@@ -468,13 +662,20 @@ export function AccountsModal(props: Props) {
               </div>
             </div>
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              {tab === 'dung_chung' && showSharedTab && props.onSaveShared && (
+                <SharedAccountPanel
+                  shared={sharedAccount}
+                  onSave={props.onSaveShared}
+                  onSetShared={props.onSetShared}
+                />
+              )}
               {tab === 'cho_duyet' && visible.length > 0 && (
                 <p className="text-stone-600 leading-relaxed">
                   Đọc lời giới thiệu, gọi điện hỏi lại nếu chưa chắc. Duyệt xong người đó vào được gia phả ngay.
                   {!isAdmin && ' Bạn chỉ gắn được với người trong chi mình; người ở chi khác để trưởng chi đó hoặc Admin duyệt.'}
                 </p>
               )}
-              {visible.length === 0 ? (
+              {tab === 'dung_chung' ? null : visible.length === 0 ? (
                 <p className="text-stone-500 py-6 text-center">Không có tài khoản nào.</p>
               ) : (
                 visible.map((a) => (

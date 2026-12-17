@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Search, ShieldCheck, X } from 'lucide-react';
 import type { Member } from '../types/genealogy';
 import { confirmerLabel, untickNote } from '../utils/confirmation';
-import { matchesSearch } from '../utils/textSearch';
+import { matchesQuery } from '../utils/search';
 
 interface Props {
   open: boolean;
@@ -35,7 +35,7 @@ export function ConfirmationListModal({ open, members, onOpenMember, onClose }: 
   if (!open) return null;
 
   const list = (filter === 'da' ? confirmed : notConfirmed).filter((m) =>
-    matchesSearch(query, m.ho_ten),
+    matchesQuery(query, m.ho_ten, m.ten_khac),
   );
 
   return (

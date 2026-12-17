@@ -7,6 +7,9 @@ import {
   TrangThai,
   VaiTro,
 } from '../types/genealogy';
+import { csvEscape, csvUnguard } from './csvCell';
+
+export { csvEscape, csvGuard, csvUnguard } from './csvCell';
 
 export function parseCSV(content: string): string[][] {
   const rows: string[][] = [];
@@ -52,20 +55,31 @@ export function parseCSV(content: string): string[][] {
 export function parseCSVToMembers(content: string): {
   members: Member[];
   errors: string[];
-  /** File có cột id_me (chuẩn 23 cột) hay không — file cũ 22 cột thì false. */
+  /** File có cột id_me hay không — file cũ 22 cột thì false. */
   hasIdMeColumn: boolean;
+  /** File có cột ten_khac hay không — file cũ 22/23 cột thì false. */
+  hasTenKhacColumn: boolean;
 } {
-  const rows = parseCSV(content);
-  if (rows.length === 0) return { members: [], errors: ['File CSV trống.'], hasIdMeColumn: false };
+  const rows = parseCSV(content.replace(/^\uFEFF/, ''));
+  if (rows.length === 0) {
+    return { members: [], errors: ['Tệp CSV không có dòng nào.'], hasIdMeColumn: false, hasTenKhacColumn: false };
+  }
   const header = rows[0].map((h) => h.trim());
-  // Chuẩn mới 23 cột; file cũ 22 cột thiếu id_me vẫn nhập được (mẹ mặc định trống).
-  const required = (CSV_COLUMNS as unknown as string[]).filter((col) => col !== 'id_me');
+  const hasIdMeColumn = header.includes('id_me');
+  const hasTenKhacColumn = header.includes('ten_khac');
+  // Chuẩn mới 24 cột. Tệp cũ thiếu id_me (22 cột) hoặc ten_khac (23 cột) vẫn
+  // nhập được: ô thiếu để trống, màn nhập tệp giữ giá trị đang có.
+  const optional = ['id_me', 'ten_khac'];
+  const required = (CSV_COLUMNS as unknown as string[]).filter((col) => !optional.includes(col));
   const missing = required.filter((col) => !header.includes(col));
   if (missing.length > 0) {
     return {
       members: [],
-      errors: [`File CSV thiếu các cột bắt buộc (chuẩn 23 cột; file cũ 22 cột thiếu id_me vẫn nhập được): ${missing.join(', ')}.`],
-      hasIdMeColumn: header.includes('id_me'),
+      errors: [
+        `Tệp CSV thiếu cột: ${missing.join(', ')}. Tệp cần đủ các cột như tệp do app xuất ra (tệp cũ thiếu cột id_me hoặc ten_khac vẫn nhập được).`,
+      ],
+      hasIdMeColumn,
+      hasTenKhacColumn,
     };
   }
   const colIdx = Object.fromEntries(
@@ -77,14 +91,14 @@ export function parseCSVToMembers(content: string): {
   for (let line = 1; line < rows.length; line++) {
     const r = rows[line];
     if (r.every((c) => (c ?? '').trim() === '')) continue;
-    const get = (k: CsvColumnKey) => (r[colIdx[k]] ?? '').trim();
+    const get = (k: CsvColumnKey) => csvUnguard((r[colIdx[k]] ?? '').trim());
     const id = get('id');
     if (!id) {
-      errors.push(`Dòng ${line + 1}: thiếu thông tin định danh trong file.`);
+      errors.push(`Dòng ${line + 1}: thiếu mã người (cột id).`);
       continue;
     }
     if (seen.has(id)) {
-      errors.push(`Dòng ${line + 1}: ID "${id}" bị trùng.`);
+      errors.push(`Dòng ${line + 1}: mã "${id}" trùng với một dòng phía trên.`);
       continue;
     }
     seen.add(id);
@@ -103,9 +117,10 @@ export function parseCSVToMembers(content: string): {
     members.push({
       id,
       ho_ten: get('ho_ten'),
+      ten_khac: get('ten_khac'),
       vai_tro,
       gioi_tinh,
-      doi: Math.max(1, parseInt(r[colIdx.doi] ?? '1', 10) || 1),
+      doi: Math.max(1, parseInt(get('doi') || '1', 10) || 1),
       id_bo: get('id_bo'),
       id_chong: get('id_chong'),
       thu_tu: Math.max(1, parseInt(get('thu_tu') || '1', 10) || 1),
@@ -124,7 +139,7 @@ export function parseCSVToMembers(content: string): {
       ghi_chu: get('ghi_chu'),
       chua_xac_minh: get('chua_xac_minh') === '1' || get('chua_xac_minh').toLowerCase() === 'true',
       id_me: get('id_me'),
-      // CSV 23 cột không mang trạng thái xác nhận cả họ (mục 4) — mặc định
+      // CSV không mang trạng thái xác nhận cả họ (mục 4) — mặc định
       // 'chua'; khi nhập file, app giữ nguyên trạng thái hiện tại theo ID.
       xac_nhan: 'chua',
       xac_nhan_boi: '',
@@ -132,7 +147,7 @@ export function parseCSVToMembers(content: string): {
       version: 1,
     });
   }
-  return { members, errors, hasIdMeColumn: header.includes('id_me') };
+  return { members, errors, hasIdMeColumn, hasTenKhacColumn };
 }
 
 /** Parse the bundled CSV into members (used by the store to seed the app). */
@@ -144,136 +159,12 @@ export function parseMembersCsv(content: string): Member[] {
   return members;
 }
 
-function csvEscape(value: string | number | null | undefined): string {
-  const s = String(value ?? '');
-  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
-  return s;
-}
-
 function csvCell(value: string | number | boolean | null | undefined): string {
   if (typeof value === 'boolean') return value ? '1' : '';
   return csvEscape(value as string | number);
 }
 
-export function exportCSV(members: Member[], pendingRequests: PendingRequest[]): string {
-  const header = CSV_COLUMNS.join(',');
-  const rows = members.map((m) => {
-    const line = CSV_COLUMNS.map((col) => csvCell(m[col as keyof Member] as string | number | boolean));
-    return line.join(',');
-  });
-  const pending = pendingRequests
-    .filter((r) => r.status === 'PENDING')
-    .map((r) => {
-      const changes = r.changes ?? {};
-      const get = (k: string) => {
-        const d = changes[k];
-        return d ? String(d.new ?? '') : '';
-      };
-      const base = [
-        r.target_id ?? '',
-        get('ho_ten'),
-        get('vai_tro'),
-        get('gioi_tinh'),
-        get('doi'),
-        get('id_bo'),
-        get('id_chong'),
-        get('thu_tu'),
-        get('trang_thai'),
-        get('nam_sinh'),
-        get('ngay_mat'),
-        get('ngay_gio_am'),
-        get('thong_tin_chong'),
-        get('nghe_nghiep'),
-        get('noi_cong_tac'),
-        get('hoc_vi'),
-        get('hoc_ham'),
-        get('giai_thuong'),
-        get('so_dien_thoai'),
-        get('dia_chi'),
-        get('ghi_chu'),
-        get('chua_xac_minh'),
-        get('id_me'),
-      ];
-      const pendingLine = base.map((v) => csvEscape(v)).join(',');
-      return `#PENDING|$|${r.type}|${r.target_id ?? ''}|${r.by}|${r.ts}|${pendingLine}`;
-    });
-  return [header, ...rows, ...pending].join('\n');
-}
-
-export function downloadCSV(filename: string, content: string): void {
-  const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-}
-
-export function parseExportFile(content: string): {
-  members: Member[];
-  pending: PendingRequest[];
-  errors: string[];
-} {  const lines = content.split('\n');
-  const pendingLines = lines.filter((l) => l.startsWith('#PENDING|'));
-  const csvContent = lines.filter((l) => !l.startsWith('#PENDING|')).join('\n');
-  const { members, errors } = parseCSVToMembers(csvContent);
-  const pending: PendingRequest[] = [];
-  for (const line of pendingLines) {
-    const parts = line.split('|');
-    const [, reqId, type, targetId, by, ts, csvLine] = parts;
-    const parsed = parseCSV(csvLine ?? '');
-    const r = parsed[0] ?? [];
-    const changes: Record<string, { old: string | number | null; new: string | number | null }> =
-      {};
-    const cols: CsvColumnKey[] = [
-      'id',
-      'ho_ten',
-      'vai_tro',
-      'gioi_tinh',
-      'doi',
-      'id_bo',
-      'id_chong',
-      'thu_tu',
-      'trang_thai',
-      'nam_sinh',
-      'ngay_mat',
-      'ngay_gio_am',
-      'thong_tin_chong',
-      'nghe_nghiep',
-      'noi_cong_tac',
-      'hoc_vi',
-      'hoc_ham',
-      'giai_thuong',
-      'so_dien_thoai',
-      'dia_chi',
-      'ghi_chu',
-      'chua_xac_minh',
-      'id_me',
-    ];
-    cols.forEach((col, idx) => {
-      const v = r[idx] ?? '';
-      if (v !== '') changes[col] = { old: null, new: v };
-    });
-    pending.push({
-      req_id: reqId,
-      ts: parseInt(ts, 10) || 0,
-      target_id: targetId || '',
-      base_version: 1,
-      type: type as 'add' | 'edit' | 'delete',
-      note: '',
-      by,
-      changes,
-      status: 'PENDING',
-      created_at: new Date(parseInt(ts, 10) || 0).toISOString(),
-    });
-  }
-  return { members, pending, errors };
-}
-
-/** Serialize members to the 23-column CSV (UTF-8 BOM for Excel). */
+/** Serialize members to the 24-column CSV (UTF-8 BOM for Excel). */
 export function serializeMembersCsv(members: Member[]): string {
   const header = CSV_COLUMNS.join(',');
   const rows = members.map((m) => {
@@ -302,12 +193,27 @@ export function parseBackupJson(text: string): {
   members: Member[];
   requests: PendingRequest[];
 } {
-  const data = JSON.parse(text) as {
-    members?: unknown;
-    requests?: unknown;
-  };
+  const NOT_A_BACKUP = 'Tệp JSON này không phải bản sao lưu gia phả do app xuất ra.';
+  let data: { members?: unknown; requests?: unknown };
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(NOT_A_BACKUP);
+  }
   if (!data || !Array.isArray(data.members)) {
-    throw new Error('File JSON không đúng định dạng sao lưu gia phả.');
+    throw new Error(NOT_A_BACKUP);
+  }
+  // Mỗi người phải có mã và họ tên dạng chữ; thiếu là tệp hỏng hoặc sai loại.
+  const broken = data.members.filter(
+    (m) =>
+      !m ||
+      typeof m !== 'object' ||
+      typeof (m as Member).id !== 'string' ||
+      !(m as Member).id.trim() ||
+      typeof (m as Member).ho_ten !== 'string',
+  ).length;
+  if (broken > 0) {
+    throw new Error(`${NOT_A_BACKUP} Có ${broken} dòng thiếu mã người hoặc họ tên.`);
   }
   const members = data.members as Member[];
   const requests = Array.isArray(data.requests) ? (data.requests as PendingRequest[]) : [];

@@ -2,7 +2,7 @@
 // Module dùng chung cho app (import qua dataRules.d.ts), script
 // scripts/validate-csv.mjs và bước kiểm tra trước khi xuất/in.
 // Thuần logic, không phụ thuộc React/Supabase: nhận mảng member dạng
-// object 23 cột (doi/thu_tu có thể là số hoặc chuỗi số, chua_xac_minh
+// object 24 cột (doi/thu_tu có thể là số hoặc chuỗi số, chua_xac_minh
 // boolean hoặc '1'/'').
 //
 // Mức: 'block' = lỗi nặng, khóa nút Lưu (Admin bỏ qua có lý do);
@@ -12,16 +12,16 @@
 // checkStatsConsistency để đối chiếu số liệu đầu trang/ảnh in với members.
 
 export const DATA_RULES = [
-  { code: 'R1', level: 'block', label: 'Không trùng id' },
-  { code: 'R2', level: 'block', label: 'Bố/chồng/mẹ đã nối tới người có thật, đúng vai trò' },
-  { code: 'R3', level: 'block', label: 'Đời con = đời bố/mẹ + 1; đời vợ = đời chồng' },
-  { code: 'R4', level: 'warn', label: 'Bố có từ 2 vợ thì con phải gán mẹ (chặn xuất bản cuối)' },
-  { code: 'R5a', level: 'block', label: 'Đời 1–3 không được ghi còn sống' },
-  { code: 'R5b', level: 'warn', label: 'Đời 4 còn sống, hoặc còn sống quá 100 tuổi — cần xác nhận' },
-  { code: 'R6', level: 'warn', label: 'Năm mất ≥ năm sinh; con sinh khi bố ≥ 15 tuổi, không quá 1 năm sau khi bố mất' },
-  { code: 'R7', level: 'block', label: 'Không vòng lặp bố–con' },
-  { code: 'R8', level: 'block', label: 'Số liệu đầu trang/ảnh in khớp members tại lúc in' },
-  { code: 'R9', level: 'warn', label: 'Ghi chú "vợ của …" khớp tên chồng' },
+  { code: 'R1', level: 'block', short: 'Trùng mã', label: 'Không trùng id' },
+  { code: 'R2', level: 'block', short: 'Nối sai người', label: 'Bố/chồng/mẹ đã nối tới người có thật, đúng vai trò' },
+  { code: 'R3', level: 'block', short: 'Lệch đời', label: 'Đời con = đời bố/mẹ + 1; đời vợ = đời chồng' },
+  { code: 'R4', level: 'warn', short: 'Con chưa gán mẹ', label: 'Bố có từ 2 vợ thì con phải gán mẹ (chặn xuất bản cuối)' },
+  { code: 'R5a', level: 'block', short: 'Đời 1–3 ghi còn sống', label: 'Đời 1–3 không được ghi còn sống' },
+  { code: 'R5b', level: 'warn', short: 'Còn sống cần xác nhận', label: 'Đời 4 còn sống, hoặc còn sống quá 100 tuổi — cần xác nhận' },
+  { code: 'R6', level: 'warn', short: 'Năm sinh, năm mất vô lý', label: 'Năm mất ≥ năm sinh; con sinh khi bố ≥ 15 tuổi, không quá 1 năm sau khi bố mất' },
+  { code: 'R7', level: 'block', short: 'Vòng lặp bố – con', label: 'Không vòng lặp bố–con' },
+  { code: 'R8', level: 'block', short: 'Số liệu bản in', label: 'Số liệu đầu trang/ảnh in khớp dữ liệu tại lúc in' },
+  { code: 'R9', level: 'warn', short: 'Ghi chú "vợ của…"', label: 'Ghi chú "vợ của …" khớp tên chồng' },
 ];
 
 const RULE_LEVEL = Object.fromEntries(DATA_RULES.map((r) => [r.code, r.level]));
@@ -37,41 +37,42 @@ export function extractYear(val) {
   return m ? Number(m[1]) : null;
 }
 
-// Từ chỉ quan hệ đứng ngay trước "liệt sỹ" (cùng cụm, chỉ cách bằng khoảng
-// trắng): "vợ liệt sỹ", "con của liệt sỹ", "gia đình liệt sỹ"… là thân nhân,
-// không phải chính người đó. So trên chữ đã bỏ dấu.
-const MARTYR_KIN_WORDS = new Set([
-  'vo', 'chong', 'con', 'me', 'bo', 'cha', 'chau', 'em', 'anh', 'chi', 'ong', 'ba',
-  'chu', 'bac', 'co', 'di', 'cau', 'thim', 'cua',
-]);
-const MARTYR_KIN_PHRASES = new Set(['than nhan', 'gia dinh', 'nguoi nha']);
+const MARTYR_RE = /LIỆT\s+S[ỸĨ]/gu;
+// Chữ đứng ngay trước "liệt sỹ" cho biết đang nói về NGƯỜI THÂN là liệt sỹ
+// ("con liệt sỹ", "vợ liệt sĩ", "bố là liệt sỹ", "thân nhân liệt sỹ"…).
+const MARTYR_KIN_BEFORE =
+  /(?:^|[^\p{L}])(?:CON|VỢ|CHỒNG|MẸ|BỐ|CHA|ANH|CHỊ|EM|CHÁU|THÂN NHÂN|GIA ĐÌNH|THỜ CÚNG|THỜ)\s+(?:CỦA\s+|LÀ\s+)?$/u;
 
-function foldText(s) {
-  return String(s ?? '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase();
+// Cùng quy tắc cho chữ gõ không dấu.
+const MARTYR_ASCII_RE = /(^|[^\p{L}\p{N}])LIET\s+S[YI](?![\p{L}\p{N}])/gu;
+const MARTYR_ASCII_KIN_BEFORE =
+  /(?:^|[^A-Z])(?:CON|VO|CHONG|ME|BO|CHA|ANH|CHI|EM|CHAU|THAN NHAN|GIA DINH|THO CUNG|THO)\s+(?:CUA\s+|LA\s+)?$/;
+
+function foldMarks(s) {
+  return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/Đ/g, 'D');
 }
 
 /**
- * Liệt sỹ: ô "Giải thưởng / Danh hiệu" hoặc ghi chú có chữ "liệt sỹ" hay
- * "liệt sĩ" (hoa hay thường, có dấu hay không), trừ khi ngay trước là từ chỉ
- * quan hệ ("vợ liệt sỹ", "con của liệt sỹ", "gia đình liệt sỹ"…). Một chỗ
- * duy nhất cho bộ lọc, số đầu trang, thống kê, kiểm R8 và bản in.
+ * Liệt sỹ: ô Giải thưởng / Danh hiệu hoặc Ghi chú có chữ "liệt sỹ" hay
+ * "liệt sĩ" (hai cách viết đều gặp, không phân biệt hoa thường, có dấu hay
+ * không dấu, chấp nhận chữ gõ dạng tổ hợp dấu và nhiều dấu cách). Ghi chú kiểu "con liệt sỹ",
+ * "vợ liệt sĩ" là nói về người thân nên KHÔNG tính. Đây là quy tắc duy
+ * nhất cho thống kê, bộ lọc, đầu trang và bản in (qua utils/danhHieu).
  */
-export function isMartyr(m) {
-  const text = foldText(`${m?.giai_thuong ?? ''}\n${m?.ghi_chu ?? ''}`);
-  const re = /(^|[^a-z0-9])liet\s+s[iy](?![a-z0-9])/g;
-  let hit;
-  while ((hit = re.exec(text)) !== null) {
-    const before = text.slice(0, hit.index + hit[1].length);
-    const two = before.match(/(?:^|[^a-z0-9])([a-z0-9]+) +([a-z0-9]+) +$/);
-    if (two && MARTYR_KIN_PHRASES.has(`${two[1]} ${two[2]}`)) continue;
-    const one = before.match(/([a-z0-9]+) +$/);
-    if (one && MARTYR_KIN_WORDS.has(one[1])) continue;
-    return true;
+export function isMartyr(member) {
+  const text = `${member?.giai_thuong ?? ''} ; ${member?.ghi_chu ?? ''}`
+    .normalize('NFC')
+    .toLocaleUpperCase('vi-VN');
+  for (const hit of text.matchAll(MARTYR_RE)) {
+    const before = text.slice(Math.max(0, hit.index - 24), hit.index);
+    if (!MARTYR_KIN_BEFORE.test(before)) return true;
+  }
+  // Gõ không dấu: "liet sy", "liet si" (đứng riêng thành chữ, không khớp
+  // "bại liet sinh"). Chữ chỉ người thân đứng trước so trên chữ đã bỏ dấu.
+  for (const hit of text.matchAll(MARTYR_ASCII_RE)) {
+    const start = hit.index + hit[1].length;
+    const before = foldMarks(text.slice(Math.max(0, start - 24), start));
+    if (!MARTYR_ASCII_KIN_BEFORE.test(before)) return true;
   }
   return false;
 }
@@ -106,7 +107,7 @@ export function checkStatsConsistency(members, stats, scopeMembers) {
         level: 'block',
         memberId: '',
         memberName: '',
-        message: `Số liệu ${label} sắp in (${stats[key]}) lệch dữ liệu members (${expected[key]}).`,
+        message: `Số liệu ${label} sắp in (${stats[key]}) lệch với dữ liệu hiện tại (${expected[key]}).`,
       });
     }
   }
@@ -181,12 +182,12 @@ export function checkDataRules(members, opts = {}) {
     // --- R2 + R3: quan hệ bố/chồng/mẹ ---
     if (m.vai_tro === 'vo_dau') {
       if (!m.id_chong) {
-        push('R2', m, 'Vợ/con dâu chưa gắn id_chong.');
+        push('R2', m, 'Vợ/con dâu chưa nối chồng.');
       } else {
         const husband = byId.get(m.id_chong);
-        if (!husband) push('R2', m, 'Người thân đã nối không tồn tại.');
+        if (!husband) push('R2', m, 'Chồng đã nối không còn trong danh sách (có thể đã bị xóa).');
         else if (husband.vai_tro !== 'xuat_dinh')
-          push('R2', m, `Chồng ${husband.ho_ten} (${husband.id}) không phải xuat_dinh.`);
+          push('R2', m, `Chồng ${husband.ho_ten} (${husband.id}) không phải Suất đinh.`);
         else if (num(husband.doi) !== doi)
           push('R3', m, `Đời vợ (${doi}) lệch đời chồng ${husband.ho_ten} (${num(husband.doi)}).`);
         // R9: ghi chú "vợ của X" phải khớp tên chồng theo id_chong
@@ -208,9 +209,9 @@ export function checkDataRules(members, opts = {}) {
         push('R2', m, `Đời ${doi} chưa nối bố/mẹ.`);
       } else {
         const father = byId.get(m.id_bo);
-        if (!father) push('R2', m, 'Người thân đã nối không tồn tại.');
+        if (!father) push('R2', m, 'Bố đã nối không còn trong danh sách (có thể đã bị xóa).');
         else if (father.vai_tro === 'vo_dau')
-          push('R2', m, `Bố ${father.ho_ten} (${father.id}) là vo_dau, sai vai trò.`);
+          push('R2', m, `Bố đã nối ${father.ho_ten} (${father.id}) là Vợ / Con dâu nên không làm bố được.`);
         // father con_gai = nối theo mẹ (ngoại lệ nối theo mẹ): hợp lệ, không báo.
         else if (num(father.doi) !== doi - 1)
           push(
@@ -223,7 +224,7 @@ export function checkDataRules(members, opts = {}) {
 
     if (m.id_me) {
       const mother = byId.get(m.id_me);
-      if (!mother) push('R2', m, 'Người thân đã nối không tồn tại.');
+      if (!mother) push('R2', m, 'Mẹ đã nối không còn trong danh sách (có thể đã bị xóa).');
       else if (mother.id === m.id) push('R2', m, 'Mẹ đang nối về chính mình.');
       else if (mother.vai_tro === 'vo_dau') {
         if (num(mother.doi) !== doi - 1)
@@ -242,7 +243,7 @@ export function checkDataRules(members, opts = {}) {
         if (num(mother.doi) !== doi - 1)
           push('R3', m, `Đời con (${doi}) ≠ đời mẹ ${mother.ho_ten} + 1 (chuẩn Đời ${num(mother.doi) + 1}).`);
       } else {
-        push('R2', m, `Mẹ ${mother.ho_ten} (${mother.id}) phải là vo_dau hoặc mẹ con_gai nối theo mẹ.`);
+        push('R2', m, `Mẹ đã nối ${mother.ho_ten} (${mother.id}) phải là Vợ / Con dâu, hoặc là Con gái trong họ khi con nối theo mẹ.`);
       }
     }
 

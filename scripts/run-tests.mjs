@@ -1,36 +1,29 @@
 // Chạy toàn bộ test thuần (không cần Supabase) — dùng cho `npm test` và CI.
+// Tự tìm mọi file scripts/test-*.mjs và scripts/test-*.ts: thêm test mới
+// chỉ cần đặt tên đúng mẫu, không phải khai báo ở đây.
 // Test .ts được đóng gói bằng esbuild (có sẵn qua vite) ra thư mục tạm rồi chạy.
-// Test cần Postgres chạy trên PGlite (devDependency @electric-sql/pglite):
-// test-gan-me-thanh-vien (schema.sql gốc) và test-tai-khoan (migration
-// tài khoản cá nhân). Hai test test-save-members, test-xac-nhan-migration
-// trỏ tới file migration không có trong repo gốc nên không chạy ở đây.
+// Test cần Postgres chạy trên PGlite (devDependency @electric-sql/pglite),
+// không đụng Supabase thật.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const mjsTests = [
-  'scripts/test-change-log.mjs',
-  'scripts/test-data-rules.mjs',
-  'scripts/test-seed-mau.mjs',
-  'scripts/test-xung-ho.mjs',
-  'scripts/test-gan-me-thanh-vien.mjs',
-  'scripts/test-tai-khoan.mjs',
-];
-const tsTests = [
-  'scripts/test-diff-compare.ts',
-  'scripts/test-xac-nhan-016.ts',
-  'scripts/test-xac-nhan-gio.ts',
-  'scripts/test-chon-con-me.ts',
-  'scripts/test-ghi-chu-vo.ts',
-  'scripts/test-account-client.ts',
-  'scripts/test-in-pham-vi.ts',
-  'scripts/test-pham-vi-chi.ts',
-  'scripts/test-tim-kiem-rieng-tu-liet-sy.ts',
-];
+// Chạy riêng một số test: node scripts/run-tests.mjs am-lich tai-khoan
+const only = process.argv.slice(2);
+const wanted = (name) => only.length === 0 || only.some((o) => name.includes(o));
+const all = readdirSync(join(root, 'scripts'))
+  .filter((f) => /^test-.*\.(mjs|ts)$/.test(f) && wanted(f))
+  .sort();
+const mjsTests = all.filter((f) => f.endsWith('.mjs')).map((f) => `scripts/${f}`);
+const tsTests = all.filter((f) => f.endsWith('.ts')).map((f) => `scripts/${f}`);
+if (all.length === 0) {
+  console.error('Không tìm thấy test nào khớp.');
+  process.exit(1);
+}
 
 const out = mkdtempSync(join(tmpdir(), 'gia-pha-test-'));
 let failed = 0;

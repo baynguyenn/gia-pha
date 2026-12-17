@@ -1,10 +1,19 @@
 # Gia Phả Dòng Tộc — bản chia sẻ miễn phí
 
 Ứng dụng web quản lý và tra cứu gia phả dạng cây cho một dòng họ: xem cây
-theo đời, tìm người không dấu, tra xưng hô, đề xuất sửa thông tin có phê
-duyệt, nhật ký sửa kể cả Admin, kiểm tra dữ liệu tự động, xác nhận thông
-tin theo chi, nhắc ngày giỗ và in phả đồ khổ lớn 120×240 cm (hai lựa chọn
+theo đời, tìm người không dấu (cả theo tên húy, tên tự, tên thường gọi),
+tra xưng hô, đề xuất sửa thông tin có phê
+duyệt, tài khoản dùng chung cho con cháu đóng góp, lịch sử thay đổi kể
+cả của Admin, kiểm tra dữ liệu tự động, xác nhận thông
+tin theo chi, nhắc ngày giỗ (trước 7, 3, 1 ngày và sáng ngày giỗ, có thẻ
+đếm lùi), văn khấn tự điền ngày âm lịch và tên cụ, lịch các ngày cúng trong
+năm (Rằm, mùng Một, lễ tiết, Tết, Thanh minh, giỗ Tổ họ), nút chữ to cho
+người lớn tuổi và in phả đồ khổ lớn 120×240 cm (hai lựa chọn
 "Xuất bản in gia phả" hàng ngang và "Xuất phả đồ trực quan" theo cành).
+
+Văn khấn trong app là bài mẫu do app tự soạn theo lối cổ truyền, viết gọn
+cho dễ đọc; mỗi nhà, mỗi làng có lệ riêng nên nên nhờ trưởng họ xem lại.
+Người dùng sửa được chữ trước khi đọc, chép hoặc in.
 
 Bản này chỉ kèm dữ liệu giả họ "Mẫu" (44 người, 9 đời) để xem thử, có
 đủ các ca thường gặp: nhiều vợ, con nuôi, con nối theo mẹ, liệt sỹ, chưa
@@ -48,87 +57,120 @@ Tạo project mới của riêng dòng họ bạn, chọn vùng gần Việt Nam
 ### 3. Chạy file SQL
 
 Mở **SQL Editor → New query**, dán toàn bộ nội dung `supabase/schema.sql`
-và chạy. File này tạo đủ bảng, bucket ảnh `gia-pha-media`, hàm lưu chỉ
-Admin và bật RLS: chưa đăng nhập (anon) không đọc, không ghi được gì;
-Thành viên chỉ đọc + gửi đề xuất; chỉ Admin ghi dữ liệu chính.
+và bấm **Run**. Chỉ một tệp này là đủ: nó tạo bảng, kho ảnh
+`gia-pha-media`, các hàm và quyền truy cập. Chạy lại bao nhiêu lần cũng
+được, tệp không xóa dữ liệu; mỗi lần cập nhật app mà tệp này có đổi thì
+chạy lại một lần.
 
-### 4. Tạo tài khoản đăng nhập
+Sau bước này: người chưa đăng nhập không đọc, không ghi được gì; Thành
+viên xem cây và gửi đề xuất; trưởng chi sửa và duyệt trong chi của mình;
+Admin toàn quyền. Số điện thoại và địa chỉ chỉ Admin, trưởng chi (trong
+chi) và chính người đó xem được.
 
-Trong **Authentication → Sign In / Providers**, tắt "Confirm email" và tắt
-"Allow new users to sign up". Trong **Authentication → Users**, tạo hai
-tài khoản với email do bạn tự chọn (email chỉ là tên tài khoản ẩn, người
-dùng không phải gõ; có thể là địa chỉ tự đặt, không cần hộp thư thật):
+### 4. Bật đăng nhập và tạo Admin đầu tiên
 
-- một email cho tài khoản Admin
-- một email cho tài khoản Thành viên dùng chung
+Trong **Authentication → Sign In / Providers**: bật **Allow new users to
+sign up** và bật **Email**. Người lạ đăng nhập được nhưng chỉ thấy màn
+hình chờ duyệt, không xem được gia phả. Muốn có nút "Đăng nhập bằng
+Google" thì làm thêm theo `docs/CAI-DAT-SUPABASE.md`.
 
-Ghi lại hai email này để điền ở bước 5. Hai email sẽ nằm trong mã chạy
-trên trình duyệt (ai mở trang cũng xem được), vì vậy đừng dùng email cá
-nhân nếu không muốn lộ. Tự đặt mật khẩu của riêng bạn (tối thiểu 6 ký tự). Bản này không có mật
-khẩu mặc định ở bất kỳ đâu. Gán vai trò bằng `app_metadata.role`
-(`admin` / `member`) cho từng tài khoản trong Authentication → Users.
+Tạo Admin đầu tiên:
+
+1. Mở app, đăng nhập bằng Google hoặc email của người làm Admin, điền họ
+   tên ở màn hình chờ duyệt rồi lưu.
+2. Vào Supabase **SQL Editor**, chạy (thay bằng email vừa đăng nhập):
+
+   ```sql
+   select public.bootstrap_admin('email-cua-admin@gmail.com');
+   ```
+
+3. Quay lại app, bấm "Kiểm tra lại": vào gia phả với quyền Admin.
+
+Bản này không có mật khẩu mặc định ở bất kỳ đâu.
 
 ### 5. Điền biến môi trường
 
-Sao chép `.env.example` thành `.env` và điền URL + anon/publishable key
-của project Supabase của bạn (Settings → API Keys), cùng hai email đã tạo
-ở bước 4:
+Sao chép `.env.example` thành `.env` và điền hai giá trị của project
+Supabase (Settings → API Keys):
 
 ```
 VITE_SUPABASE_URL=
 VITE_SUPABASE_ANON_KEY=
-VITE_ADMIN_EMAIL=
-VITE_MEMBER_EMAIL=
 ```
 
-Thiếu `VITE_ADMIN_EMAIL` hoặc `VITE_MEMBER_EMAIL` thì app báo "Chưa cấu
-hình" và không đăng nhập được.
+Hai giá trị này vốn công khai (nằm trong mã chạy trên trình duyệt). Khóa
+bí mật `service_role` **không** đặt ở đây và không bao giờ đặt với tiền
+tố `VITE_`.
 
-### 6. Chạy thử và deploy Vercel
+### 6. Chạy thử và đưa lên Vercel
 
 ```bash
 npm install
 npm run dev      # xem thử trên máy
+npm test         # chạy các bài kiểm thử
 npm run build    # bản triển khai
 ```
 
-Deploy lên Vercel: import thư mục này thành project mới, đặt bốn biến môi
-trường `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ADMIN_EMAIL`,
-`VITE_MEMBER_EMAIL` ở mục Environment Variables (Production), rồi Deploy.
+Đưa lên Vercel: import repo thành project mới, đặt biến môi trường ở mục
+Environment Variables (Production), rồi Deploy. Hướng dẫn từng bước và
+bảng đầy đủ các biến nằm ở `docs/TRIEN-KHAI.md`. Tối thiểu cần:
+
+| Biến | Dùng để |
+|---|---|
+| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Trang web nối tới Supabase |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (bí mật) | Giữ Supabase không bị tạm dừng, tạo tài khoản dùng chung, nhắc giỗ |
+| `CRON_SECRET` (bí mật) | Chặn người lạ gọi các lịch chạy tự động |
 
 Supabase gói Free tự tạm dừng project sau khoảng 7 ngày không có truy
 cập. App có sẵn lịch chạy hằng ngày `/api/keep-alive` (khai báo trong
-`vercel.json`) đọc nhẹ database để giữ project hoạt động, không phụ thuộc
-nhắc giỗ hay email. Lịch này dùng các biến Supabase ở trên, không cần cấu
-hình thêm; nếu đặt `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` thì nó
-dùng khóa server. Nhắc giỗ qua email là tùy chọn: đặt
-thêm biến phía server `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
-`RESEND_API_KEY`, `REMINDER_FROM_EMAIL`, `CRON_SECRET` trên Vercel
-(tuyệt đối không tiền tố `VITE_`, không đưa vào code/repo).
+`vercel.json`) để giữ project hoạt động; lịch này **cần**
+`SUPABASE_SERVICE_ROLE_KEY`. Nhắc giỗ qua email là tùy chọn, cần thêm
+`RESEND_API_KEY` và `REMINDER_FROM_EMAIL`.
 
 ### 7. Nạp dữ liệu mẫu, rồi nhập họ của bạn
 
-- Đăng nhập Admin, dùng nút nạp dữ liệu mẫu để xem thử họ "Mẫu"
-  (`data/gia-pha-mau.csv`, 23 cột).
-- Khi dùng thật: xóa dữ liệu mẫu, chuẩn bị file CSV của dòng họ bạn theo
-  đúng 23 cột của file mẫu, kiểm tra bằng
-  `node scripts/validate-csv.mjs <file.csv>`, rồi đăng nhập Admin và nhập
-  qua giao diện (có màn hình So sánh trước khi lưu).
+- Đăng nhập Admin, mở **Công cụ → Sao lưu**, bấm nút nạp dữ liệu mẫu để
+  xem thử họ "Mẫu" (`data/gia-pha-mau.csv`, 24 cột). Dữ liệu mẫu chỉ để
+  xem thử, đừng nạp khi đã có dữ liệu thật.
+- Khi dùng thật: chuẩn bị tệp CSV của dòng họ bạn theo đúng 24 cột của
+  tệp mẫu. Cột cuối `ten_khac` ghi tên húy, tên tự, tên thường gọi… (ví
+  dụ `húy Tý; tự Bình`), có thể bỏ trống; tệp cũ 23 cột chưa có cột này
+  vẫn nhập được và giữ nguyên tên khác đang có. Kiểm tra bằng `node scripts/validate-csv.mjs <tệp.csv>`, rồi
+  nhập qua **Sao lưu** (có màn hình So sánh trước khi lưu). Cũng có thể
+  nhập dần ngay trên app bằng **Sửa & Nối nhánh → Thêm người**.
 - Ảnh kèm theo là bản không chữ; thay bằng ảnh của dòng họ bạn trong
   `public/images/`, `public/icon-192.png`, `public/icon-512.png`.
 
+## Tài khoản dùng chung cho con cháu
+
+Muốn con cháu vào đóng góp ngay mà chưa cần mỗi người một tài khoản: Admin
+bật **tài khoản dùng chung** trong app (**Công cụ → Tài khoản → Dùng
+chung**), đặt một mật khẩu rồi gửi mật khẩu đó vào nhóm của gia đình.
+Người có mật khẩu xem được gia phả và **gửi đề xuất** bổ sung, sửa thông
+tin; Admin xem ở mục **Duyệt** rồi cập nhật vào gia phả. Tài khoản dùng
+chung không sửa trực tiếp được, không xem được số điện thoại và địa chỉ.
+
+Cần đặt `SUPABASE_URL` và `SUPABASE_SERVICE_ROLE_KEY` trên Vercel trước
+khi bật. Hướng dẫn đầy đủ: `docs/TAI-KHOAN-DUNG-CHUNG.md`.
+
 ## Đăng nhập
 
-Màn hình đầu chỉ có ô mật khẩu Thành viên và nút đăng nhập Admin riêng.
-Quyền sửa lấy từ vai trò trong phiên đăng nhập. Admin đổi mật khẩu bằng
-nút "Đổi mật khẩu" trong app; quên mật khẩu thì đặt lại trong Supabase
-Dashboard (Authentication → Users).
+Có ba cách vào app:
 
-Tài khoản Thành viên là tài khoản dùng chung cho cả họ, nên app không biết
-chắc ai đang bấm: người có mật khẩu Thành viên có thể gõ tên người khác khi
-xác nhận hay đề xuất sửa. Bù lại, mọi thay đổi đều ghi vào nhật ký (tên đã
-gõ, thời gian, giá trị cũ và mới) và Admin hoàn tác được. Chỉ chia mật khẩu
-Thành viên trong con cháu trong họ, và đổi mật khẩu khi nghi bị lộ.
+- **Tài khoản riêng** bằng Google hoặc email (nhận mã qua thư). Lần đầu
+  vào sẽ ở trạng thái chờ duyệt; Admin hoặc trưởng chi duyệt trong mục
+  **Tài khoản** thì mới xem được gia phả. Nên dùng cách này cho Admin,
+  trưởng chi và những người thường xuyên cập nhật.
+- **Mật khẩu dùng chung** (nếu Admin đã bật): chỉ cần gõ mật khẩu, không
+  cần đăng ký. Xem được gia phả và gửi đề xuất.
+- **Admin đăng nhập bằng mật khẩu** (tùy chọn): chỉ hiện khi đặt biến
+  `VITE_ADMIN_EMAIL`.
+
+Với tài khoản dùng chung, app không biết chắc ai đang bấm: người gửi tự
+gõ họ tên của mình vào đề xuất. Vì vậy mọi đề xuất đều phải qua Admin
+hoặc trưởng chi duyệt, và mọi thay đổi đều ghi vào lịch sử thay đổi (ai
+sửa, lúc nào, giá trị cũ và mới), Admin khôi phục lại được. Chỉ gửi mật
+khẩu dùng chung trong con cháu, và đổi mật khẩu khi nghi bị lộ.
 
 Xuất ảnh in khổ 120×240 nên làm trên máy tính. Trên điện thoại hoặc máy
 tính bảng (nhất là iPhone/iPad), ảnh khổ lớn có thể ra trắng hoặc thiếu

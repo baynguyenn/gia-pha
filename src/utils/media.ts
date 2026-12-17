@@ -21,7 +21,7 @@ export async function compressImage(file: File, maxSize: number, quality = 0.85)
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Trình duyệt không hỗ trợ xử lý ảnh.');
+  if (!ctx) throw new Error('Trình duyệt này không xử lý được ảnh. Hãy thử trình duyệt khác.');
   // Nền trắng cho ảnh PNG trong suốt (JPEG không có kênh alpha).
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, w, h);
@@ -30,7 +30,7 @@ export async function compressImage(file: File, maxSize: number, quality = 0.85)
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, 'image/jpeg', quality),
   );
-  if (!blob) throw new Error('Không nén được ảnh. Vui lòng thử ảnh khác.');
+  if (!blob) throw new Error('Chưa xử lý được ảnh này. Hãy thử ảnh khác.');
   return blob;
 }
 
@@ -48,7 +48,7 @@ async function loadBitmap(file: File): Promise<ImageBitmap | HTMLImageElement> {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Không đọc được file ảnh này.'));
+      el.onerror = () => reject(new Error('Không đọc được ảnh này. Hãy thử ảnh JPG hoặc PNG.'));
       el.src = url;
     });
     return img;
@@ -86,7 +86,7 @@ export async function uploadMediaFile(
   kind: 'avatar' | 'photo' | 'audio',
   blob: Blob,
 ): Promise<string> {
-  if (!supabase) throw new Error('Chưa nối Supabase nên chưa tải được file.');
+  if (!supabase) throw new Error('Bản chạy thử trên máy chưa nối máy chủ nên chưa tải được tệp.');
   const ext = extForBlob(blob, kind === 'audio' ? 'webm' : 'jpg');
   const fileName = `${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const path = kind === 'avatar' ? `avatars/${memberId}/${fileName}` : `${memberId}/${fileName}`;
@@ -96,13 +96,32 @@ export async function uploadMediaFile(
     upsert: false,
   });
   if (error) {
-    throw new Error(
-      `Không tải được file lên kho lưu trữ: ${error.message}. ` +
-        'Nếu là lần đầu tải ảnh, Admin cần chạy lại supabase/schema.sql để tạo kho ảnh gia-pha-media.',
-    );
+    console.error('Lỗi tải tệp lên kho:', error.message);
+    throw new Error(uploadErrorMessage(error.message));
   }
   // Bucket riêng tư: lưu đường dẫn file vào DB, hiển thị bằng link ký.
   return path;
+}
+
+/** Câu báo lỗi tải tệp bằng tiếng Việt thường (không lộ lỗi kỹ thuật). */
+export function uploadErrorMessage(raw: string): string {
+  const msg = raw || '';
+  if (/bucket not found/i.test(msg)) {
+    return 'Kho ảnh chưa được tạo trên máy chủ. Hãy báo Admin (trưởng họ). Admin: chạy lại tệp supabase/schema.sql trong Supabase.';
+  }
+  if (/row-level security|unauthorized|not authorized|permission|403/i.test(msg)) {
+    return 'Bạn không có quyền tải tệp này lên.';
+  }
+  if (/exceeded|too large|payload|413/i.test(msg)) {
+    return 'Tệp quá lớn (tối đa 25 MB). Hãy chọn tệp nhỏ hơn.';
+  }
+  if (/mime|not supported|invalid_mime/i.test(msg)) {
+    return 'Loại tệp này chưa được hỗ trợ. Hãy dùng ảnh (JPG, PNG) hoặc ghi âm thông thường.';
+  }
+  if (/failed to fetch|network|load failed|timeout/i.test(msg)) {
+    return 'Không kết nối được máy chủ nên chưa tải được tệp. Hãy kiểm tra mạng rồi thử lại.';
+  }
+  return 'Chưa tải được tệp lên máy chủ. Hãy thử lại sau ít phút.';
 }
 
 /** Lấy đường dẫn trong bucket từ URL công khai/link ký/đường dẫn thuần. */

@@ -54,11 +54,13 @@ Muốn chặn một con cháu trong chi (ví dụ máy bị mất): thẻ **Đan
 Con cháu sửa thông tin bằng cách gửi đề xuất. Nút **Duyệt** trên thanh đỏ hiện
 số đề xuất đang chờ trong chi của bạn.
 
-1. Bấm **Duyệt**. Mỗi đề xuất ghi người gửi (theo tài khoản, không giả được),
-   ghi chú nguồn tin, và từng ô thay đổi: giá trị cũ → giá trị mới.
-2. Ô có nền vàng **xung đột** nghĩa là hồ sơ đã bị sửa sau khi người đó gửi
-   đề xuất. Chọn **Giữ giá trị hiện tại** hoặc **Ghi đè bằng đề xuất mới**.
-   Đề xuất có nhãn "Hồ sơ đã sửa sau khi đề xuất" cần xem kỹ hơn.
+1. Bấm **Duyệt**. Mỗi đề xuất ghi người gửi, ghi chú nguồn tin, và từng ô
+   thay đổi: lúc gửi đang ghi gì → đề xuất đổi thành gì. Đề xuất gửi từ
+   **tài khoản dùng chung** thì họ tên do người gửi tự gõ, nên hỏi lại khi
+   thông tin quan trọng.
+2. Ô có nhãn **Hiện đã khác lúc gửi** nghĩa là hồ sơ đã được sửa sau khi
+   người đó gửi đề xuất. Chọn **Giữ như hiện nay** hoặc **Dùng giá trị đề
+   xuất** cho từng ô.
 3. Bấm **Duyệt** hoặc **Từ chối**. Nhiều đề xuất cho cùng một người thì duyệt
    lần lượt từ cái gửi trước.
 
@@ -93,8 +95,9 @@ Gợi ý chia việc:
 3. Mời con cháu đăng nhập, tự bổ sung năm sinh, nghề nghiệp, ngày giỗ, ảnh.
    Trưởng chi duyệt.
 
-Chụp ảnh từng trang phả gửi Admin cũng được: Claude có thể chép ảnh sang file
-CSV để Admin nhập một lần (phả chữ Hán Nôm cần người đọc được đối chiếu lại).
+Chụp ảnh từng trang phả gửi Admin cũng được: người hỗ trợ kỹ thuật có thể chép
+ảnh sang tệp CSV để Admin nhập một lần (phả chữ Hán Nôm cần người đọc được đối
+chiếu lại).
 
 ## 8. Giữ an toàn thông tin
 
