@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   Bell,
+  BookOpen,
   Calendar,
   ChevronDown,
   ChevronUp,
@@ -31,7 +32,9 @@ import {
   PwaInstallModal,
 } from './components/AuthAndBackupModal';
 import { KinshipModal } from './components/KinshipModal';
-import { LunarCalendarModal } from './components/LunarCalendarModal';
+import { LunarCalendarModal, type LunarCalendarTab } from './components/LunarCalendarModal';
+import { VanKhanModal, type VanKhanRequest } from './components/VanKhanModal';
+import { GioCountdown } from './components/GioCountdown';
 import { MemberDetailDrawer } from './components/MemberDetailDrawer';
 import { ChangeHistoryModal, formatChangeTime } from './components/ChangeHistory';
 import { OrgChartCanvas } from './components/OrgChartCanvas';
@@ -60,6 +63,7 @@ import { isMartyr } from './utils/dataRules.mjs';
 import { detectDataWarnings, hasOcrWarningText } from './utils/genealogyRules';
 import { motherConfirmNote } from './utils/motherProposal';
 import { daysLeftLabel, upcomingAnniversaries } from './utils/lunar';
+import { ngayCungSapToi } from './utils/ngayCung';
 
 export function App() {
   const store = useGenealogyStore();
@@ -77,6 +81,22 @@ export function App() {
       return true;
     }
   });
+  // Chữ to: phóng cỡ chữ cả ứng dụng (lưu trên máy) cho người lớn tuổi dễ đọc.
+  const [chuTo, setChuTo] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('gia_pha_chu_to_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    document.documentElement.classList.toggle('chu-to', chuTo);
+    try {
+      localStorage.setItem('gia_pha_chu_to_v1', chuTo ? '1' : '0');
+    } catch {
+      /* ignore storage errors */
+    }
+  }, [chuTo]);
   const toggleHeaderCollapsed = () => {
     setHeaderCollapsed((prev) => {
       const next = !prev;
@@ -119,6 +139,9 @@ export function App() {
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [backupModalOpen, setBackupModalOpen] = useState(false);
   const [lunarModalOpen, setLunarModalOpen] = useState(false);
+  const [lunarTab, setLunarTab] = useState<LunarCalendarTab>('gio');
+  // Văn khấn tự điền: null = đóng; có giá trị = mở với bài / người / ngày đã chọn.
+  const [vanKhanRequest, setVanKhanRequest] = useState<VanKhanRequest | null>(null);
   const [statsModalOpen, setStatsModalOpen] = useState(false);
   const [printModalOpen, setPrintModalOpen] = useState(false);
   const [kinshipModalOpen, setKinshipModalOpen] = useState(false);
@@ -337,6 +360,8 @@ export function App() {
         : deceased;
     return upcomingAnniversaries(pool, 30);
   }, [store.gioSelectedIds, store.members, store.role]);
+  // Ngày cúng gần nhất (Rằm, mùng Một, lễ tiết) trong 30 ngày: chip nhỏ ở khung nhắc giỗ.
+  const nextNgayCung = useMemo(() => ngayCungSapToi(new Date(), { days: 30 })[0] ?? null, []);
   const [gioBannerDismissed, setGioBannerDismissed] = useState<boolean>(() => {
     try {
       return localStorage.getItem('gia_pha_gio_banner_dismissed') === new Date().toDateString();
@@ -757,6 +782,24 @@ export function App() {
                 <ChevronUp className="w-4 h-4" />
               )}
             </button>
+            {/* Chữ to: luôn hiện, kể cả khi thu gọn phần đầu */}
+            <button
+              type="button"
+              onClick={() => setChuTo((v) => !v)}
+              aria-pressed={chuTo}
+              className={`shrink-0 px-2 py-1.5 rounded-lg border transition cursor-pointer inline-flex items-center gap-1 text-xs font-bold ${
+                chuTo
+                  ? 'bg-amber-400 text-amber-950 border-amber-300'
+                  : 'bg-white/10 hover:bg-white/20 text-amber-100 border-white/15'
+              }`}
+              title={chuTo ? 'Đang bật chữ to — bấm để trở về cỡ chữ thường' : 'Phóng to chữ cho dễ đọc'}
+            >
+              <span aria-hidden="true" className="font-serif leading-none">
+                A<span className="text-[0.7em]">A</span>
+              </span>
+              <span>Chữ to</span>
+              {chuTo && <span aria-hidden="true">✓</span>}
+            </button>
           </div>
 
           {/* Màn rộng (tablet ngang/PC): chú giải màu + Đời 1–4/Mở hết/Thu gọn
@@ -865,12 +908,26 @@ export function App() {
             {/* Lunar Death Anniversary Calendar */}
             <button
               type="button"
-              onClick={() => setLunarModalOpen(true)}
+              onClick={() => {
+                setLunarTab('gio');
+                setLunarModalOpen(true);
+              }}
               className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
-              title="Lịch giỗ theo âm lịch"
+              title="Lịch giỗ theo âm lịch và các ngày cúng trong năm"
             >
               <Calendar className="w-3.5 h-3.5 text-amber-300" />
               <span className="hidden sm:inline">Lịch giỗ</span>
+            </button>
+
+            {/* Văn khấn tự điền */}
+            <button
+              type="button"
+              onClick={() => setVanKhanRequest({})}
+              className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
+              title="Văn khấn tự điền ngày âm lịch, tên cụ"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+              <span className="hidden sm:inline">Văn khấn</span>
             </button>
 
             {/* Clan Statistics */}
@@ -1237,23 +1294,26 @@ export function App() {
           {/* Điện thoại */}
           <div className="sm:hidden">
             <div className="flex items-center gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => setGioListOpen((v) => !v)}
-                aria-expanded={gioListOpen}
-                className="flex-1 min-w-0 inline-flex items-center gap-1.5 font-bold text-amber-950 cursor-pointer text-left"
-              >
-                <Bell className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">
-                  Giỗ sắp tới ({upcomingGio.length}) • {upcomingGio[0].member.ho_ten} •{' '}
-                  {daysLeftLabel(upcomingGio[0].daysLeft)}
-                </span>
-                {gioListOpen ? (
-                  <ChevronUp className="w-4 h-4 shrink-0" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 shrink-0" />
-                )}
-              </button>
+              <div className="flex-1 min-w-0">
+                <GioCountdown
+                  compact
+                  item={upcomingGio[0]}
+                  onVanKhan={() => setVanKhanRequest({ memberId: upcomingGio[0].member.id })}
+                  onView={() => jumpAndFocusMember(upcomingGio[0].member, true)}
+                />
+              </div>
+              {upcomingGio.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setGioListOpen((v) => !v)}
+                  aria-expanded={gioListOpen}
+                  aria-label={gioListOpen ? 'Thu lại danh sách giỗ' : `Xem cả ${upcomingGio.length} giỗ sắp tới`}
+                  className="shrink-0 px-2 py-1.5 rounded-lg bg-amber-200/70 font-bold text-amber-950 inline-flex items-center gap-0.5 cursor-pointer"
+                >
+                  +{upcomingGio.length - 1}
+                  {gioListOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </button>
+              )}
               <button
                 type="button"
                 aria-label="Ẩn nhắc giỗ hôm nay"
@@ -1265,25 +1325,34 @@ export function App() {
             </div>
             {gioListOpen && (
               <div className="mt-2 space-y-1.5 max-h-64 overflow-y-auto">
-                {upcomingGio.map((item) => (
-                  <button
-                    key={item.member.id}
-                    type="button"
-                    onClick={() => {
-                      setGioListOpen(false);
-                      jumpAndFocusMember(item.member, true);
-                    }}
-                    className="w-full px-2.5 py-2 rounded-lg bg-white border border-amber-300 hover:bg-amber-50 text-left cursor-pointer"
-                  >
-                    <span className="block text-xs font-bold text-amber-950">
-                      {item.member.ho_ten}
-                    </span>
-                    <span className="block text-[11px] text-amber-900">
-                      Giỗ {item.lunarText} ÂL ({item.solarDate.getDate()}/
-                      {item.solarDate.getMonth() + 1}/{item.solarDate.getFullYear()} DL) •{' '}
-                      {daysLeftLabel(item.daysLeft)}
-                    </span>
-                  </button>
+                {upcomingGio.slice(1).map((item) => (
+                  <div key={item.member.id} className="flex items-stretch gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setGioListOpen(false);
+                        jumpAndFocusMember(item.member, true);
+                      }}
+                      className="flex-1 min-w-0 px-2.5 py-2 rounded-lg bg-white border border-amber-300 hover:bg-amber-50 text-left cursor-pointer"
+                    >
+                      <span className="block text-xs font-bold text-amber-950">
+                        {item.member.ho_ten}
+                      </span>
+                      <span className="block text-[11px] text-amber-900">
+                        Giỗ {item.lunarText} ÂL ({item.solarDate.getDate()}/
+                        {item.solarDate.getMonth() + 1}/{item.solarDate.getFullYear()} DL) •{' '}
+                        {daysLeftLabel(item.daysLeft)}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVanKhanRequest({ memberId: item.member.id })}
+                      aria-label={`Văn khấn giỗ ${item.member.ho_ten}`}
+                      className="shrink-0 px-2.5 rounded-lg bg-white border border-amber-300 text-red-900 cursor-pointer"
+                    >
+                      <BookOpen className="w-4 h-4" />
+                    </button>
+                  </div>
                 ))}
                 <button
                   type="button"
@@ -1296,12 +1365,36 @@ export function App() {
             )}
           </div>
           {/* Màn rộng: chip xuống hàng, hiện trọn vẹn, không cuộn ngang/cắt chữ */}
-          <div className="hidden sm:flex items-start gap-2 text-xs min-w-0">
-            <span className="font-bold text-amber-950 flex items-center gap-1 shrink-0 pt-1">
-              <Bell className="w-3.5 h-3.5" /> Giỗ sắp tới{store.gioSelectedIds.length > 0 ? ' (đã chọn)' : ''}:
-            </span>
-            <div className="flex flex-1 min-w-0 flex-wrap gap-1.5 py-0.5">
-              {upcomingGio.map((item) => (
+          <div className="hidden sm:flex items-center gap-3 text-xs min-w-0">
+            <GioCountdown
+              item={upcomingGio[0]}
+              onVanKhan={() => setVanKhanRequest({ memberId: upcomingGio[0].member.id })}
+              onView={() => jumpAndFocusMember(upcomingGio[0].member, true)}
+            />
+            <div className="flex flex-1 min-w-0 flex-wrap items-center gap-1.5 py-0.5">
+              {upcomingGio.length > 1 && (
+                <span className="font-bold text-amber-950 flex items-center gap-1 shrink-0">
+                  <Bell className="w-3.5 h-3.5" /> Sắp tới{store.gioSelectedIds.length > 0 ? ' (đã chọn)' : ''}:
+                </span>
+              )}
+              {upcomingGio.length === 1 && store.gioSelectedIds.length > 0 && (
+                <span className="text-amber-900">(Giỗ bạn đã chọn nhắc)</span>
+              )}
+              {nextNgayCung && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLunarTab('ngay-cung');
+                    setLunarModalOpen(true);
+                  }}
+                  className="shrink-0 order-last px-2 py-0.5 lg:text-[11px] rounded-lg bg-amber-50 border border-dashed border-amber-500 hover:bg-white font-semibold text-amber-950 whitespace-nowrap cursor-pointer"
+                  title="Xem các ngày cúng trong năm và văn khấn"
+                >
+                  <Calendar className="w-3 h-3 inline -mt-0.5 mr-1" />
+                  {nextNgayCung.name} • {daysLeftLabel(nextNgayCung.daysLeft)}
+                </button>
+              )}
+              {upcomingGio.slice(1).map((item) => (
                 <button
                   key={item.member.id}
                   type="button"
@@ -1466,6 +1559,7 @@ export function App() {
           selectedMember ? store.gioSelectedIds.includes(selectedMember.id) : false
         }
         onToggleGioSelected={store.toggleGioSelected}
+        onOpenVanKhan={(memberId) => setVanKhanRequest({ memberId })}
         canSeeContact={selectedMember ? store.canSeeContact(selectedMember.id) : true}
         isSharedAccount={store.isSharedAccount}
         fetchMemberChanges={store.fetchMemberChanges}
@@ -1531,6 +1625,18 @@ export function App() {
         onClearGioSelected={store.clearGioSelected}
         onGioRemindMocsChange={store.setGioRemindMocs}
         showToast={store.showToast}
+        initialTab={lunarTab}
+        tenHo={store.settings.ten_ho ?? ''}
+        onOpenVanKhan={setVanKhanRequest}
+      />
+
+      <VanKhanModal
+        open={vanKhanRequest !== null}
+        request={vanKhanRequest}
+        members={store.members}
+        tenHo={store.settings.ten_ho ?? ''}
+        myMemberId={store.myMemberId}
+        onClose={() => setVanKhanRequest(null)}
       />
 
       <StatisticsModal

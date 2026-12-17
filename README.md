@@ -5,8 +5,15 @@ theo đời, tìm người không dấu (cả theo tên húy, tên tự, tên th
 tra xưng hô, đề xuất sửa thông tin có phê
 duyệt, tài khoản dùng chung cho con cháu đóng góp, lịch sử thay đổi kể
 cả của Admin, kiểm tra dữ liệu tự động, xác nhận thông
-tin theo chi, nhắc ngày giỗ và in phả đồ khổ lớn 120×240 cm (hai lựa chọn
+tin theo chi, nhắc ngày giỗ (trước 7, 3, 1 ngày và sáng ngày giỗ, có thẻ
+đếm lùi), văn khấn tự điền ngày âm lịch và tên cụ, lịch các ngày cúng trong
+năm (Rằm, mùng Một, lễ tiết, Tết, Thanh minh, giỗ Tổ họ), nút chữ to cho
+người lớn tuổi và in phả đồ khổ lớn 120×240 cm (hai lựa chọn
 "Xuất bản in gia phả" hàng ngang và "Xuất phả đồ trực quan" theo cành).
+
+Văn khấn trong app là bài mẫu do app tự soạn theo lối cổ truyền, viết gọn
+cho dễ đọc; mỗi nhà, mỗi làng có lệ riêng nên nên nhờ trưởng họ xem lại.
+Người dùng sửa được chữ trước khi đọc, chép hoặc in.
 
 Bản này chỉ kèm dữ liệu giả họ "Mẫu" (44 người, 9 đời) để xem thử, có
 đủ các ca thường gặp: nhiều vợ, con nuôi, con nối theo mẹ, liệt sỹ, chưa

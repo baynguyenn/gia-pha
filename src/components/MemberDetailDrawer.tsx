@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, Users, Calendar, MapPin, Phone, ShieldCheck, Cake, Heart, Info, AlertTriangle, Clock, GitBranch, Pencil, UserPlus, HeartHandshake } from 'lucide-react';
+import { X, Users, Calendar, MapPin, Phone, ShieldCheck, Cake, Heart, Info, AlertTriangle, Clock, GitBranch, Pencil, UserPlus, HeartHandshake, BookOpen } from 'lucide-react';
 import type { Member, MemberChange, MemberMedia, MemberStory, PendingRequest, UserRole } from '../types/genealogy';
 import { MemberMediaSections } from './MemberMediaSections';
 import { VAI_TRO_LABELS, TRANG_THAI_LABELS, XAC_NHAN_LABELS } from '../types/genealogy';
@@ -61,6 +61,8 @@ interface Props {
   /** Nhắc giỗ cá nhân: đã chọn nhắc người này chưa (lưu trên máy). */
   gioSelected?: boolean;
   onToggleGioSelected?: (memberId: string, selected: boolean) => void;
+  /** Mở văn khấn ngày giỗ, điền sẵn tên người này (người đã mất). */
+  onOpenVanKhan?: (memberId: string) => void;
   /** Người đang đăng nhập được xem SĐT / địa chỉ của người này. */
   canSeeContact?: boolean;
   /** Đang dùng tài khoản dùng chung: chỉ xem và gửi đề xuất. */
@@ -102,6 +104,7 @@ export function MemberDetailDrawer({
   onRevokeConfirmation,
   gioSelected = false,
   onToggleGioSelected,
+  onOpenVanKhan,
   canSeeContact = true,
   isSharedAccount = false,
 }: Props) {
@@ -373,6 +376,15 @@ export function MemberDetailDrawer({
                   </span>
                 </span>
               </label>
+            )}
+            {member.trang_thai === 'da_mat' && onOpenVanKhan && (
+              <button
+                type="button"
+                onClick={() => onOpenVanKhan(member.id)}
+                className="mt-2 w-full px-3 py-2 rounded-lg border border-red-800/30 bg-red-50 hover:bg-red-100 text-red-900 text-base font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <BookOpen className="w-4 h-4" /> Văn khấn ngày giỗ (điền sẵn tên)
+              </button>
             )}
           </div>
 

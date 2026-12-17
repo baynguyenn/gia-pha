@@ -1,10 +1,14 @@
-import React, { useMemo, useState } from 'react';
-import { Calendar, ChevronDown, ChevronUp, Flame, Search, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BookOpen, Calendar, ChevronDown, ChevronUp, Flame, Search, X } from 'lucide-react';
 import { Member } from '../types/genealogy';
 import { buildLunarAnniversaryCalendar, LUNAR_MONTH_NAMES } from '../utils/genealogyRules';
 import { GIO_REMIND_MOCS, type GioRemindMoc } from '../utils/gioReminder';
 import { GioReminderPanel } from './GioReminderPanel';
+import { NgayCungList } from './NgayCungList';
+import type { VanKhanRequest } from './VanKhanModal';
 import { matchesQuery } from '../utils/search';
+
+export type LunarCalendarTab = 'gio' | 'ngay-cung';
 
 interface LunarCalendarModalProps {
   open: boolean;
@@ -19,6 +23,11 @@ interface LunarCalendarModalProps {
   onClearGioSelected?: () => void;
   onGioRemindMocsChange?: (mocs: GioRemindMoc[]) => void;
   showToast?: (message: string, tone?: 'success' | 'error' | 'info') => void;
+  /** Thẻ mở đầu: lịch giỗ hoặc các ngày cúng trong năm. */
+  initialTab?: LunarCalendarTab;
+  /** Cài đặt "Tên họ" (cho dòng giỗ Tổ họ). */
+  tenHo?: string;
+  onOpenVanKhan?: (request: VanKhanRequest) => void;
 }
 
 export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
@@ -33,7 +42,14 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
   onClearGioSelected,
   onGioRemindMocsChange,
   showToast,
+  initialTab = 'gio',
+  tenHo = '',
+  onOpenVanKhan,
 }) => {
+  const [tab, setTab] = useState<LunarCalendarTab>(initialTab);
+  useEffect(() => {
+    if (open) setTab(initialTab);
+  }, [open, initialTab]);
   const [selectedMonth, setSelectedMonth] = useState<number | 'all'>('all');
   const [query, setQuery] = useState('');
   const [showMissing, setShowMissing] = useState(false);
@@ -83,9 +99,11 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
           <div className="flex items-center gap-2.5">
             <Flame className="w-6 h-6 text-amber-300" />
             <div>
-              <h2 className="text-lg font-bold">Lịch giỗ âm lịch</h2>
+              <h2 className="text-lg font-bold">{tab === 'gio' ? 'Lịch giỗ âm lịch' : 'Các ngày cúng trong năm'}</h2>
               <p className="text-xs text-amber-100/90">
-                Tổng hợp {totalWithLunar} ngày giỗ Âm lịch từ Tháng Giêng → Tháng Chạp
+                {tab === 'gio'
+                  ? `Tổng hợp ${totalWithLunar} ngày giỗ Âm lịch từ Tháng Giêng → Tháng Chạp`
+                  : 'Rằm, mùng Một, lễ tiết, ngày Tết — kèm văn khấn điền sẵn'}
               </p>
             </div>
           </div>
@@ -99,8 +117,37 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
           </button>
         </div>
 
+        {/* Thẻ: lịch giỗ / các ngày cúng trong năm */}
+        <div className="px-5 pt-3 bg-white flex gap-1.5 text-sm" role="tablist" aria-label="Chọn lịch">
+          {(
+            [
+              ['gio', 'Lịch giỗ'],
+              ['ngay-cung', 'Ngày cúng trong năm'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+              className={`px-3.5 py-1.5 rounded-t-lg border border-b-0 font-bold cursor-pointer ${
+                tab === id
+                  ? 'bg-red-800 text-white border-red-800'
+                  : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         {/* Filter Bar */}
-        <div className="px-5 py-3 bg-white border-b border-stone-200 flex flex-wrap items-center gap-2">
+        <div
+          className={`px-5 py-3 bg-white border-b border-stone-200 flex-wrap items-center gap-2 ${
+            tab === 'gio' ? 'flex' : 'hidden'
+          }`}
+        >
           <div className="relative flex-1 min-w-[200px]">
             <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -130,6 +177,11 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {tab === 'ngay-cung' && (
+            <NgayCungList members={members} tenHo={tenHo} onOpenVanKhan={onOpenVanKhan} />
+          )}
+          {tab === 'gio' && (
+          <>
           {onToggleGioSelected && onClearGioSelected && onGioRemindMocsChange && (
             <GioReminderPanel
               members={members}
@@ -203,6 +255,20 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
                           Nhắc tôi
                         </label>
                       )}
+                      {onOpenVanKhan && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenVanKhan({ memberId: item.member.id });
+                          }}
+                          className="px-2 py-1 rounded-lg border border-red-800/30 bg-red-50 hover:bg-red-100 text-red-900 text-xs font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                          title="Mở văn khấn ngày giỗ, điền sẵn tên cụ"
+                        >
+                          <BookOpen className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">Văn khấn</span>
+                        </button>
+                      )}
                       <span className="text-xs text-red-800 font-semibold shrink-0">
                         Xem thẻ →
                       </span>
@@ -266,6 +332,8 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
                 </div>
               )}
             </div>
+          )}
+          </>
           )}
         </div>
       </div>

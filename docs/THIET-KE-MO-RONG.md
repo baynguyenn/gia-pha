@@ -23,7 +23,7 @@ Quyết định đã chốt (16/12/2026):
 | Mục | Nhận xét |
 |---|---|
 | Công nghệ | React 19 + Vite + Tailwind 4, Supabase (Postgres, Auth, Storage, Realtime), Vercel. Chạy được trên gói miễn phí. |
-| Tính năng sẵn có | Cây theo đời (có culling, chịu được vài nghìn thẻ), tìm không dấu, tra xưng hô, đề xuất sửa có duyệt, nhật ký sửa kể cả Admin, kiểm quy tắc dữ liệu R1–R9, xác nhận theo chi, nhắc giỗ âm lịch (email), ảnh/ghi âm/lời kể, nhập/xuất CSV 23 cột, in phả đồ 120×240 cm. |
+| Tính năng sẵn có | Cây theo đời (có culling, chịu được vài nghìn thẻ), tìm không dấu, tra xưng hô, đề xuất sửa có duyệt, nhật ký sửa kể cả Admin, kiểm quy tắc dữ liệu R1–R9, xác nhận theo chi, nhắc giỗ âm lịch nhiều mốc (trên máy, file lịch, email), văn khấn tự điền, lịch ngày cúng trong năm, chữ to, ảnh/ghi âm/lời kể, nhập/xuất CSV 24 cột, in phả đồ 120×240 cm. |
 | Kiểm tra | `npm ci`, `npm test`, `npm run build` đều chạy xanh trên bản gốc (16/12/2026). Bundle JS ~620 kB (gzip 185 kB). |
 | Độ chín | Repo mới (13 commit trong 2 ngày, một tác giả). `useGenealogyStore.ts` dài ~2.600 dòng; `schema.sql` ~1.700 dòng gồm nhiều lớp định nghĩa chồng lên nhau, phần cuối file mới là bản có hiệu lực. |
 | Giấy phép | PolyForm Noncommercial 1.0.0: dòng họ dùng miễn phí, được sửa; không được thu phí hay bán lại. Giữ nguyên `LICENSE` và dòng ghi công tác giả. |
