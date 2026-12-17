@@ -122,7 +122,7 @@ Thủ quỹ không phải vai trò đăng nhập: Admin chọn người làm th�
 
 ## Công nghệ
 
-- Giao diện: React 19, TypeScript, Vite 6, Tailwind CSS 4.
+- Giao diện: React 19, TypeScript, Vite 8, Tailwind CSS 4.
 - Máy chủ: Supabase (Postgres, Auth, Storage với kho ảnh riêng tư
   `gia-pha-media`); hàm serverless và lịch chạy (Cron) trên Vercel, thư mục
   `api/`.
