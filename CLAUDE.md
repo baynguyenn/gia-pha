@@ -33,7 +33,7 @@ Bảng dữ liệu, phân quyền, kiểm thử: docs/KIEN-TRUC.md.
 
 ## Trước khi báo xong
 1. `npm test` đạt (chạy nền, ~2,5 phút).
-2. Có sửa `.ts` / `.tsx` / `.sql` / CSV mẫu → `npm run build` đạt.
+2. Có sửa tệp TS, TSX, SQL hoặc CSV mẫu → `npm run build` đạt.
 3. Có sửa SQL → số phiên bản đã tăng ở cả hai nơi.
 4. Đổi cách dùng / cách cài → README hoặc docs/ đã cập nhật.
 
