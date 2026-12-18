@@ -1199,6 +1199,10 @@ export function App() {
         )}
       </header>
 
+      {/* Vùng <main>: mọi thứ dưới phần đầu (thanh lọc, nhắc giỗ, cây hoặc thẻ
+          Sửa & Nối nhánh) để trình đọc màn hình nhảy thẳng tới nội dung chính.
+          Bảng chi tiết và các hộp thoại nằm ngoài (chúng tự có vai trò dialog). */}
+      <main className="flex-1 min-h-0 flex flex-col">
       {store.role === 'admin' && store.isSupabaseConfigured && <AdminSystemBanner />}
 
       {/* Collapsible Filter Bar (for Guest, Member, Admin on Org Chart) */}
@@ -1576,6 +1580,7 @@ export function App() {
         />
       )}
       </ErrorBoundary>
+      </main>
 
       {/* Side Drawer / Bottom Sheet for Member Details */}
       <MemberDetailDrawer

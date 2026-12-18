@@ -324,7 +324,12 @@ export function MemberDetailDrawer({
                 />
               </button>
             ) : (
-              <div className="w-12 h-12 rounded-full bg-white/25 flex items-center justify-center font-bold text-lg shrink-0">
+              /* Chữ viết tắt tên: nền tối hơn để chữ trắng đủ tương phản trên
+                 mọi màu đầu bảng; ẩn khỏi trình đọc vì tên đã có ở tiêu đề. */
+              <div
+                aria-hidden="true"
+                className="w-12 h-12 rounded-full bg-black/25 ring-1 ring-white/50 flex items-center justify-center font-bold text-lg shrink-0"
+              >
                 {member.ho_ten
                   .split(' ')
                   .filter(Boolean)
