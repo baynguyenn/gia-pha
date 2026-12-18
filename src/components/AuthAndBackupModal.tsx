@@ -28,6 +28,7 @@ import {
 import {
   parseBackupJson,
   parseCSVToMembers,
+  checkCsvEncoding,
   serializeBackupJson,
   serializeMembersCsv,
   triggerFileDownload,
@@ -563,6 +564,10 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
     setStatusMsg('');
     try {
       const text = await file.text();
+      if (format === 'csv') {
+        const encodingError = checkCsvEncoding(text);
+        if (encodingError) throw new Error(encodingError);
+      }
       // File cũ chưa có cột id_me / ten_khac: giữ nguyên giá trị hiện tại theo
       // ID, tránh nhập file cũ làm mất thông tin mẹ hoặc tên khác đã ghi.
       const preserveMothers = (
@@ -594,6 +599,13 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
         const { members: parsedRaw, errors, hasIdMeColumn, hasTenKhacColumn } = parseCSVToMembers(text);
         if (parsedRaw.length === 0) {
           throw new Error(errors[0] || 'Tệp CSV không có dòng dữ liệu nào đọc được.');
+        }
+        // Thay toàn bộ: người ở dòng lỗi sẽ bị tính là XÓA, nên phải sửa hết
+        // lỗi trong tệp trước khi nhập.
+        if (errors.length > 0 && replaceAllMode) {
+          throw new Error(
+            `Tệp có ${errors.length} dòng lỗi. Chế độ "thay toàn bộ" sẽ coi người ở dòng lỗi là bị xóa, hãy sửa tệp rồi nhập lại. ${errors.slice(0, 5).join(' ')}${errors.length > 5 ? ' …' : ''}`,
+          );
         }
         if (errors.length > 0) {
           skippedNotice = `Đã bỏ qua ${errors.length} dòng lỗi trong tệp: ${errors.slice(0, 5).join(' ')}${errors.length > 5 ? ' …' : ''}`;

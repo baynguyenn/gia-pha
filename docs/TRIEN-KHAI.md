@@ -341,10 +341,13 @@ Cách khuyên dùng: **khôi phục vào một project Supabase mới**.
    project **mới**.
 4. Giải nén file `...-chi-du-lieu.sql.gz` thành `.sql`, rồi chạy (một lệnh,
    một dòng):
-   `psql "<chuoi-ket-noi-project-moi>" --single-transaction -v ON_ERROR_STOP=1 -c "SET session_replication_role = replica" -f gia-pha-<ngay>-chi-du-lieu.sql`
+   `psql "<chuoi-ket-noi-project-moi>" --single-transaction -v ON_ERROR_STOP=1 -c "SET session_replication_role = replica" -c "DELETE FROM public.quy_cai_dat" -f gia-pha-<ngay>-chi-du-lieu.sql`
    - `session_replication_role = replica` tạm tắt trigger (nhật ký sửa,
      cổng phạm vi chi, khóa ngoại) trong lúc nạp, để dữ liệu vào nguyên
      trạng.
+   - `DELETE FROM public.quy_cai_dat`: bước 2 đã tạo sẵn dòng cài đặt quỹ
+     mặc định; xóa đi để nạp dòng trong bản sao lưu (nếu không, lệnh báo
+     `duplicate key ... quy_cai_dat_pkey` và không nạp gì).
    - `--single-transaction` + `ON_ERROR_STOP`: lỗi giữa chừng thì không nạp
      gì, project mới vẫn sạch để thử lại.
 5. Mở app trỏ vào project mới, kiểm tra số người, ảnh tham chiếu, v.v.
@@ -374,8 +377,9 @@ project cũ, nên bản "chỉ dữ liệu" không chứa bảng này. Ở proje
 4. Kho `gia-pha-media` phải có sẵn ở project đích (do `supabase/schema.sql`
    tạo).
 
-Phần khôi phục chưa thử trên Supabase thật: nên thử một lần vào project
-thử nghiệm khi chưa có sự cố.
+Lệnh ở bước 4 được diễn tập tự động trên Postgres cục bộ bằng
+`scripts/test-khoi-phuc.mjs` (chạy trong `npm test`). Phần khôi phục chưa thử
+trên Supabase thật: nên thử một lần vào project thử nghiệm khi chưa có sự cố.
 
 File `...-day-du.sql.gz` dùng khi cần xem lại cấu trúc hoặc nạp vào một
 database Postgres trống (không phải Supabase).

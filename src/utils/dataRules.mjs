@@ -358,3 +358,12 @@ export function newBlockingIssues(beforeMembers, afterMembers, opts = {}) {
 export function bypassNoteFor(issue, reason) {
   return `[Bỏ qua ${issue.rule} ${issue.memberId}: ${String(reason).trim()}]`;
 }
+
+/**
+ * Chữ do người gửi đề xuất tự gõ (họ tên, ghi chú) được chép vào
+ * last_change_note khi duyệt. Đổi "[Bỏ qua" thành "(Bỏ qua" để chữ đó không
+ * thành lệnh bỏ qua quy tắc của Admin (máy chủ cũng làm vậy khi nhận đề xuất).
+ */
+export function neutralizeBypassMarker(text) {
+  return String(text ?? '').split('[Bỏ qua').join('(Bỏ qua');
+}

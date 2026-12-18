@@ -906,6 +906,19 @@ begin
 
   if tg_op = 'INSERT' then
     new.requested_by := auth.uid();
+    -- Đề xuất chỉ nhắm đúng người ở target_id: mã trong changes khác
+    -- target_id thì khi duyệt sẽ ghi đè một người khác (CROSS-01).
+    if jsonb_typeof(coalesce(new.changes, '{}'::jsonb)) <> 'object' then
+      raise exception 'De xuat khong hop le';
+    end if;
+    if new.changes ? 'id'
+       and coalesce(new.changes #>> '{id,new}', '') <> coalesce(new.target_id, '') then
+      raise exception 'Ma trong de xuat khong khop nguoi duoc de xuat';
+    end if;
+    if new.changes ? '_action'
+       and coalesce(new.changes #>> '{_action,new}', '') <> 'CREATE_MEMBER' then
+      raise exception 'Loai de xuat khong hop le';
+    end if;
     if public.is_shared_account() then
       -- Nhiều người chung một tài khoản: giữ tên tự khai, đánh dấu nguồn.
       v_name := regexp_replace(trim(coalesce(new."by", '')), '\s+', ' ', 'g');
@@ -924,6 +937,10 @@ begin
         new."by" := v_name;
       end if;
     end if;
+    -- Họ tên / ghi chú người gửi được chép vào last_change_note khi duyệt:
+    -- không để chúng mang lệnh "[Bỏ qua R…" vốn chỉ dành cho Admin.
+    new.note := replace(coalesce(new.note, ''), '[Bỏ qua', '(Bỏ qua');
+    new."by" := replace(coalesce(new."by", ''), '[Bỏ qua', '(Bỏ qua');
     if v_role <> 'admin' then
       new.status := 'PENDING';
       new.decided_by := null;
@@ -1793,6 +1810,20 @@ begin
      or jsonb_array_length(p_rows) = 0 then
     raise exception 'Khong co dong nao de ghi';
   end if;
+  -- Dòng ghi phải khớp đề xuất (CROSS-01). Thêm người: đúng MỘT dòng và là
+  -- người mới (expected_version null), nên trùng mã thì save_members báo
+  -- 'exists' chứ không ghi đè. Sửa: phải có dòng của chính người được đề
+  -- xuất (các dòng khác là ghi chú phối ngẫu đi kèm).
+  if coalesce(v_req.changes #>> '{_action,new}', '') = 'CREATE_MEMBER' then
+    if jsonb_array_length(p_rows) <> 1
+       or coalesce(p_rows -> 0 ->> 'expected_version', '') <> '' then
+      raise exception 'De xuat them nguoi chi duoc them dung mot nguoi moi';
+    end if;
+  elsif not exists (select 1 from jsonb_array_elements(p_rows) e
+                     where e ->> 'id' = v_req.target_id
+                       and coalesce(e ->> 'expected_version', '') <> '') then
+    raise exception 'Dong ghi khong khop nguoi duoc de xuat: %', v_req.target_id;
+  end if;
 
   begin
     v_results := public.save_members(p_rows);
@@ -2311,7 +2342,7 @@ $$;
 -- để biết database đã chạy bản SQL mới chưa. Sửa tệp này thì tăng số ở cả
 -- hai nơi (test kiểm hai số khớp nhau).
 create or replace function public.schema_version() returns integer
-language sql immutable as $$ select 20261218 $$;
+language sql immutable as $$ select 20261219 $$;
 
 -- ---------------------------------------------------------------------
 -- 6. QUYỀN BẢNG + RLS

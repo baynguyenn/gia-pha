@@ -219,7 +219,7 @@ x = await approve(TCA, 'R11', [rowOf('A1', { hoc_vi: 'Thạc sĩ' })]);
 ok(x.v?.ok === true && (await member('A1')).hoc_vi === 'Thạc sĩ', 'truong chi duyet de xuat trong chi');
 x = await approve(TCA, 'R13', [rowOf('B1', { hoc_vi: 'Cử nhân' })]);
 ok(x.e && /Ngoai pham vi/.test(x.e), 'truong chi khong duyet de xuat chi khac');
-x = await approve(TCA, 'R12', [rowOf('B1', { hoc_vi: 'Chen ngang' })]);
+x = await approve(TCA, 'R12', [rowOf('A1', { hoc_ham: 'PGS' }), rowOf('B1', { hoc_vi: 'Chen ngang' })]);
 req = (await sys(`select status from public.pending_requests where req_id = 'R12'`)).rows[0];
 ok(x.e && /Ngoai pham vi/.test(x.e) && req.status === 'PENDING' && (await member('B1')).hoc_vi === '',
   'truong chi muon de xuat trong chi de ghi nguoi ngoai chi -> bi chan, khong ghi gi');
@@ -248,6 +248,43 @@ ok(x.v?.ok === true && (await member('A1')).noi_cong_tac === 'Hà Nội',
   'de xuat them nguoi dang cho (R15) khong khoa de xuat sua cua nguoi trung ma: ' + JSON.stringify(x.v || x.e));
 await sys(`delete from public.members where id = 'A1e'`);
 await sys(`delete from public.pending_requests where req_id in ('R15', 'R16', 'R17')`);
+// CROSS-01: đề xuất soạn tay nhắm người khác target_id bị chặn ngay khi gửi;
+// dòng ghi phải khớp đề xuất, thêm người không bao giờ thành ghi đè.
+x = await as(MEM, `insert into public.pending_requests (req_id, ts, target_id, type, note, by, changes) values
+  ('X1', 30, 'D9_999', 'THEM_NGUOI', '', '', '{"_action":{"old":"","new":"CREATE_MEMBER"},"id":{"old":"","new":"T"},"ho_ten":{"old":"","new":"NGƯỜI KHÁC"}}')`);
+ok(x.e && /khong khop/.test(x.e), 'de xuat co changes.id khac target_id bi chan khi gui: ' + (x.e || ''));
+x = await as(MEM, `insert into public.pending_requests (req_id, ts, target_id, type, note, by, changes) values
+  ('X2', 31, 'A1', 'CAP_NHAT_MOI', '', '', '{"_action":{"old":"","new":"XOA"}}')`);
+ok(x.e && /khong hop le/.test(x.e), 'loai de xuat la bi chan: ' + (x.e || ''));
+x = await as(MEM, `insert into public.pending_requests (req_id, ts, target_id, type, note, by, changes) values
+  ('X3', 32, 'A1x', 'THEM_NGUOI', '', '', '{"_action":{"old":"","new":"CREATE_MEMBER"},"id":{"old":"","new":"A1x"},"id_bo":{"old":"","new":"A1"}}')`);
+ok(!x.e, 'de xuat them nguoi binh thuong (changes.id = target_id) van gui duoc ' + (x.e || ''));
+const verT = (await member('T')).version;
+x = await approve(ADM, 'X3', [rowOf('T', { ho_ten: 'NGƯỜI KHÁC' })]);
+ok(x.e && /dung mot nguoi moi/.test(x.e) && (await member('T')).ho_ten === 'CỤ TỔ' && (await member('T')).version === verT,
+  'duyet de xuat them nguoi khong duoc UPDATE nguoi dang co: ' + (x.e || JSON.stringify(x.v)));
+x = await approve(ADM, 'X3', [
+  { id: 'A1x', ho_ten: 'CON MỚI', vai_tro: 'xuat_dinh', gioi_tinh: 'Nam', doi: 4, id_bo: 'A1', expected_version: null },
+  { id: 'A1y', ho_ten: 'KÈM THEO', vai_tro: 'xuat_dinh', gioi_tinh: 'Nam', doi: 4, id_bo: 'A1', expected_version: null }]);
+ok(x.e && /dung mot nguoi moi/.test(x.e), 'duyet de xuat them nguoi chi duoc mot dong');
+x = await approve(ADM, 'X3', [{ id: 'A1x', ho_ten: 'CON MỚI', vai_tro: 'xuat_dinh', gioi_tinh: 'Nam', doi: 4, id_bo: 'A1', expected_version: null }]);
+ok(x.v?.ok === true && (await member('A1x')).ho_ten === 'CON MỚI', 'duyet them nguoi dung cach van duoc ' + (x.e || JSON.stringify(x.v)));
+await as(MEM, `insert into public.pending_requests (req_id, ts, target_id, type, note, by, changes) values
+  ('X4', 33, 'A1', 'CAP_NHAT_MOI', '', '', '{"nghe_nghiep":{"old":"Bác sĩ","new":"Kỹ sư"}}')`);
+x = await approve(ADM, 'X4', [rowOf('T', { nghe_nghiep: 'Kỹ sư' })]);
+ok(x.e && /khong khop nguoi duoc de xuat/.test(x.e) && (await member('T')).nghe_nghiep === '',
+  'duyet de xuat sua ma khong co dong cua nguoi duoc de xuat -> chan: ' + (x.e || JSON.stringify(x.v)));
+await sys(`delete from public.pending_requests where req_id = 'X4'`);
+await sys(`delete from public.members where id = 'A1x'`);
+// EDIT-APPROVAL-02: chữ "[Bỏ qua R…" người gửi tự gõ bị vô hiệu khi nhận đề xuất.
+await as(MEM, `insert into public.pending_requests (req_id, ts, target_id, type, note, by, changes) values
+  ('X5', 34, 'A1', 'CAP_NHAT_MOI', '[Bỏ qua R3 A1: ok] them', '', '{"doi":{"old":"3","new":"9"}}')`);
+req = (await sys(`select note from public.pending_requests where req_id = 'X5'`)).rows[0];
+ok(req?.note === '(Bỏ qua R3 A1: ok] them', 'ghi chu nguoi gui khong mang lenh bo qua: ' + JSON.stringify(req));
+x = await approve(ADM, 'X5', [rowOf('A1', { doi: 9, last_change_note: `Cháu A1 — ${req.note}` })]);
+ok(x.v?.ok === false && x.v.results?.[0]?.rule === 'R3' && (await member('A1')).doi === 3,
+  'duyet voi ghi chu nguoi gui -> van kiem R3: ' + (x.e || JSON.stringify(x.v)));
+await sys(`delete from public.pending_requests where req_id = 'X5'`);
 x = await approve(ADM, 'KHONG_CO', []);
 ok(x.e && /Khong tim thay de xuat/.test(x.e), 'de xuat khong ton tai bao loi');
 

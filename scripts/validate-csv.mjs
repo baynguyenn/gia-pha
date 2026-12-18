@@ -14,26 +14,56 @@ const EXPECTED_HEADERS = [
   'so_dien_thoai', 'dia_chi', 'ghi_chu', 'chua_xac_minh', 'id_me'
 ];
 
-function parseCSV(text) {
+// Dò dấu phân cách từ dòng tiêu đề (giống src/utils/csv.ts).
+function detectDelimiter(text) {
+  const counts = { ',': 0, ';': 0, '\t': 0 };
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '"') inQuotes = !inQuotes;
+    else if (!inQuotes) {
+      if (ch === '\n' || ch === '\r') {
+        if (counts[','] + counts[';'] + counts['\t'] > 0) break;
+        continue;
+      }
+      if (ch in counts) counts[ch]++;
+    }
+  }
+  const best = [',', ';', '\t'].reduce((a, d) => (counts[d] > counts[a] ? d : a), ',');
+  return counts[best] > 0 ? best : null;
+}
+
+// Trả { rows, lines, unclosedQuoteLine }; lines[i] là số dòng trong tệp nơi hàng i bắt đầu.
+function parseCSV(text, delimiter) {
   const clean = text.replace(/^\uFEFF/, '');
-  const rows = [];
-  let row = [], cell = '', inQuotes = false;
+  const rows = [], lines = [];
+  let row = [], cell = '', inQuotes = false, line = 1, rowStart = 1, quoteLine = 0;
+  const endRow = () => {
+    row.push(cell.trim()); cell = '';
+    if (row.some(c => c !== '')) { rows.push(row); lines.push(rowStart); }
+    row = [];
+  };
   for (let i = 0; i < clean.length; i++) {
     const ch = clean[i], next = clean[i + 1];
     if (inQuotes) {
       if (ch === '"' && next === '"') { cell += '"'; i++; }
       else if (ch === '"') inQuotes = false;
-      else cell += ch;
+      else { if (ch === '\n') line++; cell += ch; }
     } else {
-      if (ch === '"') inQuotes = true;
-      else if (ch === ',') { row.push(cell.trim()); cell = ''; }
-      else if (ch === '\r' && next === '\n') { row.push(cell.trim()); rows.push(row); row = []; cell = ''; i++; }
-      else if (ch === '\n') { row.push(cell.trim()); rows.push(row); row = []; cell = ''; }
+      if (ch === '"') { inQuotes = true; quoteLine = line; }
+      else if (ch === delimiter) { row.push(cell.trim()); cell = ''; }
+      else if (ch === '\r' && next === '\n') { endRow(); i++; line++; rowStart = line; }
+      else if (ch === '\n' || ch === '\r') { endRow(); line++; rowStart = line; }
       else cell += ch;
     }
   }
-  if (cell.length > 0 || row.length > 0) { row.push(cell.trim()); rows.push(row); }
-  return rows.filter(r => r.some(c => c !== ''));
+  if (cell.length > 0 || row.length > 0) endRow();
+  return { rows, lines, unclosedQuoteLine: inQuotes ? quoteLine : null };
+}
+
+function fatal(msg) {
+  console.error(`❌ ${msg}`);
+  process.exit(1);
 }
 
 function extractYear(val) {
@@ -41,8 +71,21 @@ function extractYear(val) {
   return m ? Number(m[1]) : null;
 }
 
-const raw = fs.readFileSync(CSV_PATH, 'utf8');
-const rows = parseCSV(raw);
+let raw;
+try {
+  raw = new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(CSV_PATH));
+} catch (e) {
+  if (e && e.code === 'ENOENT') fatal(`Không tìm thấy tệp ${CSV_PATH}.`);
+  fatal('Tệp không phải mã UTF-8 nên chữ có dấu bị vỡ. Trong Excel chọn Lưu thành → "CSV UTF-8 (phân cách bằng dấu phẩy)" rồi kiểm lại.');
+}
+const delimiter = detectDelimiter(raw);
+if (!delimiter) fatal('Không nhận ra dấu phân cách ở dòng tiêu đề (cần dấu phẩy, dấu chấm phẩy hoặc tab).');
+const parsed = parseCSV(raw, delimiter);
+if (parsed.unclosedQuoteLine !== null) {
+  fatal(`Dòng ${parsed.unclosedQuoteLine}: có dấu ngoặc kép mở mà không đóng, phần còn lại của tệp bị gộp vào một ô.`);
+}
+const rows = parsed.rows;
+if (rows.length === 0) fatal('Tệp CSV không có dòng nào.');
 const headers = rows[0];
 const errors = [];
 const warnings = [];
@@ -54,10 +97,16 @@ if (!headersMatch(FULL_HEADERS) && !headersMatch(EXPECTED_HEADERS)) {
   errors.push(`Header CSV không khớp chuẩn 24 cột (tệp cũ 23 cột, thiếu ten_khac, vẫn được).`);
 }
 
-const members = rows.slice(1).map((r, idx) => {
-  const obj = { _line: idx + 2 };
+const members = [];
+rows.slice(1).forEach((r, idx) => {
+  const line = parsed.lines[idx + 1];
+  if (r.length !== headers.length) {
+    errors.push(`Dòng ${line} có ${r.length} ô, cần ${headers.length} (có thể thiếu hoặc thừa dấu phân cách / ngoặc kép).`);
+    return;
+  }
+  const obj = { _line: line };
   FULL_HEADERS.forEach((h, i) => obj[h] = (r[i] ?? '').trim());
-  return obj;
+  members.push(obj);
 });
 
 const byId = new Map();
@@ -67,18 +116,24 @@ for (const m of members) {
   else byId.set(m.id, m);
 
   if (!m.ho_ten) errors.push(`Dòng ${m._line} (${m.id}): Thiếu ho_ten.`);
-  if (!['xuat_dinh', 'vo_dau', 'con_gai'].includes(m.vai_tro)) {
-    errors.push(`Dòng ${m._line} (${m.id}): vai_tro không hợp lệ "${m.vai_tro}".`);
+  const checkEnum = (col, allowed) => {
+    if (m[col] !== '' && !allowed.includes(col === 'chua_xac_minh' ? m[col].toLowerCase() : m[col])) {
+      errors.push(`Dòng ${m._line} (${m.id}): cột ${col} có giá trị "${m[col]}", chỉ nhận: ${allowed.join(', ')} (hoặc để trống).`);
+    }
+  };
+  // Ba cột này app tự điền mặc định khi để trống (xuat_dinh / Nam / đời 1), nên
+  // khi kiểm tệp chép từ phả giấy phải bắt điền rõ.
+  for (const col of ['vai_tro', 'gioi_tinh', 'doi']) {
+    if (m[col] === '') errors.push(`Dòng ${m._line} (${m.id}): thiếu ${col}.`);
   }
-  if (!['Nam', 'Nu'].includes(m.gioi_tinh)) {
-    errors.push(`Dòng ${m._line} (${m.id}): gioi_tinh không hợp lệ "${m.gioi_tinh}".`);
-  }
-  if (m.chua_xac_minh !== '' && m.chua_xac_minh !== '0' && m.chua_xac_minh !== '1') {
-    errors.push(`Dòng ${m._line} (${m.id}): chua_xac_minh chỉ nhận "" / "0" / "1", gặp "${m.chua_xac_minh}".`);
-  }
-  const doi = Number(m.doi);
-  if (!Number.isInteger(doi) || doi < 1) {
-    errors.push(`Dòng ${m._line} (${m.id}): doi không hợp lệ "${m.doi}".`);
+  checkEnum('vai_tro', ['xuat_dinh', 'vo_dau', 'con_gai']);
+  checkEnum('gioi_tinh', ['Nam', 'Nu']);
+  checkEnum('trang_thai', ['con_song', 'da_mat']);
+  checkEnum('chua_xac_minh', ['0', '1', 'true', 'false']);
+  for (const [col, max] of [['doi', 100], ['thu_tu', 1000]]) {
+    if (m[col] !== '' && (!/^\d+$/.test(m[col]) || Number(m[col]) < 1 || Number(m[col]) > max)) {
+      errors.push(`Dòng ${m._line} (${m.id}): cột ${col} có giá trị "${m[col]}", chỉ nhận số nguyên từ 1 đến ${max} (hoặc để trống).`);
+    }
   }
 }
 
@@ -174,7 +229,7 @@ const ruleMembers = members.map((m) => ({
   ...m,
   doi: Number(m.doi),
   thu_tu: Number(m.thu_tu),
-  chua_xac_minh: m.chua_xac_minh === '1',
+  chua_xac_minh: ['1', 'true'].includes(m.chua_xac_minh.toLowerCase()),
 }));
 const ruleResult = checkDataRules(ruleMembers, {
   stats: {

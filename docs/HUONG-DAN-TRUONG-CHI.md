@@ -177,6 +177,15 @@ Chụp ảnh từng trang phả gửi Admin cũng được: người hỗ trợ 
 ảnh sang tệp CSV để Admin nhập một lần (phả chữ Hán Nôm cần người đọc được đối
 chiếu lại).
 
+Khi làm việc với tệp CSV trong Excel:
+
+- Lưu bằng **Lưu thành → CSV UTF-8**; app nhận cột phân cách bằng dấu phẩy hoặc
+  dấu chấm phẩy. Lưu kiểu khác sẽ vỡ chữ có dấu và app từ chối tệp.
+- Mở tệp CSV bằng **Dữ liệu → Từ văn bản/CSV** (đừng bấm đúp) để không vỡ dấu.
+- Ô có dấu phẩy (ví dụ địa chỉ "Hà Nội, Việt Nam") phải đặt trong ngoặc kép;
+  Excel tự làm khi lưu. App sẽ báo dòng nào lệch cột hoặc có giá trị lạ, dòng
+  đó chưa được nhập cho đến khi sửa.
+
 ## 9. Giữ an toàn thông tin
 
 - Số điện thoại, địa chỉ của người còn sống là dữ liệu cá nhân: chỉ ghi khi
