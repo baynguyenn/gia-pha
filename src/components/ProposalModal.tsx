@@ -347,7 +347,7 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
         <div className="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-red-900 to-red-800 text-white flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 id={titleId} className="text-base sm:text-lg font-bold">{title}</h2>
-            <p className="text-xs sm:text-sm text-red-100/90 truncate">
+            <p className="text-xs sm:text-sm text-red-100/90 cat-ngang">
               {mode === 'edit' ? 'Người được sửa' : mode === 'add_child' ? 'Bố' : 'Chồng'}:{' '}
               <strong>{targetMember.ho_ten}</strong> (đời {targetMember.doi})
             </p>

@@ -122,7 +122,7 @@ export const DataHealthPanel: React.FC<{
                   className="bg-[#fdfaf3] rounded-lg border border-stone-200 px-2.5 py-1.5 flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <div className="font-bold truncate">
+                    <div className="font-bold cat-ngang">
                       {member ? `[Đời ${member.doi}] ` : ''}
                       {issue.memberName} ({issue.memberId})
                     </div>

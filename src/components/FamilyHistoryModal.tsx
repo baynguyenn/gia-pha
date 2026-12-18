@@ -331,7 +331,7 @@ export function FamilyHistoryModal({ open, canEdit, onClose, showToast }: Props)
                               {describeSaved(v) || 'Không rõ ngày'}
                               {i === 0 && <span className="ml-2 text-sm font-normal text-emerald-700">đang dùng</span>}
                             </div>
-                            <div className="text-sm text-stone-600 truncate">
+                            <div className="text-sm text-stone-600 cat-ngang">
                               {normalizeHistory(v.noi_dung).replace(/\s+/g, ' ').slice(0, 80) || '(bài trống)'}
                             </div>
                           </div>

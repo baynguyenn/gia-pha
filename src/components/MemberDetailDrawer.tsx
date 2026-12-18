@@ -334,9 +334,9 @@ export function MemberDetailDrawer({
               </div>
             )}
             <div className="min-w-0">
-              <h2 id={titleId} className="font-display font-bold text-xl leading-tight truncate">{member.ho_ten}</h2>
+              <h2 id={titleId} className="font-display font-bold text-xl leading-tight cat-ngang">{member.ho_ten}</h2>
               {member.ten_khac && (
-                <p className="text-base text-white/90 italic truncate" title={member.ten_khac}>
+                <p className="text-base text-white/90 italic cat-ngang" title={member.ten_khac}>
                   {member.ten_khac}
                 </p>
               )}

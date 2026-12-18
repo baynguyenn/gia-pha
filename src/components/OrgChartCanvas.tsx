@@ -695,7 +695,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
       {focusedRootMember && (
         <div className="absolute top-[72px] left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 bg-amber-950/95 text-amber-50 px-4 py-2 rounded-full shadow-lg border border-amber-400/50 text-xs sm:text-sm max-w-[92vw]">
           <GitBranch className="w-4 h-4 text-amber-300 shrink-0" />
-          <span className="truncate">
+          <span className="cat-ngang">
             Đang xem riêng nhánh: <strong className="text-amber-200">{focusedRootMember.ho_ten}</strong> (Đời{' '}
             {focusedRootMember.doi})
           </span>
@@ -713,7 +713,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
       {editableMode && connectingSource && (
         <div className="absolute top-[72px] left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 bg-red-900 text-white px-4 py-2 rounded-full shadow-xl border-2 border-amber-300 text-xs sm:text-sm max-w-[94vw] animate-pulse">
           <Link2 className="w-4 h-4 text-amber-300 shrink-0" />
-          <span className="truncate">
+          <span className="cat-ngang">
             Đang chọn nhánh nối cho <strong>{connectingSource.ho_ten}</strong> (
             {connectingSource.vai_tro === 'vo_dau' ? 'chạm vào thẻ chồng màu đỏ' : 'chạm vào thẻ bố màu đỏ'})
           </span>
@@ -900,11 +900,11 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
               <div className="px-6 pt-3 text-amber-950">
                 <div className="flex items-center gap-2 text-lg font-bold leading-7 whitespace-nowrap overflow-hidden">
                   <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0" />
-                  <span className="truncate">
+                  <span className="cat-ngang">
                     Chưa nối vào cây — {layout.unlinkedArea.peopleCount} người
                   </span>
                 </div>
-                <div className="text-xs leading-4 text-amber-900/90 truncate">
+                <div className="text-xs leading-4 text-amber-900/90 cat-ngang">
                   Chưa rõ bố hoặc chồng trong dữ liệu nên tạm xếp ở đây (kèm vợ, con cháu).
                 </div>
               </div>
@@ -1062,7 +1062,7 @@ function LifeAndAltName({ member }: { member: Member }) {
   const alt = (member.ten_khac ?? '').trim();
   if (!life && !alt) return null;
   return (
-    <span className="truncate" title={[life, alt].filter(Boolean).join(' · ')}>
+    <span className="cat-ngang" title={[life, alt].filter(Boolean).join(' · ')}>
       {life}
       {life && alt ? ' · ' : ''}
       {alt && <i>{alt}</i>}
@@ -1295,7 +1295,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
         <div
           className={`flex items-center justify-between px-2 py-1 ${card.isFounder ? '' : 'rounded-t-[10px]'} text-[10px] font-semibold ${roleTheme.topBar}`}
         >
-          <span className="truncate">
+          <span className="cat-ngang">
             Đời {member.doi} •{' '}
             {card.isFounder
               ? 'CỤ TỔ'
@@ -1373,7 +1373,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                       <div className="flex items-center justify-between gap-1 text-[10px] text-stone-600">
                         <LifeAndAltName member={member} />
                         {(member.hoc_vi || member.hoc_ham) && (
-                          <span className="px-1 py-0.2 bg-amber-100 text-amber-900 border border-amber-300 rounded text-[9px] font-semibold truncate max-w-[70px]">
+                          <span className="px-1 py-0.2 bg-amber-100 text-amber-900 border border-amber-300 rounded text-[9px] font-semibold cat-ngang max-w-[70px]">
                             {member.hoc_ham || member.hoc_vi}
                           </span>
                         )}
@@ -1693,9 +1693,16 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                 ? `Mở nhánh này (${card.descendantCount} con cháu, kể cả dâu)`
                 : `Thu gọn nhánh này (${card.childrenCount} con)`
             }
+            // Tên đọc bắt đầu bằng đúng chữ trên nút (người điều khiển bằng giọng nói đọc theo chữ thấy).
+            aria-label={
+              card.isCollapsed
+                ? `Mở ${card.descendantCount} người, nhánh ${member.ho_ten} (con cháu, kể cả dâu)`
+                : `Thu nhánh ${member.ho_ten} (${card.childrenCount} con)`
+            }
             aria-expanded={!card.isCollapsed}
           >
-            {card.isCollapsed ? `+${card.descendantCount}` : `−${card.childrenCount}`}
+            {/* Chữ thay cho "+29" / "−2": người lớn tuổi đọc là hiểu, không cần đoán dấu. */}
+            {card.isCollapsed ? `Mở ${card.descendantCount} người` : 'Thu nhánh'}
           </button>
         )}
       </div>
