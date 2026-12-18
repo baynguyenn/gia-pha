@@ -8,6 +8,29 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const TEN_KHO = 'gia-pha-media';
+
+/**
+ * Loại khóa Supabase, đoán từ hình dạng (không gọi mạng, không in khóa).
+ * Khóa công khai (anon / sb_publishable_) vẫn liệt kê được kho nhưng RLS giấu
+ * hết tệp, nên bản sao lưu ra rỗng mà không báo lỗi: phải chặn từ đầu.
+ * @returns {'service' | 'cong-khai' | 'khong-ro'}
+ */
+export function loaiKhoa(khoa) {
+  const k = String(khoa ?? '').trim();
+  if (k.startsWith('sb_secret_')) return 'service';
+  if (k.startsWith('sb_publishable_')) return 'cong-khai';
+  const phan = k.split('.');
+  if (phan.length === 3) {
+    try {
+      const role = JSON.parse(Buffer.from(phan[1], 'base64url').toString('utf8'))?.role;
+      if (role === 'service_role') return 'service';
+      if (role === 'anon' || role === 'authenticated') return 'cong-khai';
+    } catch {
+      // không đọc được phần giữa của JWT: để 'khong-ro'
+    }
+  }
+  return 'khong-ro';
+}
 const TRANG = 1000;
 const SO_LAN_THU = 3;
 
@@ -163,6 +186,17 @@ async function main() {
   if (thieu.length) {
     console.error(`Thiếu biến môi trường: ${thieu.join(', ')}.`);
     process.exit(1);
+  }
+  const loai = loaiKhoa(khoa);
+  if (loai === 'cong-khai') {
+    console.error(
+      'SUPABASE_SERVICE_ROLE_KEY đang là khóa công khai (anon / publishable): khóa này không thấy tệp nào nên bản sao lưu sẽ rỗng. ' +
+        'Dán khóa service_role (Project Settings → API Keys → Legacy API keys) hoặc khóa sb_secret_.',
+    );
+    process.exit(1);
+  }
+  if (loai === 'khong-ro') {
+    console.warn('Cảnh báo: không nhận ra loại khóa SUPABASE_SERVICE_ROLE_KEY; nếu bản sao lưu rỗng bất thường, hãy kiểm lại khóa.');
   }
   const { createClient } = await import('@supabase/supabase-js');
   const client = createClient(url, khoa, { auth: { persistSession: false } });
