@@ -304,6 +304,13 @@ Cả ba đều nhạy cảm. File sao lưu chạy không in chúng ra nhật ký
 3. Chờ vài phút (ảnh nhiều thì lâu hơn), thấy dấu tích xanh ở cả hai việc
    (`sao-luu` và `sao-luu-anh`) là thành công.
 4. Chưa đặt secret thì việc tương ứng báo đỏ, nêu rõ tên secret còn thiếu.
+   - `sao-luu` báo `password authentication failed for user "postgres"`: sai
+     mật khẩu trong `SUPABASE_DB_URL` (để sót dấu `[ ]`, dùng nhầm mật khẩu
+     tài khoản Supabase, hoặc mật khẩu có ký tự đặc biệt). Đặt lại mật khẩu
+     database chỉ gồm chữ và số (trang web không dùng mật khẩu này), chờ 1–2
+     phút rồi đặt lại secret `SUPABASE_DB_URL`.
+   - `sao-luu-anh` báo khóa công khai: đã dán khóa `anon` / `publishable`;
+     phải dùng khóa `service_role` (hoặc `sb_secret_`).
 5. Job đỏ vì bất kỳ lý do nào thì GitHub gửi email cho chủ repo.
    (Nếu không thấy email, kiểm tra Settings → Notifications trong tài khoản
    GitHub.)

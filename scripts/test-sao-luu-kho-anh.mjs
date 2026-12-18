@@ -3,7 +3,7 @@
 import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { duongDanAnToan, duongDanDich, lietKeDeQuy, saoLuu } from './sao-luu-kho-anh.mjs';
+import { duongDanAnToan, duongDanDich, lietKeDeQuy, loaiKhoa, saoLuu } from './sao-luu-kho-anh.mjs';
 
 let failed = 0;
 function check(name, cond) {
@@ -25,6 +25,16 @@ try {
 }
 check('duongDanDich ném lỗi khi thoát ra ngoài', nem);
 check('duongDanDich nằm trong thư mục đích', duongDanDich('/tmp/dich', 'a/b.jpg').includes('b.jpg'));
+
+// Loại khóa: JWT giả (chỉ phần giữa có nghĩa) và khóa kiểu mới.
+const jwt = (payload) =>
+  `eyJhbGciOiJIUzI1NiJ9.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.chu-ky`;
+check('loaiKhoa: JWT service_role → service', loaiKhoa(jwt({ role: 'service_role', ref: 'x' })) === 'service');
+check('loaiKhoa: JWT anon → cong-khai', loaiKhoa(jwt({ role: 'anon', ref: 'x' })) === 'cong-khai');
+check('loaiKhoa: sb_secret_ → service', loaiKhoa('sb_secret_abc123') === 'service');
+check('loaiKhoa: sb_publishable_ → cong-khai', loaiKhoa('sb_publishable_abc123') === 'cong-khai');
+check('loaiKhoa: dán thừa khoảng trắng vẫn nhận ra', loaiKhoa(`  ${jwt({ role: 'anon' })}\n`) === 'cong-khai');
+check('loaiKhoa: chuỗi lạ → khong-ro', loaiKhoa('abc') === 'khong-ro' && loaiKhoa('a.b.c') === 'khong-ro');
 
 // Client giả: cây thư mục lồng nhau, thư mục "nhieu" có 2500 tệp để thử phân trang.
 const cay = {
