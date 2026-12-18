@@ -174,7 +174,7 @@ function PhotoSection({
             >
               <img src={photo.url} alt={photo.caption || ''} loading="lazy" className="w-full h-full object-cover" />
               {photo.caption && (
-                <span className="absolute inset-x-0 bottom-0 bg-black/55 text-white text-[10px] px-1.5 py-0.5 truncate text-left">
+                <span className="absolute inset-x-0 bottom-0 bg-black/55 text-white text-[10px] px-1.5 py-0.5 cat-ngang text-left">
                   {photo.caption}
                 </span>
               )}

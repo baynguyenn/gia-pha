@@ -51,6 +51,23 @@ const TAP_SLOP_TOUCH = 10;
 const MIN_SCALE = 0.16;
 const MAX_SCALE = 2.2;
 const clampScale = (v: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, v));
+// Nút "Chữ to": ô cây dùng cỡ chữ cố định (bố cục ô và bản in đã chốt), nên
+// thay vì đổi cỡ chữ thì phóng cả cây. Tên Đời 2 trở xuống gốc 11,5px; phóng
+// 125% thì hiện khoảng 14px trên mọi máy. Đây là mức tối thiểu mỗi lần căn lại
+// cây khi đang bật Chữ to; người dùng vẫn tự thu nhỏ được.
+const CHU_TO_FACTOR = 1.25;
+const CHU_TO_MIN_SCALE = 1.25;
+
+/**
+ * Vị trí x của khung nhìn để đặt một ô: vừa màn hình thì canh giữa; ô rộng hơn
+ * màn hình (ô Cụ Tổ trên điện thoại khi "Chữ to") thì canh mép trái, chừa 12px,
+ * để tên (viết từ trái) hiện đủ — phần bị khuất là huy hiệu bên phải.
+ */
+function xToShowCard(cardX: number, cardWidth: number, scale: number, vw: number): number {
+  const margin = 12;
+  if (cardWidth * scale > vw - margin * 2) return margin - cardX * scale;
+  return vw / 2 - (cardX + cardWidth / 2) * scale;
+}
 
 interface OrgChartCanvasProps {
   members: Member[];
@@ -171,6 +188,8 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
   );
 
   const [transform, setTransform] = useState({ x: 40, y: 30, scale: 1 });
+  // Trạng thái "Chữ to" mới nhất cho các hàm căn cây (không cần tạo lại hàm khi bật/tắt).
+  const chuToRef = useRef(chuTo);
   const scaleClass = (vw: number) => (vw < 640 ? 'phone' : vw < 1024 ? 'tablet' : 'pc');
   const savedScale = (vw: number): number | null => {
     try {
@@ -240,9 +259,9 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
 
       // Center horizontally on the root card (first card) at comfortable top offset
       const rootCard = customLayout.cards[0];
-      const targetScale = savedScale(vw) ?? (vw < 640 ? 0.9 : 1.0);
-      const rootCenterX = rootCard.x + rootCard.width / 2;
-      const nextX = vw / 2 - rootCenterX * targetScale;
+      const baseScale = savedScale(vw) ?? (vw < 640 ? 0.9 : 1.0);
+      const targetScale = chuToRef.current ? Math.max(baseScale, CHU_TO_MIN_SCALE) : baseScale;
+      const nextX = xToShowCard(rootCard.x, rootCard.width, targetScale, vw);
       // Chừa chỗ cho dải "Đang xem riêng nhánh" / "Đang nối" (top 72px) khi có.
       const nextY = focusedRootId || connectingSource ? 76 : 24;
       setTransform({ x: nextX, y: nextY, scale: targetScale });
@@ -345,12 +364,12 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
     const el = containerRef.current;
     const vw = el?.clientWidth || viewportSize.width;
     const vh = el?.clientHeight || viewportSize.height;
-    const cx = positioned.x + positioned.width / 2;
     const cy = positioned.y + positioned.height / 2;
     setTransform((prev) => {
-      const targetScale = Math.max(prev.scale, vw < 640 ? 1.2 : 1.1);
+      const minFocus = (vw < 640 ? 1.2 : 1.1) * (chuToRef.current ? CHU_TO_FACTOR : 1);
+      const targetScale = clampScale(Math.max(prev.scale, minFocus));
       return {
-        x: vw / 2 - cx * targetScale,
+        x: xToShowCard(positioned.x, positioned.width, targetScale, vw),
         y: vh / 2 - cy * targetScale,
         scale: targetScale,
       };
@@ -650,13 +669,54 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
     });
   };
 
-  // Nút "Chữ to": ô cây dùng cỡ chữ cố định (bố cục ô đã chốt), nên bật chữ
-  // to thì phóng cả cây thêm 1/4, tắt thì thu lại đúng mức đó.
-  const chuToRef = useRef(chuTo);
+  // Phóng/thu giữ nguyên góc trên-trái của ô gần giữa màn hình nhất: ô nở ra
+  // về bên phải và xuống dưới, tên (viết từ trái) không bị đẩy ra ngoài mép
+  // trái như khi phóng quanh tâm màn hình.
+  const zoomKeepingCardCorner = (factor: number) => {
+    const el = containerRef.current;
+    const vw = el?.clientWidth || viewportSize.width;
+    const vh = el?.clientHeight || viewportSize.height;
+    setTransform((prev) => {
+      let ax = vw / 2;
+      let ay = vh / 2;
+      let best = Infinity;
+      for (const c of layout.cards) {
+        const left = prev.x + c.x * prev.scale;
+        const top = prev.y + c.y * prev.scale;
+        const w = c.width * prev.scale;
+        const h = c.height * prev.scale;
+        if (left > vw || top > vh || left + w < 0 || top + h < 0) continue;
+        const d = Math.hypot(left + w / 2 - vw / 2, top + h / 2 - vh / 2);
+        if (d < best) {
+          best = d;
+          ax = Math.min(Math.max(left, 0), vw);
+          ay = Math.min(Math.max(top, 0), vh);
+        }
+      }
+      const nextScale = clampScale(prev.scale * factor);
+      const worldX = (ax - prev.x) / prev.scale;
+      const worldY = (ay - prev.y) / prev.scale;
+      return { scale: nextScale, x: ax - worldX * nextScale, y: ay - worldY * nextScale };
+    });
+  };
+
+  // Bật "Chữ to": phóng cây thêm 1/4 nhưng ít nhất tới CHU_TO_MIN_SCALE (điện
+  // thoại mặc định 90% nên chỉ nhân 1/4 thì tên vẫn dưới 13px). Tắt: trả về
+  // mức trước khi bật, tính cả phần người dùng tự phóng/thu trong lúc bật.
+  const chuToOnRef = useRef<{ before: number; after: number } | null>(null);
   useEffect(() => {
     if (chuToRef.current === chuTo) return;
     chuToRef.current = chuTo;
-    zoomBy(chuTo ? 1.25 : 0.8);
+    if (chuTo) {
+      const before = transform.scale;
+      const after = clampScale(Math.max(before * CHU_TO_FACTOR, CHU_TO_MIN_SCALE));
+      chuToOnRef.current = { before, after };
+      zoomKeepingCardCorner(after / before);
+    } else {
+      const on = chuToOnRef.current;
+      chuToOnRef.current = null;
+      zoomKeepingCardCorner(on ? on.before / on.after : 1 / CHU_TO_FACTOR);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chuTo]);
 
@@ -695,7 +755,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
       {focusedRootMember && (
         <div className="absolute top-[72px] left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 bg-amber-950/95 text-amber-50 px-4 py-2 rounded-full shadow-lg border border-amber-400/50 text-xs sm:text-sm max-w-[92vw]">
           <GitBranch className="w-4 h-4 text-amber-300 shrink-0" />
-          <span className="truncate">
+          <span className="cat-ngang">
             Đang xem riêng nhánh: <strong className="text-amber-200">{focusedRootMember.ho_ten}</strong> (Đời{' '}
             {focusedRootMember.doi})
           </span>
@@ -713,7 +773,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
       {editableMode && connectingSource && (
         <div className="absolute top-[72px] left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 bg-red-900 text-white px-4 py-2 rounded-full shadow-xl border-2 border-amber-300 text-xs sm:text-sm max-w-[94vw] animate-pulse">
           <Link2 className="w-4 h-4 text-amber-300 shrink-0" />
-          <span className="truncate">
+          <span className="cat-ngang">
             Đang chọn nhánh nối cho <strong>{connectingSource.ho_ten}</strong> (
             {connectingSource.vai_tro === 'vo_dau' ? 'chạm vào thẻ chồng màu đỏ' : 'chạm vào thẻ bố màu đỏ'})
           </span>
@@ -900,11 +960,11 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
               <div className="px-6 pt-3 text-amber-950">
                 <div className="flex items-center gap-2 text-lg font-bold leading-7 whitespace-nowrap overflow-hidden">
                   <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0" />
-                  <span className="truncate">
+                  <span className="cat-ngang">
                     Chưa nối vào cây — {layout.unlinkedArea.peopleCount} người
                   </span>
                 </div>
-                <div className="text-xs leading-4 text-amber-900/90 truncate">
+                <div className="text-xs leading-4 text-amber-900/90 cat-ngang">
                   Chưa rõ bố hoặc chồng trong dữ liệu nên tạm xếp ở đây (kèm vợ, con cháu).
                 </div>
               </div>
@@ -1062,7 +1122,7 @@ function LifeAndAltName({ member }: { member: Member }) {
   const alt = (member.ten_khac ?? '').trim();
   if (!life && !alt) return null;
   return (
-    <span className="truncate" title={[life, alt].filter(Boolean).join(' · ')}>
+    <span className="cat-ngang" title={[life, alt].filter(Boolean).join(' · ')}>
       {life}
       {life && alt ? ' · ' : ''}
       {alt && <i>{alt}</i>}
@@ -1079,10 +1139,27 @@ function XacNhanBadge({ member }: { member: Member }) {
       className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full text-[9px] font-extrabold leading-none shrink-0 bg-emerald-600 text-white"
       title={`Đã xác nhận — ${confirmerLabel(member)}${member.xac_nhan_luc ? ` lúc ${new Date(member.xac_nhan_luc).toLocaleString('vi-VN')}` : ''}`}
       data-xac-nhan-canh-ten="true"
+      aria-hidden="true"
     >
       ✓
     </span>
   );
+}
+
+/**
+ * Phần trình đọc màn hình đọc thêm ở cuối mỗi dòng người trong ô cây: đời,
+ * đã mất, ngày giỗ, đã xác nhận. Pill "Giỗ", huy hiệu M/✿/★/? và dấu ✓ nhìn
+ * thấy thì ẩn khỏi trình đọc (aria-hidden) để không đọc lặp hay đọc ký hiệu khó
+ * hiểu. Tên nút lấy từ chữ hiện trên dòng chứ không dùng aria-label, nên luôn
+ * chứa đúng chữ nhìn thấy (WCAG 2.5.3 — nói "bấm Nguyễn Văn A" là trúng).
+ */
+function PersonRowSrInfo({ p, extra }: { p: Member; extra?: string }) {
+  const parts = [`Đời ${p.doi}`];
+  if (p.trang_thai === 'da_mat') parts.push('đã mất');
+  if (p.ngay_gio_am) parts.push(`giỗ ${p.ngay_gio_am} âm lịch`);
+  if (p.xac_nhan === 'da_xac_nhan') parts.push('đã xác nhận');
+  if (extra) parts.push(extra);
+  return <span className="sr-only">, {parts.join(', ')}</span>;
 }
 
 interface OrgMemberCardProps {
@@ -1204,16 +1281,14 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
     const ocrFlag = hasOcrWarningText(member.ghi_chu);
 
     // Mỗi dòng người trong ô (chồng, vợ, con gái gộp ô) là một nút: Tab tới
-    // được, Enter/Space mở chi tiết, trình đọc màn hình đọc tên và đời.
+    // được, Enter/Space mở chi tiết. Tên nút lấy từ chữ trên dòng cộng phần
+    // PersonRowSrInfo ở cuối dòng (đời, đã mất, giỗ) — không dùng aria-label.
     const personRowA11y = (p: Member) =>
       editableMode
         ? {}
         : {
             role: 'button' as const,
             tabIndex: 0,
-            'aria-label': `${p.ho_ten}, Đời ${p.doi}${p.trang_thai === 'da_mat' ? ', đã mất' : ''}${
-              p.ngay_gio_am ? `, giỗ ${p.ngay_gio_am} âm lịch` : ''
-            }`,
             onKeyDown: (e: React.KeyboardEvent) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
@@ -1295,7 +1370,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
         <div
           className={`flex items-center justify-between px-2 py-1 ${card.isFounder ? '' : 'rounded-t-[10px]'} text-[10px] font-semibold ${roleTheme.topBar}`}
         >
-          <span className="truncate">
+          <span className="cat-ngang">
             Đời {member.doi} •{' '}
             {card.isFounder
               ? 'CỤ TỔ'
@@ -1373,7 +1448,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                       <div className="flex items-center justify-between gap-1 text-[10px] text-stone-600">
                         <LifeAndAltName member={member} />
                         {(member.hoc_vi || member.hoc_ham) && (
-                          <span className="px-1 py-0.2 bg-amber-100 text-amber-900 border border-amber-300 rounded text-[9px] font-semibold truncate max-w-[70px]">
+                          <span className="px-1 py-0.2 bg-amber-100 text-amber-900 border border-amber-300 rounded text-[9px] font-semibold cat-ngang max-w-[70px]">
                             {member.hoc_ham || member.hoc_vi}
                           </span>
                         )}
@@ -1383,7 +1458,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                 {/* Chuẩn hiển thị chung cả app (anh chốt 11/12, lấy dòng vợ
                     một dòng vợ làm chuẩn): cột phải xếp dọc — pill ngày giỗ
                     bên trên, huy hiệu ký hiệu (M / hoa / sao / ?) bên dưới. */}
-                <div className="flex flex-col items-end gap-0.5 shrink-0">
+                <div className="flex flex-col items-end gap-0.5 shrink-0" aria-hidden="true">
                   {member.trang_thai === 'da_mat' && member.ngay_gio_am && (
                     <span
                       className="px-1 rounded bg-black/20 text-[9px] text-stone-700"
@@ -1396,6 +1471,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                 </div>
               </div>
             </div>
+            <PersonRowSrInfo p={member} />
           </div>
 
           {/* Con gái thứ hai gộp chung ô (Vr3): dòng xanh bấm mở chi tiết riêng */}
@@ -1421,18 +1497,19 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                       style={{ fontSize: fitNameFontSize(d.ho_ten, CARD_WIDTH - 24 - (avatarUrls?.get(d.id) ? AVATAR_WIFE_PX + 6 : 0) - (d.trang_thai === 'da_mat' && d.ngay_gio_am ? 58 : 0), 11) }}
                       title={d.ho_ten}>{d.ho_ten}</div>
                     {d.trang_thai === 'da_mat' && d.ngay_gio_am && (
-                      <span className="px-1 rounded bg-black/20 text-[9px] text-stone-700 shrink-0" title={`Đã mất • Giỗ ÂL: ${d.ngay_gio_am}`}>Giỗ {d.ngay_gio_am}</span>
+                      <span className="px-1 rounded bg-black/20 text-[9px] text-stone-700 shrink-0" title={`Đã mất • Giỗ ÂL: ${d.ngay_gio_am}`} aria-hidden="true">Giỗ {d.ngay_gio_am}</span>
                     )}
                     <XacNhanBadge member={d} />
                     {pendingTargetIds.has(d.id) && <span className="w-2 h-2 rounded-full bg-amber-400 inline-block shrink-0" title="Đang có đề xuất chờ duyệt" />}
                   </div>
                   <div className="flex items-center justify-between gap-1 text-[10px] text-stone-600">
                     <LifeAndAltName member={d} />
-                    <span className="flex items-center gap-1 shrink-0 ml-auto">
+                    <span className="flex items-center gap-1 shrink-0 ml-auto" aria-hidden="true">
                       <SymbolBadges symbols={getPersonSymbols(d, eldestSonIds, directGrandsonIds)} />
                     </span>
                   </div>
                 </div>
+                <PersonRowSrInfo p={d} />
               </div>
           ))}
 
@@ -1495,14 +1572,17 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                       ngày giỗ. Huy hiệu ký hiệu (hoa/M/?) xuống dòng dưới — để
                       dòng tên vợ có trọn chiều rộng, không bị cắt "…". */}
                   {compactWife && (
-                    <SymbolBadges
-                      symbols={getPersonSymbols(wife, eldestSonIds, directGrandsonIds)}
-                    />
+                    <span className="inline-flex shrink-0" aria-hidden="true">
+                      <SymbolBadges
+                        symbols={getPersonSymbols(wife, eldestSonIds, directGrandsonIds)}
+                      />
+                    </span>
                   )}
                   {wife.trang_thai === 'da_mat' && wife.ngay_gio_am && (
                     <span
                       className="px-1 rounded bg-black/20 text-[9px] text-stone-700 shrink-0"
                       title={`Đã mất • Giỗ ÂL: ${wife.ngay_gio_am}`}
+                      aria-hidden="true"
                     >
                       Giỗ {wife.ngay_gio_am}
                     </span>
@@ -1518,6 +1598,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                     <span
                       className="text-amber-500 font-bold text-[10px] shrink-0"
                       title="Cần kiểm tra"
+                      aria-hidden="true"
                     >
                       ⚠
                     </span>
@@ -1573,7 +1654,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                 {!compactWife && (
                   <div className="flex items-center justify-between gap-1 text-[10px] text-stone-600">
                     <LifeAndAltName member={wife} />
-                    <span className="flex items-center gap-1 shrink-0 ml-auto">
+                    <span className="flex items-center gap-1 shrink-0 ml-auto" aria-hidden="true">
                       <SymbolBadges
                         symbols={getPersonSymbols(wife, eldestSonIds, directGrandsonIds)}
                       />
@@ -1581,6 +1662,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                   </div>
                 )}
                 </div>
+                <PersonRowSrInfo p={wife} extra={wifeWarning ? 'cần kiểm tra' : undefined} />
               </div>
             );
           })}
@@ -1693,9 +1775,16 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                 ? `Mở nhánh này (${card.descendantCount} con cháu, kể cả dâu)`
                 : `Thu gọn nhánh này (${card.childrenCount} con)`
             }
+            // Tên đọc bắt đầu bằng đúng chữ trên nút (người điều khiển bằng giọng nói đọc theo chữ thấy).
+            aria-label={
+              card.isCollapsed
+                ? `Mở ${card.descendantCount} người, nhánh ${member.ho_ten} (con cháu, kể cả dâu)`
+                : `Thu nhánh ${member.ho_ten} (${card.childrenCount} con)`
+            }
             aria-expanded={!card.isCollapsed}
           >
-            {card.isCollapsed ? `+${card.descendantCount}` : `−${card.childrenCount}`}
+            {/* Chữ thay cho "+29" / "−2": người lớn tuổi đọc là hiểu, không cần đoán dấu. */}
+            {card.isCollapsed ? `Mở ${card.descendantCount} người` : 'Thu nhánh'}
           </button>
         )}
       </div>

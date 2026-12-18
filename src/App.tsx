@@ -470,11 +470,11 @@ export function App() {
                 className="w-full px-3.5 py-2 text-left hover:bg-amber-50 flex items-center justify-between gap-2 cursor-pointer"
               >
                 <div className="min-w-0">
-                  <div className="font-bold text-xs text-stone-900 truncate">
+                  <div className="font-bold text-xs text-stone-900 cat-ngang">
                     {m.ho_ten}
                     {m.ten_khac && <span className="font-normal italic text-stone-600"> ({m.ten_khac})</span>}
                   </div>
-                  <div className="text-[11px] text-stone-500 truncate">
+                  <div className="text-[11px] text-stone-500 cat-ngang">
                     Đời {m.doi}
                     {m.nam_sinh ? ` • Sinh: ${m.nam_sinh}` : ''}
                     {m.ngay_gio_am ? ` • Giỗ: ${m.ngay_gio_am} (âm lịch)` : ''}
@@ -734,8 +734,10 @@ export function App() {
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                {/* Tên dài: điện thoại cho xuống 2 dòng thay vì cắt mất "NGUYỄN VĂN". */}
-                <h1 className="font-extrabold text-xs min-[400px]:text-sm sm:text-lg leading-snug sm:leading-normal tracking-tight text-amber-100 text-balance line-clamp-2 sm:line-clamp-1">
+                {/* Tên dài: điện thoại cho xuống 2 dòng thay vì cắt mất "NGUYỄN VĂN".
+                    line-clamp phải cắt cả chiều dọc nên chừa 0,3em phía trên (bù
+                    bằng lề âm, bố cục không đổi) cho dấu ngã của chữ Ễ, Ẫ. */}
+                <h1 className="font-extrabold text-xs min-[400px]:text-sm sm:text-lg leading-snug sm:leading-normal tracking-tight text-amber-100 text-balance line-clamp-2 sm:line-clamp-1 pt-[0.3em] -mt-[0.3em]">
                   {SITE_TITLE}
                 </h1>
                 {/* Realtime Connection Pill */}
@@ -771,7 +773,7 @@ export function App() {
                 </span>
               </div>
               {!headerCollapsed && (
-                <p className="text-[11px] text-amber-200/80 truncate">
+                <p className="text-[11px] text-amber-200/80 cat-ngang">
                   Tổng {store.members.length} người • {generationsList.length} đời • Còn sống{' '}
                   {summaryCounts.alive} • Đã mất {summaryCounts.deceased} • Liệt sỹ{' '}
                   {summaryCounts.martyrs}
@@ -893,13 +895,10 @@ export function App() {
           )}
 
           {/* Search: màn rộng trong header; điện thoại chuyển ra ngoài
-              header, cạnh nút "Hướng dẫn hiển thị" (không trùng hai ô). */}
-          {renderSearchBox(
-            'header',
-            `relative flex-1 max-w-md min-w-[180px] order-3 w-full lg:w-auto ${
-              headerCollapsed ? 'hidden' : 'hidden lg:block'
-            }`,
-          )}
+              header, cạnh nút "Hướng dẫn hiển thị" (không trùng hai ô).
+              Màn rộng luôn hiện ô tìm, kể cả khi phần đầu thu gọn (mặc định):
+              thanh tìm của điện thoại bị ẩn ở màn rộng nên không còn chỗ tìm. */}
+          {renderSearchBox('header', 'relative flex-1 max-w-md min-w-[180px] order-3 w-full lg:w-auto hidden lg:block')}
 
           {/* Action Buttons & 3-Tier Role Controls */}
           <div
@@ -1200,6 +1199,10 @@ export function App() {
         )}
       </header>
 
+      {/* Vùng <main>: mọi thứ dưới phần đầu (thanh lọc, nhắc giỗ, cây hoặc thẻ
+          Sửa & Nối nhánh) để trình đọc màn hình nhảy thẳng tới nội dung chính.
+          Bảng chi tiết và các hộp thoại nằm ngoài (chúng tự có vai trò dialog). */}
+      <main className="flex-1 min-h-0 flex flex-col">
       {store.role === 'admin' && store.isSupabaseConfigured && <AdminSystemBanner />}
 
       {/* Collapsible Filter Bar (for Guest, Member, Admin on Org Chart) */}
@@ -1372,7 +1375,7 @@ export function App() {
                   onClick={() => setGioListOpen((v) => !v)}
                   aria-expanded={gioListOpen}
                   aria-label={gioListOpen ? 'Thu lại danh sách giỗ' : `Xem cả ${upcomingGio.length} giỗ sắp tới`}
-                  className="shrink-0 px-2 py-1.5 rounded-lg bg-amber-200/70 font-bold text-amber-950 inline-flex items-center gap-0.5 cursor-pointer"
+                  className="shrink-0 min-h-11 px-2.5 rounded-lg bg-amber-200/70 font-bold text-amber-950 inline-flex items-center gap-0.5 cursor-pointer"
                 >
                   +{upcomingGio.length - 1}
                   {gioListOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -1382,9 +1385,9 @@ export function App() {
                 type="button"
                 aria-label="Ẩn nhắc giỗ hôm nay"
                 onClick={dismissGioBanner}
-                className="shrink-0 p-1 rounded-lg hover:bg-amber-200 text-amber-900 cursor-pointer"
+                className="shrink-0 w-11 h-11 inline-flex items-center justify-center rounded-lg hover:bg-amber-200 text-amber-900 cursor-pointer"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-5 h-5" />
               </button>
             </div>
             {gioListOpen && (
@@ -1421,7 +1424,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setGioListOpen(false)}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-amber-200/70 hover:bg-amber-200 text-xs font-bold text-amber-950 cursor-pointer"
+                  className="w-full min-h-11 px-2.5 py-2 rounded-lg bg-amber-200/70 hover:bg-amber-200 text-xs font-bold text-amber-950 cursor-pointer"
                 >
                   Thu lại
                 </button>
@@ -1451,7 +1454,7 @@ export function App() {
                     setLunarTab('ngay-cung');
                     setLunarModalOpen(true);
                   }}
-                  className="shrink-0 order-last px-2 py-0.5 lg:text-[11px] rounded-lg bg-amber-50 border border-dashed border-amber-500 hover:bg-white font-semibold text-amber-950 whitespace-nowrap cursor-pointer"
+                  className="shrink-0 order-last px-2 py-1 lg:text-[11px] rounded-lg bg-amber-50 border border-dashed border-amber-500 hover:bg-white font-semibold text-amber-950 whitespace-nowrap cursor-pointer"
                   title="Xem các ngày cúng trong năm và văn khấn"
                 >
                   <Calendar className="w-3 h-3 inline -mt-0.5 mr-1" />
@@ -1463,7 +1466,7 @@ export function App() {
                   key={item.member.id}
                   type="button"
                   onClick={() => jumpAndFocusMember(item.member, true)}
-                  className="shrink-0 px-2 py-0.5 lg:text-[11px] rounded-lg bg-white border border-amber-300 hover:bg-amber-50 font-semibold text-amber-950 whitespace-nowrap cursor-pointer"
+                  className="shrink-0 px-2 py-1 lg:text-[11px] rounded-lg bg-white border border-amber-300 hover:bg-amber-50 font-semibold text-amber-950 whitespace-nowrap cursor-pointer"
                   title={`Giỗ ${item.lunarText} Âm lịch (${item.solarDate.getDate()}/${item.solarDate.getMonth() + 1}/${item.solarDate.getFullYear()} Dương lịch)`}
                 >
                   {item.member.ho_ten} • Giỗ {item.lunarText} ÂL (
@@ -1475,10 +1478,11 @@ export function App() {
             <button
               type="button"
               aria-label="Ẩn nhắc giỗ hôm nay"
+              title="Ẩn nhắc giỗ hôm nay"
               onClick={dismissGioBanner}
-              className="shrink-0 p-1 rounded-lg hover:bg-amber-200 text-amber-900 cursor-pointer"
+              className="shrink-0 p-2 rounded-lg hover:bg-amber-200 text-amber-900 cursor-pointer"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -1576,6 +1580,7 @@ export function App() {
         />
       )}
       </ErrorBoundary>
+      </main>
 
       {/* Side Drawer / Bottom Sheet for Member Details */}
       <MemberDetailDrawer

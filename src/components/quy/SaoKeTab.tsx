@@ -278,7 +278,7 @@ export function SaoKeTab({
                         />
                       </td>
                       <td className="px-2 py-1.5 max-w-56">
-                        <div className="text-xs text-stone-500 truncate" title={h.g.dong.raw}>
+                        <div className="text-xs text-stone-500 cat-ngang" title={h.g.dong.raw}>
                           {h.g.dong.stt}. {h.g.dong.raw}
                         </div>
                         {h.g.daGhi && <div className="text-xs font-bold text-stone-700">Đã ghi rồi</div>}

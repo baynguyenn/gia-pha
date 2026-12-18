@@ -789,10 +789,10 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                     onClick={() => jumpToWarningOnTree(w)}
                     className="min-w-0 flex-1 cursor-pointer hover:text-red-800"
                   >
-                    <div className="font-bold truncate">
+                    <div className="font-bold cat-ngang">
                       [Đời {w.doi}] {w.memberName} ({w.memberId})
                     </div>
-                    <div className="text-[11px] text-stone-600 truncate">{w.message}</div>
+                    <div className="text-[11px] text-stone-600 cat-ngang">{w.message}</div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     {w.category === 'generation_mismatch' && (

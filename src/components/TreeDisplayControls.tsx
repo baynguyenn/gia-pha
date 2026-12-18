@@ -44,9 +44,9 @@ export const TreeDisplayControls: React.FC<TreeDisplayControlsProps> = ({
 
   const legendText = onHeader ? 'text-amber-50' : '';
   const dot = onHeader ? 'text-amber-300/50' : 'text-stone-300';
-  // Màn cảm ứng (pointer: coarse): nút cao tối thiểu 36px cho dễ chạm.
+  // Chuột: nút cao tối thiểu 28px; màn cảm ứng (pointer: coarse): 44px cho dễ chạm.
   const btnBase =
-    'px-2 py-0.5 pointer-coarse:px-3 pointer-coarse:min-h-9 rounded-md font-medium transition cursor-pointer whitespace-nowrap';
+    'px-2 py-0.5 min-h-7 pointer-coarse:px-3 pointer-coarse:min-h-11 rounded-md font-medium transition cursor-pointer whitespace-nowrap';
   const btnPrimary = onHeader
     ? 'bg-amber-400 hover:bg-amber-300 text-amber-950 font-bold'
     : 'bg-red-50 hover:bg-red-100 text-red-900 border border-red-200';

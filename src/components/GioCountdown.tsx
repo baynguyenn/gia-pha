@@ -47,14 +47,15 @@ export function GioCountdown({ item, onVanKhan, onView, compact = false }: Props
       <div className="flex items-center gap-2.5 min-w-0" data-testid="gio-countdown">
         {badge}
         <button type="button" onClick={onView} className="min-w-0 flex-1 text-left cursor-pointer">
-          <span className="block text-sm font-bold text-amber-950 truncate">{item.member.ho_ten}</span>
-          <span className="block text-[11px] text-amber-900 truncate">{dateText}</span>
+          <span className="block text-sm font-bold text-amber-950 cat-ngang">{item.member.ho_ten}</span>
+          {/* Ngày giỗ cho xuống hàng thay vì cắt: máy hẹp (360px) vẫn đọc đủ năm. */}
+          <span className="block text-[11px] leading-snug text-amber-900">{dateText}</span>
         </button>
         <button
           type="button"
           onClick={onVanKhan}
           aria-label={`Văn khấn giỗ ${item.member.ho_ten}`}
-          className="shrink-0 p-2 rounded-lg bg-white border border-amber-300 text-red-900 cursor-pointer"
+          className="shrink-0 w-11 h-11 inline-flex items-center justify-center rounded-lg bg-white border border-amber-300 text-red-900 cursor-pointer"
         >
           <BookOpen className="w-4 h-4" />
         </button>
@@ -70,7 +71,7 @@ export function GioCountdown({ item, onVanKhan, onView, compact = false }: Props
       {badge}
       <div className="min-w-0">
         <div className="text-[11px] font-semibold uppercase tracking-wide text-amber-800">Giỗ gần nhất</div>
-        <div className="text-base font-bold text-amber-950 truncate max-w-[18rem]">{item.member.ho_ten}</div>
+        <div className="text-base font-bold text-amber-950 cat-ngang max-w-[18rem]">{item.member.ho_ten}</div>
         <div className="text-xs text-amber-900">{dateText}</div>
       </div>
       <div className="flex flex-col gap-1 shrink-0">
