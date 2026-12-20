@@ -20,7 +20,7 @@ thử**: dữ liệu chỉ lưu trong trình duyệt, không có Quỹ họ.
 
 | Bảng | Nội dung |
 |---|---|
-| `members` | Người trên cây: 26 cột dữ liệu (như tệp CSV) và các cột xác nhận, phiên bản |
+| `members` | Người trên cây: 27 cột dữ liệu (như tệp CSV) và các cột xác nhận, phiên bản |
 | `pending_requests` | Đề xuất sửa, thêm người đang chờ duyệt |
 | `member_changes` | Nhật ký sửa: mỗi ô đổi một dòng, do trigger ghi, app chỉ đọc |
 | `member_confirmations` | Các lượt xác nhận "Đúng / Sai" |
@@ -36,6 +36,7 @@ thử**: dữ liệu chỉ lưu trong trình duyệt, không có Quỹ họ.
 | `family_news` | Tin hiếu hỷ: loại (`hieu`, `cuoi`, `sinh`, `do_dat`, `khac`), tiêu đề, nội dung, người trên cây, ngày, thời gian, địa điểm, `trang_thai` `da_duyet` hoặc `cho_duyet`, người đăng (tên, mã tài khoản, mã người trên cây), người duyệt. Chỉ cấp quyền đọc (RLS `fn_read`: tin đã duyệt cho mọi người đã duyệt; tin chờ cho Admin, người gửi, trưởng chi khi người được nói tới hoặc người gửi thuộc chi); ghi qua `save_family_news()`, `approve_family_news()`, `delete_family_news()` |
 | `event_rsvp`, `event_tasks` | Chuẩn bị sự kiện: mỗi dòng báo số người (tên nhà, người lớn, trẻ em 0–500, ghi chú; `user_id` có giá trị khi tự báo, mỗi tài khoản một dòng mỗi sự kiện; `null` khi Admin, trưởng chi ghi hộ) và việc cần làm (thứ tự, việc, người phụ trách, ghi chú, đã xong). Mọi người đã duyệt đọc; ghi qua các hàm mục 5.14 |
 | `clan_rules` | Tộc ước: mỗi lần lưu thêm một dòng (nội dung tối đa 20.000 ký tự, dòng "thông qua" 300 ký tự, giữ 30 bản). Bật RLS, không cấp quyền bảng: đọc qua `clan_rules()` (mọi người đã duyệt), Admin ghi qua `save_clan_rules()`, xem bản cũ qua `clan_rules_versions()` |
+| `memorial_incense` | Thắp hương tưởng niệm: mỗi nén một dòng (người đã mất, ngày theo giờ Việt Nam, lời tưởng nhớ tối đa 200 ký tự, người thắp), khóa `(member_id, boi_uid, ngay)` = mỗi tài khoản một nén cho mỗi người mỗi ngày. Bật RLS, không cấp quyền bảng: đọc qua `memorial_incense()` (mọi người đã duyệt: tổng số nén, số nén hôm nay, 30 lời mới nhất, cờ xóa được), ghi qua `light_incense()`, `clear_incense_message()` |
 | `backup_log` | Kết quả các lần sao lưu tự động (`database` hoặc `anh`, `ok` hoặc `loi`, dung lượng, ghi chú), giữ 100 dòng mỗi loại. Bật RLS, không cấp quyền cho ai: workflow ghi qua `record_backup()` (chỉ khóa service hoặc SQL Editor), Admin đọc qua `system_status()` |
 | `client_errors` | Lỗi giao diện trên máy người dùng: ghi qua `log_client_error()` (đã đăng nhập, tối đa 30 dòng/người/ngày, 5000 dòng cả bảng, tự xóa sau 90 ngày, bỏ phần `?…#…` của địa chỉ); chỉ Admin đọc, xóa |
 | `quy_*` | Sổ quỹ họ (tệp 101), xem [QUY-HO.md](QUY-HO.md) |
@@ -227,7 +228,7 @@ bảng) và `members.id_bo_de` (bố hoặc mẹ đẻ trên cây, chỉ cho `nu
 trong `SymbolBadges.tsx`, bản in ảnh thêm "• Thừa tự" sau "Thứ Y"), dòng
 "Bố đẻ" và "Con đẻ đã làm con … nhà khác" trong bảng chi tiết (`conDaChoDi`),
 câu "Con thừa tự của ông X… Con đẻ của ông Z" trong Sách gia phả. Hai bản
-poster 120×240 cm chưa ghi nhãn này (giữ nguyên bố cục đã canh khổ).
+poster 120×240 cm ghi nhãn nhỏ khi đủ chỗ (xem đoạn Vợ kế, vợ lẽ dưới đây).
 
 - Phạm vi chi (`branch_member_ids`) đi theo `id_bo` như cũ, không theo
   `id_bo_de`: trưởng chi ghi được bố đẻ ở chi khác cho người trong chi mình.
@@ -243,6 +244,44 @@ poster 120×240 cm chưa ghi nhãn này (giữ nguyên bố cục đã canh kh�
 - Ô nhập: `LoaiConFields.tsx` (chọn loại con, lọc và chọn bố đẻ) trong form đề
   xuất (thêm con, sửa người có bố) và form sửa trực tiếp; bảng sửa nhiều người
   có hai cột riêng. CSV/JSON cũ thiếu hai cột thì màn nhập giữ giá trị đang có.
+
+**Vợ kế, vợ lẽ** (database 20261226; `chuanLoaiVo`, `LOAI_VO_INFO` trong
+`src/utils/nhieuVo.ts`): cột `members.loai_vo` (`''` vợ cả hoặc chưa rõ, `ke`
+vợ kế, `le` vợ lẽ; check ở bảng), chỉ cho `vo_dau`. `save_members` đọc cột chỉ
+khi bản ghi có khóa `loai_vo` (app cũ giữ nguyên) và kiểm R10: giá trị hợp lệ,
+người không phải vợ/con dâu không ghi loại vợ; `dataRules.mjs` kiểm giống thế.
+Số ①②③ (`soNhieuVo`) vẫn theo `thu_tu` của các bà. `hangMe` xếp các bà không
+phải vợ lẽ trước (giữ thứ tự), vợ lẽ sau, nên con trưởng là con trai lớn nhất
+của bà vợ chính có con trai; không bà vợ chính nào có con trai thì sang con vợ
+lẽ. Nhãn `LoaiVoChip` (viền đứt, như `LoaiConChip`) trên dòng bà vợ ở thẻ cây
+và bảng chi tiết; Sách gia phả thêm "(vợ lẽ)". Ô nhập: form sửa trực tiếp, form
+đề xuất (thêm vợ, sửa bà vợ), cột `loai_vo` trong bảng sửa nhiều người, CSV 27
+cột (tệp 23/24/26 cột nhập được, màn nhập giữ giá trị đang có).
+
+Poster 120×240 cm (`nhanLoaiPoster`, `xepNhanPoster`, `datNhanPoster`,
+`vePosterNhan` trong `posterDraw.ts`, dùng chung cho `drawPoster` và
+`drawRowPoster`): mỗi người có loại con / loại vợ được một nhãn chữ nhỏ viền
+đứt ("thừa tự", "con nuôi", "con riêng", "vợ kế", "vợ lẽ", cỡ chữ bằng nửa dòng,
+không dưới 2,6 mm). Đặt ở dòng đầu tiên của người đó còn chỗ: đủ chỗ bên phải
+thì chữ giữ giữa ô; không đủ thì dịch chữ sang trái cho chữ + nhãn cân giữa ô
+(dòng có số ①②③ thì chỉ dùng chỗ bên phải). Không dòng nào vừa thì nhãn thành
+dòng riêng ngay dưới người đó nếu ô còn trống theo chiều dọc (ô hàng ngang cao
+bằng nhau nên ô ít chữ thường còn chỗ; poster theo cành chỉ ở người cuối của
+ô khối để không đẩy chữ qua vạch ngăn). Không còn chỗ thì bỏ nhãn: bố cục đã
+canh khổ không đổi, `kiem-pha-do.mjs` vẫn đạt.
+
+**Thắp hương tưởng niệm** (database 20261226; `src/utils/thapHuong.ts`,
+`src/lib/thapHuong.ts`, `src/components/ThapHuongSection.tsx` trong bảng chi
+tiết người đã mất): bảng `memorial_incense`. `light_incense(member, lời)`:
+tài khoản đã duyệt, không phải tài khoản dùng chung; chỉ người `da_mat` có trên
+cây; ngày tính theo giờ Việt Nam (`incense_today()` = UTC + 7 giờ); đã thắp
+hôm nay thì chỉ sửa lời (lời trống giữ lời cũ); tối đa 100 nén một tài khoản
+một ngày; lời gọn khoảng trắng, tối đa 200 ký tự. `clear_incense_message(id)`:
+người viết, Admin, trưởng chi khi người đã mất thuộc chi mình; chỉ xóa lời,
+nén vẫn tính. Ba hàm đều trả `{tong, hom_nay, da_thap, loi_cua_toi, loi[]}`.
+Bản chạy thử lưu trong `localStorage` (`gia-pha-thap-huong-v1`) với cùng quy
+tắc (`thapCuc`, `tomTatCuc`, `xoaLoiCuc`). Máy chủ chưa chạy schema mới thì
+mục ẩn với mọi người, Admin thấy một dòng nhắc chạy lại `schema.sql`.
 
 **Kiểm tra trước khi cưới** (`src/utils/honNhan.ts`,
 `src/components/HonNhanModal.tsx`, nút **Trước khi cưới** nhóm "Tra cứu"):

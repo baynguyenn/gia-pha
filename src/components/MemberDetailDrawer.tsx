@@ -15,6 +15,8 @@ import { QrCodeModal } from './QrCodeModal';
 import { qrFileName } from '../utils/qrImage';
 import { MemberHistorySection } from './ChangeHistory';
 import { MemberGraveSection } from './MemberGraveSection';
+import { ThapHuongSection } from './ThapHuongSection';
+import type { NguonThapHuong } from '../lib/thapHuong';
 import type { MemberGrave } from '../utils/moPhan';
 import type { GravePhotoResult } from '../lib/graves';
 import type { MemberChangesResult } from '../hooks/useGenealogyStore';
@@ -75,6 +77,8 @@ interface Props {
   canSeeContact?: boolean;
   /** Đang dùng tài khoản dùng chung: chỉ xem và gửi đề xuất. */
   isSharedAccount?: boolean;
+  /** Thắp hương tưởng niệm (người đã mất): nguồn dữ liệu; không có thì ẩn. */
+  incenseSource?: NguonThapHuong;
   /** Mộ phần của người này (bảng member_graves); chỉ hiện với người đã mất. */
   grave?: MemberGrave;
   graveAvailable?: boolean;
@@ -127,6 +131,7 @@ export function MemberDetailDrawer({
   isSharedAccount = false,
   grave,
   graveAvailable = false,
+  incenseSource,
   eventPhotoCount = 0,
   onOpenEventPhotos,
   onSaveGrave,
@@ -1044,6 +1049,16 @@ export function MemberDetailDrawer({
                 Có mặt trong {eventPhotoCount} ảnh sự kiện của họ — bấm để xem
               </button>
             </section>
+          )}
+
+          {incenseSource && member.trang_thai === 'da_mat' && (
+            <ThapHuongSection
+              member={member}
+              nguon={incenseSource}
+              isSharedAccount={isSharedAccount}
+              isAdmin={role === 'admin'}
+              showToast={showToast}
+            />
           )}
 
           {graveAvailable && onSaveGrave && (

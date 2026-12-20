@@ -15,6 +15,8 @@ và cả Admin để biết trưởng chi làm được gì.
 | Duyệt người xin vào chi mình | có (ở vai trò Thành viên) | không | mọi người, mọi vai trò |
 | Khóa tài khoản Thành viên trong chi | có | không | mọi tài khoản |
 | Ghi mộ phần (nơi an táng, vị trí bản đồ, ảnh mộ) | người trong chi | không (xem) | mọi người |
+| Thắp hương tưởng niệm (mỗi người một nén mỗi ngày) | có | có | có |
+| Xóa lời tưởng nhớ không phù hợp | các cụ trong chi | lời của mình | mọi lời |
 | Đăng tin hiếu hỷ | hiện ngay (tin về người trong chi); người chi khác thì chờ duyệt | gửi, chờ duyệt | hiện ngay |
 | Duyệt tin hiếu hỷ | tin về người trong chi, hoặc do người trong chi gửi | không | mọi tin |
 | Báo số người về dự giỗ Tổ, họp họ | nhà mình, và ghi hộ nhà trong chi | nhà mình | mọi nhà |
@@ -112,6 +114,12 @@ Bấm vào một người trong chi để mở thẻ chi tiết:
   xét con đẻ trước, rồi con thừa tự, rồi con nuôi; con riêng của vợ không
   tính. Danh sách đóng quỹ họ vẫn có con nuôi, con riêng; không đóng thì bỏ
   khỏi danh sách như mọi người khác.
+- Ghi **vợ kế, vợ lẽ**: sửa thông tin bà vợ, ô "Vợ cả, vợ kế hay vợ lẽ".
+  **Vợ kế** là bà cưới sau khi bà trước mất hoặc đã thôi, vẫn là vợ chính;
+  **vợ lẽ** (vợ thứ) là bà lấy khi bà cả còn. Để trống là vợ cả hoặc chưa rõ.
+  Số ①②③ vẫn theo thứ tự cưới; con trưởng xét con trai các bà vợ chính
+  trước, con trai bà vợ lẽ sau. Trên cây dòng của bà có nhãn "Vợ kế", "Vợ lẽ".
+  Không chắc thì để trống, hỏi các cụ rồi ghi sau.
 
 Không làm được: xóa người, bỏ trống ô bố để tách người khỏi cây, nối một
 người trong chi sang người ngoài chi. Cần những việc đó thì báo Admin.
@@ -160,6 +168,17 @@ Nút **Mộ phần** trên thanh đỏ mở danh sách cả họ, gom theo nghĩ
 nút **Bản đồ** cho từng mộ và **Chép danh sách** để gửi Zalo trước Thanh minh
 hay cuối năm. Thẻ **Chưa có thông tin** liệt kê các cụ chưa ghi mộ để hỏi
 thêm. Mọi lần sửa mộ phần đều ghi vào lịch sử thay đổi của người đó.
+
+## 6b2. Thắp hương tưởng niệm
+
+Mở thẻ một người đã mất, mục **Thắp hương tưởng niệm**: con cháu ở xa bấm
+**Thắp một nén hương**, gõ thêm vài lời nếu muốn (tối đa 200 chữ). Mỗi người
+thắp một nén cho mỗi cụ mỗi ngày; bấm lại trong ngày thì chỉ sửa lời. Ai cũng
+thấy số nén hương và lời của con cháu.
+
+Trưởng chi xóa được lời không phù hợp ở các cụ trong chi mình (nút thùng rác
+cạnh lời). Xóa chỉ bỏ lời, nén hương vẫn tính. Tài khoản dùng chung chỉ xem,
+không thắp được: các cụ dùng chung máy thì nên có tài khoản riêng.
 
 ## 6c. Nhận email nhắc giỗ của chi
 

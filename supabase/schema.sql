@@ -547,6 +547,23 @@ create table if not exists public.clan_rules (
   luu_luc timestamptz not null default now()
 );
 
+-- 1.22 memorial_incense: thắp hương tưởng niệm người đã khuất. Mỗi tài
+-- khoản thắp cho một người tối đa một nén mỗi ngày (ngày giờ Việt Nam), kèm
+-- lời tưởng nhớ ngắn (tối đa 200 ký tự, có thể trống). Không cấp quyền bảng:
+-- đọc, ghi qua memorial_incense(), light_incense(), clear_incense_message().
+create table if not exists public.memorial_incense (
+  id uuid primary key default gen_random_uuid(),
+  member_id text not null,
+  ngay date not null,
+  loi text not null default '' check (char_length(loi) <= 200),
+  boi text not null default '',
+  boi_uid uuid not null,
+  boi_member text not null default '',
+  luc timestamptz not null default now(),
+  unique (member_id, boi_uid, ngay)
+);
+create index if not exists memorial_incense_member_idx on public.memorial_incense (member_id, luc desc);
+
 -- ---------------------------------------------------------------------
 -- 2. HÀM VAI TRÒ VÀ PHẠM VI CHI
 -- ---------------------------------------------------------------------
@@ -3576,6 +3593,116 @@ begin
 end;
 $$;
 
+-- 5.17 Thắp hương tưởng niệm (bảng memorial_incense).
+--   xem        : mọi người đã duyệt (số nén hương, 30 lời tưởng nhớ mới nhất).
+--   thắp hương : Admin, trưởng chi, Thành viên, trừ tài khoản dùng chung;
+--                chỉ cho người đã mất trên cây; mỗi người một nén mỗi ngày
+--                (thắp lại trong ngày thì sửa lời), tối đa 100 nén mỗi ngày.
+--   xóa lời    : người viết; Admin; trưởng chi với người đã mất trong chi.
+--                Chỉ xóa lời, nén hương vẫn tính.
+create or replace function public.incense_today() returns date
+language sql stable set search_path = public as $$
+  select ((now() at time zone 'UTC') + interval '7 hours')::date
+$$;
+
+create or replace function public.memorial_incense(p_member_id text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_role text := public.my_role();
+  v_id text := trim(coalesce(p_member_id, ''));
+  v_today date := public.incense_today();
+  v_shared boolean := public.is_shared_account();
+  v_mod boolean;
+  v_mine public.memorial_incense%rowtype;
+begin
+  if public.current_role_name() not in ('admin', 'member') then
+    return null;
+  end if;
+  v_mod := v_role = 'admin' or (v_role = 'truong_chi' and public.in_my_branch(v_id));
+  select * into v_mine from public.memorial_incense i
+   where i.member_id = v_id and i.boi_uid = auth.uid() and i.ngay = v_today;
+  return jsonb_build_object(
+    'tong', (select count(*) from public.memorial_incense i where i.member_id = v_id),
+    'hom_nay', (select count(*) from public.memorial_incense i
+                 where i.member_id = v_id and i.ngay = v_today),
+    'da_thap', v_mine.id is not null,
+    'loi_cua_toi', coalesce(v_mine.loi, ''),
+    'loi', coalesce(
+      (select jsonb_agg(jsonb_build_object(
+                'id', x.id, 'loi', x.loi, 'boi', x.boi, 'luc', x.luc,
+                'xoa_duoc', v_mod or (x.boi_uid = auth.uid() and not v_shared))
+              order by x.luc desc)
+         from (select * from public.memorial_incense i
+                where i.member_id = v_id and i.loi <> ''
+                order by i.luc desc limit 30) x),
+      '[]'::jsonb));
+end;
+$$;
+
+-- Thắp một nén hương (kèm lời, có thể trống). Trả về như memorial_incense().
+create or replace function public.light_incense(p_member_id text, p_loi text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_role text := public.my_role();
+  v_id text := trim(coalesce(p_member_id, ''));
+  v_loi text := trim(regexp_replace(coalesce(p_loi, ''), '\s+', ' ', 'g'));
+  v_today date := public.incense_today();
+begin
+  if v_role not in ('admin', 'truong_chi', 'member') then
+    raise exception 'Chua dang nhap';
+  end if;
+  if public.is_shared_account() then
+    raise exception 'Tai khoan dung chung khong thap huong duoc';
+  end if;
+  if not exists (select 1 from public.members m where m.id = v_id and m.trang_thai = 'da_mat') then
+    raise exception 'Chi thap huong cho nguoi da khuat tren cay';
+  end if;
+  if char_length(v_loi) > 200 then
+    raise exception 'Loi tuong nho dai qua 200 ky tu';
+  end if;
+  if exists (select 1 from public.memorial_incense i
+              where i.member_id = v_id and i.boi_uid = auth.uid() and i.ngay = v_today) then
+    if v_loi <> '' then
+      update public.memorial_incense i set loi = v_loi
+       where i.member_id = v_id and i.boi_uid = auth.uid() and i.ngay = v_today;
+    end if;
+  else
+    if (select count(*) from public.memorial_incense i
+         where i.boi_uid = auth.uid() and i.ngay = v_today) >= 100 then
+      raise exception 'Hom nay ban da thap 100 nen huong, mai thap tiep';
+    end if;
+    insert into public.memorial_incense (member_id, ngay, loi, boi, boi_uid, boi_member)
+    values (v_id, v_today, v_loi,
+            coalesce(nullif(public.my_display_name(), ''), 'Con cháu'),
+            auth.uid(), public.my_member_id())
+    on conflict (member_id, boi_uid, ngay) do nothing;
+  end if;
+  return public.memorial_incense(v_id);
+end;
+$$;
+
+-- Xóa lời tưởng nhớ (nén hương vẫn tính). Trả về như memorial_incense().
+create or replace function public.clear_incense_message(p_id uuid) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_role text := public.my_role();
+  v_row public.memorial_incense%rowtype;
+begin
+  select * into v_row from public.memorial_incense i where i.id = p_id;
+  if not found then
+    raise exception 'Khong co loi tuong nho nay';
+  end if;
+  if not (v_role = 'admin'
+          or (v_role = 'truong_chi' and public.in_my_branch(v_row.member_id))
+          or (v_role in ('truong_chi', 'member') and v_row.boi_uid = auth.uid()
+              and not public.is_shared_account())) then
+    raise exception 'Ban khong duoc xoa loi nay';
+  end if;
+  update public.memorial_incense i set loi = '' where i.id = p_id;
+  return public.memorial_incense(v_row.member_id);
+end;
+$$;
+
 -- 5.10 schema_version: số phiên bản của tệp này (năm tháng ngày). App và
 -- scripts/trien-khai.mjs so với SCHEMA_VERSION trong src/schemaVersion.ts
 -- để biết database đã chạy bản SQL mới chưa. Sửa tệp này thì tăng số ở cả
@@ -3605,7 +3732,7 @@ begin
                         'member_confirmations', 'accounts', 'gio_reminder_log', 'gio_reminder_log_chi',
                         'member_graves', 'client_errors', 'family_history',
                         'family_events', 'event_photos', 'backup_log', 'family_news',
-                        'event_rsvp', 'event_tasks', 'clan_rules')
+                        'event_rsvp', 'event_tasks', 'clan_rules', 'memorial_incense')
   loop
     execute format('drop policy if exists %I on public.%I', r.policyname, r.tablename);
   end loop;
@@ -3837,6 +3964,9 @@ create policy et_read on public.event_tasks for select to authenticated
 -- Không policy nào: tộc ước chỉ đọc, ghi qua hàm.
 alter table public.clan_rules enable row level security;
 
+-- Không policy nào: thắp hương chỉ đọc, ghi qua hàm.
+alter table public.memorial_incense enable row level security;
+
 -- Quyền gọi hàm: chỉ những hàm app cần. Hàm trigger và hàm nội bộ không
 -- cấp cho ai (trigger vẫn chạy; hàm security definer gọi nhau bằng quyền
 -- chủ hàm).
@@ -3905,6 +4035,9 @@ grant execute on function public.set_grave_photos(text, text[]) to authenticated
 grant execute on function public.clan_rules() to authenticated;
 grant execute on function public.clan_rules_versions() to authenticated;
 grant execute on function public.save_clan_rules(text, text) to authenticated;
+grant execute on function public.memorial_incense(text) to authenticated;
+grant execute on function public.light_incense(text, text) to authenticated;
+grant execute on function public.clear_incense_message(uuid) to authenticated;
 -- record_backup: không cấp cho người dùng app, chỉ khóa service (khối do $$ ở trên).
 grant execute on function public.schema_version() to anon, authenticated;
 -- provision_account: không cấp cho ai, chỉ khóa service (khối do $$ ở trên).
