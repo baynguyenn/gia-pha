@@ -16,6 +16,8 @@ interface Tile {
 
 interface TrangDauProps {
   members: Member[];
+  /** Lời nhắn khi gia phả chưa có ai (máy chủ chưa nhập dữ liệu). */
+  emptyHint: string;
   today: Date;
   tenHo: string;
   upcomingGio: UpcomingAnniversary<Member>[];
@@ -37,10 +39,12 @@ interface TrangDauProps {
 /**
  * Trang đầu đơn giản cho các cụ: chữ to, ô to, ít nút. Nằm đè lên cây (cây
  * vẫn giữ nguyên chỗ đang xem); bấm "Xem cây gia phả" hay chọn một người thì
- * tắt trang này.
+ * tắt trang này. Gia phả chưa có ai thì thay ô tìm bằng lời báo, bỏ ô Xưng
+ * hô (cần hai người); ngày âm, lịch giỗ, văn khấn, tin họ vẫn dùng được.
  */
 export function TrangDau(props: TrangDauProps) {
   const { members, today, tenHo, upcomingGio, tinHoBadge, online } = props;
+  const empty = members.length === 0;
   const [q, setQ] = useState('');
   const searchId = useId();
   const results = useMemo(
@@ -58,7 +62,9 @@ export function TrangDau(props: TrangDauProps) {
     ...(online
       ? [{ key: 'mo', icon: MapPin, label: 'Mộ phần', hint: 'Nơi an táng, đường đi tảo mộ', onClick: props.onMoPhan }]
       : []),
-    { key: 'xung', icon: Users, label: 'Xưng hô', hint: 'Hai người gọi nhau là gì', onClick: props.onXungHo },
+    ...(empty
+      ? []
+      : [{ key: 'xung', icon: Users, label: 'Xưng hô', hint: 'Hai người gọi nhau là gì', onClick: props.onXungHo }]),
   ];
 
   return (
@@ -74,58 +80,65 @@ export function TrangDau(props: TrangDauProps) {
           <div className="text-lg text-amber-900">Âm lịch: {ngayAmText(today)}</div>
         </div>
 
-        {/* Tìm người: ô to, kết quả to. */}
-        <div className="relative">
-          <label htmlFor={searchId} className="block text-lg font-bold text-stone-800 mb-1.5">
-            Tìm người
-          </label>
+        {empty ? (
+          <div role="status" className="bg-white border-2 border-amber-300 rounded-2xl p-4 sm:p-5 text-center">
+            <div className="text-xl font-extrabold text-red-900">Gia phả chưa có người nào</div>
+            <p className="mt-1.5 text-lg text-stone-700 leading-relaxed">{props.emptyHint}</p>
+          </div>
+        ) : (
+          /* Tìm người: ô to, kết quả to. */
           <div className="relative">
-            <Search className="w-6 h-6 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" aria-hidden />
-            <input
-              id={searchId}
-              type="search"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Gõ tên, không cần dấu…"
-              autoComplete="off"
-              className="w-full min-h-14 pl-12 pr-12 rounded-2xl [&::-webkit-search-cancel-button]:appearance-none border-2 border-amber-300 bg-white text-xl text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-4 focus:ring-amber-300"
-            />
-            {q && (
-              <button
-                type="button"
-                aria-label="Xóa chữ đã gõ"
-                onClick={() => setQ('')}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100 cursor-pointer"
-              >
-                <X className="w-6 h-6" />
-              </button>
+            <label htmlFor={searchId} className="block text-lg font-bold text-stone-800 mb-1.5">
+              Tìm người
+            </label>
+            <div className="relative">
+              <Search className="w-6 h-6 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" aria-hidden />
+              <input
+                id={searchId}
+                type="search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Gõ tên, không cần dấu…"
+                autoComplete="off"
+                className="w-full min-h-14 pl-12 pr-12 rounded-2xl [&::-webkit-search-cancel-button]:appearance-none border-2 border-amber-300 bg-white text-xl text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-4 focus:ring-amber-300"
+              />
+              {q && (
+                <button
+                  type="button"
+                  aria-label="Xóa chữ đã gõ"
+                  onClick={() => setQ('')}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100 cursor-pointer"
+                >
+                  <X className="w-6 h-6" />
+                </button>
+              )}
+            </div>
+            {q.trim() && (
+              <ul className="mt-2 bg-white rounded-2xl border border-stone-200 divide-y divide-stone-100 overflow-hidden" aria-label="Kết quả tìm">
+                {results.length === 0 ? (
+                  <li className="p-4 text-lg text-stone-600">Không thấy ai tên "{q.trim()}".</li>
+                ) : (
+                  results.map((m) => (
+                    <li key={m.id}>
+                      <button
+                        type="button"
+                        onClick={() => props.onSelectMember(m)}
+                        className="w-full text-left px-4 py-3 min-h-14 hover:bg-amber-50 cursor-pointer"
+                      >
+                        <span className="block text-lg font-bold text-stone-900">{m.ho_ten}</span>
+                        <span className="block text-base text-stone-600">
+                          Đời {m.doi}
+                          {m.nam_sinh ? ` · sinh ${m.nam_sinh}` : ''}
+                          {m.trang_thai === 'da_mat' ? ' · đã mất' : ''}
+                        </span>
+                      </button>
+                    </li>
+                  ))
+                )}
+              </ul>
             )}
           </div>
-          {q.trim() && (
-            <ul className="mt-2 bg-white rounded-2xl border border-stone-200 divide-y divide-stone-100 overflow-hidden" aria-label="Kết quả tìm">
-              {results.length === 0 ? (
-                <li className="p-4 text-lg text-stone-600">Không thấy ai tên "{q.trim()}".</li>
-              ) : (
-                results.map((m) => (
-                  <li key={m.id}>
-                    <button
-                      type="button"
-                      onClick={() => props.onSelectMember(m)}
-                      className="w-full text-left px-4 py-3 min-h-14 hover:bg-amber-50 cursor-pointer"
-                    >
-                      <span className="block text-lg font-bold text-stone-900">{m.ho_ten}</span>
-                      <span className="block text-base text-stone-600">
-                        Đời {m.doi}
-                        {m.nam_sinh ? ` · sinh ${m.nam_sinh}` : ''}
-                        {m.trang_thai === 'da_mat' ? ' · đã mất' : ''}
-                      </span>
-                    </button>
-                  </li>
-                ))
-              )}
-            </ul>
-          )}
-        </div>
+        )}
 
         {upcomingGio.length > 0 && (
           <div className="bg-amber-100 border border-amber-300 rounded-2xl p-3 sm:p-4">

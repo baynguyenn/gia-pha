@@ -101,7 +101,7 @@ import { SCHEMA_VERSION } from './schemaVersion';
 import { photosOfMember, photosToReview, type AlbumViewer } from './utils/suKien';
 import { AdminSystemBanner } from './components/AdminSystemBanner';
 import { TrangDau } from './components/TrangDau';
-import { LS_TRANG_DAU, moTrangDauKhiVao } from './utils/trangDau';
+import { LS_TRANG_DAU, coTrangDau, moTrangDauKhiVao } from './utils/trangDau';
 
 /** Thành viên thường: không quản lý chi nào (sổ quỹ chỉ cho xem). */
 const NO_BRANCH: Set<string> = new Set();
@@ -243,7 +243,8 @@ export function App() {
   // Trang đầu đơn giản (ô to, ít nút) cho các cụ. Mặc định mở khi vào với
   // Thành viên / tài khoản dùng chung, không mở với Admin, trưởng chi; ai
   // cũng tự bật / tắt được (lưu trên máy). Quyết một lần cho mỗi vai trò:
-  // đổi vai trò (đăng nhập Admin) thì xét lại.
+  // đổi vai trò (đăng nhập Admin) thì xét lại. Gia phả trống vẫn có trang
+  // này (báo "chưa có người"), để tài khoản dùng chung không vào cây trống.
   const [homeOpen, setHomeOpen] = useState(false);
   const [homeAuto, setHomeAuto] = useState<string | null>(() => {
     try {
@@ -268,7 +269,13 @@ export function App() {
       /* ignore storage errors */
     }
   };
-  const showHome = homeOpen && activeTab === 'ORG_CHART' && store.members.length > 0;
+  const homeAvailable = coTrangDau(store.loading, store.members.length);
+  const showHome = homeOpen && activeTab === 'ORG_CHART' && homeAvailable;
+  // Lời nhắn khi gia phả chưa có ai: dùng chung cho màn cây trống và trang đầu.
+  const emptyTreeHint =
+    store.role === 'admin'
+      ? 'Bấm "Quản trị" → "Sao lưu và nhập dữ liệu" ở phía trên để nhập tệp CSV có sẵn, hoặc mở thẻ "Sửa & Nối" để thêm người đầu tiên.'
+      : 'Trưởng họ đang chuẩn bị dữ liệu. Mời bạn quay lại sau.';
   const [kinshipModalOpen, setKinshipModalOpen] = useState(false);
   const [kinshipInitialMember, setKinshipInitialMember] = useState<Member | null>(null);
   // Kiểm tra trước khi cưới: người điền sẵn ô thứ nhất (đang xem hoặc của tài khoản).
@@ -1131,7 +1138,7 @@ export function App() {
                 vì bị đẩy ra ngoài màn; từ 1024px cả khối xuống hàng nên giữ một dòng. */}
             <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5">
               {/* Trang đầu đơn giản: ô to cho các cụ (components/TrangDau.tsx). */}
-              {store.members.length > 0 && (
+              {homeAvailable && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1770,6 +1777,7 @@ export function App() {
       {showHome && (
         <TrangDau
           members={store.members}
+          emptyHint={emptyTreeHint}
           today={new Date()}
           tenHo={store.settings.ten_ho?.trim() || ''}
           upcomingGio={upcomingGio}
@@ -1806,11 +1814,7 @@ export function App() {
           ) : (
             <div className="max-w-md bg-white border border-amber-200 rounded-2xl shadow p-6">
               <h2 className="font-bold text-lg text-red-900">Gia phả chưa có người nào</h2>
-              <p className="mt-2 text-sm text-stone-700 leading-relaxed">
-                {store.role === 'admin'
-                  ? 'Bấm "Quản trị" → "Sao lưu và nhập dữ liệu" ở phía trên để nhập tệp CSV có sẵn, hoặc mở thẻ "Sửa & Nối" để thêm người đầu tiên.'
-                  : 'Trưởng họ đang chuẩn bị dữ liệu. Mời bạn quay lại sau.'}
-              </p>
+              <p className="mt-2 text-sm text-stone-700 leading-relaxed">{emptyTreeHint}</p>
               <button
                 type="button"
                 onClick={store.reloadData}

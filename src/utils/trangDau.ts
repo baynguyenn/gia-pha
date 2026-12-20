@@ -31,3 +31,12 @@ export function moTrangDauKhiVao(saved: string | null, role: string): boolean {
   if (saved === '0') return false;
   return role !== 'admin' && role !== 'truong_chi';
 }
+
+/**
+ * Có nút / trang Trang đầu không. Gia phả trống vẫn có (ngày âm, lịch giỗ,
+ * văn khấn, tin họ vẫn dùng được; trang báo "chưa có người"), chỉ ẩn lúc
+ * đang tải lần đầu để không báo nhầm là trống.
+ */
+export function coTrangDau(dangTai: boolean, soNguoi: number): boolean {
+  return soNguoi > 0 || !dangTai;
+}

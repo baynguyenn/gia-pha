@@ -1,5 +1,5 @@
 // Trang đầu đơn giản: ngày âm hiện ở đầu trang và khi nào tự mở trang.
-import { moTrangDauKhiVao, ngayAmText, ngayDuongText } from '../src/utils/trangDau.ts';
+import { coTrangDau, moTrangDauKhiVao, ngayAmText, ngayDuongText } from '../src/utils/trangDau.ts';
 
 let pass = 0;
 let fail = 0;
@@ -33,6 +33,12 @@ check('chưa chọn, trưởng chi', moTrangDauKhiVao(null, 'truong_chi'), false
 check('đã bật, Admin', moTrangDauKhiVao('1', 'admin'), true);
 check('đã tắt, Thành viên', moTrangDauKhiVao('0', 'member'), false);
 check('giá trị lạ coi như chưa chọn', moTrangDauKhiVao('x', 'member'), true);
+
+// Có nút Trang đầu không: gia phả trống (máy chủ chưa nhập dữ liệu) vẫn có.
+check('có người', coTrangDau(false, 44), true);
+check('gia phả trống, tải xong', coTrangDau(false, 0), true);
+check('đang tải lần đầu, chưa có ai', coTrangDau(true, 0), false);
+check('đang tải lại, đã có người', coTrangDau(true, 44), true);
 
 console.log(`test-trang-dau: ${pass} đạt, ${fail} lỗi`);
 if (fail) process.exit(1);
