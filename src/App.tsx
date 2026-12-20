@@ -1277,7 +1277,7 @@ export function App() {
       {/* Nhắc giỗ sắp tới (30 ngày) — hiện sau đăng nhập, bấm tên để tới thẻ.
           Điện thoại: hàng gọn xổ xuống thành danh sách; màn rộng: chip ngang. */}
       {upcomingGio.length > 0 && !gioBannerDismissed && (
-        <div className="px-3 sm:px-4 py-2 bg-amber-100 border-b border-amber-300 shrink-0 z-20">
+        <div className="px-3 sm:px-4 py-2 sm:py-1.5 bg-amber-100 border-b border-amber-300 shrink-0 z-20">
           {/* Điện thoại */}
           <div className="sm:hidden">
             <div className="flex items-center gap-2 text-xs">
@@ -1351,49 +1351,87 @@ export function App() {
               </div>
             )}
           </div>
-          {/* Màn rộng: chip xuống hàng, hiện trọn vẹn, không cuộn ngang/cắt chữ */}
-          <div className="hidden sm:flex items-center gap-3 text-xs min-w-0">
-            <GioCountdown
-              item={upcomingGio[0]}
-              onVanKhan={() => setVanKhanRequest({ memberId: upcomingGio[0].member.id })}
-              onView={() => jumpAndFocusMember(upcomingGio[0].member, true)}
-            />
-            <div className="flex flex-1 min-w-0 flex-wrap items-center gap-1.5 py-0.5">
-              {upcomingGio.length > 1 && (
-                <span className="font-bold text-amber-950 flex items-center gap-1 shrink-0">
-                  <Bell className="w-3.5 h-3.5" /> Sắp tới{store.gioSelectedIds.length > 0 ? ' (đã chọn)' : ''}:
-                </span>
-              )}
-              {upcomingGio.length === 1 && store.gioSelectedIds.length > 0 && (
-                <span className="text-amber-900">(Giỗ bạn đã chọn nhắc)</span>
-              )}
-              {nextNgayCung && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLunarTab('ngay-cung');
-                    setLunarModalOpen(true);
-                  }}
-                  className="shrink-0 order-last px-2 py-0.5 lg:text-[11px] rounded-lg bg-amber-50 border border-dashed border-amber-500 hover:bg-white font-semibold text-amber-950 whitespace-nowrap cursor-pointer"
-                  title="Xem các ngày cúng trong năm và văn khấn"
-                >
-                  <Calendar className="w-3 h-3 inline -mt-0.5 mr-1" />
-                  {nextNgayCung.name} • {daysLeftLabel(nextNgayCung.daysLeft)}
-                </button>
-              )}
-              {upcomingGio.slice(1).map((item) => (
-                <button
-                  key={item.member.id}
-                  type="button"
-                  onClick={() => jumpAndFocusMember(item.member, true)}
-                  className="shrink-0 px-2 py-0.5 lg:text-[11px] rounded-lg bg-white border border-amber-300 hover:bg-amber-50 font-semibold text-amber-950 whitespace-nowrap cursor-pointer"
-                  title={`Giỗ ${item.lunarText} Âm lịch (${item.solarDate.getDate()}/${item.solarDate.getMonth() + 1}/${item.solarDate.getFullYear()} Dương lịch)`}
-                >
-                  {item.member.ho_ten} • Giỗ {item.lunarText} ÂL (
-                  {item.solarDate.getDate()}/{item.solarDate.getMonth() + 1} DL) •{' '}
-                  {daysLeftLabel(item.daysLeft)}
-                </button>
-              ))}
+          {/* Màn rộng: một dải mỏng — giỗ gần nhất, vạch ngăn, rồi các giỗ sắp
+              tới và ngày cúng nối tiếp (chip xuống hàng, không cuộn ngang/cắt chữ). */}
+          <div className="hidden sm:flex items-center gap-2 text-xs min-w-0">
+            <div className="flex flex-1 min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+              <GioCountdown
+                item={upcomingGio[0]}
+                onVanKhan={() => setVanKhanRequest({ memberId: upcomingGio[0].member.id })}
+                onView={() => jumpAndFocusMember(upcomingGio[0].member, true)}
+              />
+              {/* basis-64: còn dưới 256px bên cạnh thì cả cụm xuống hàng dưới. */}
+              <div
+                className={`flex flex-1 basis-64 min-w-0 flex-wrap items-center gap-1.5 py-0.5 ${
+                  upcomingGio.length > 1 || nextNgayCung || store.gioSelectedIds.length > 0
+                    ? 'pl-3 border-l border-amber-300'
+                    : ''
+                }`}
+              >
+                {upcomingGio.length > 1 && (
+                  <span className="font-bold text-amber-950 flex items-center gap-1 shrink-0">
+                    <Bell className="w-3.5 h-3.5" /> Sắp tới{store.gioSelectedIds.length > 0 ? ' (đã chọn)' : ''}:
+                  </span>
+                )}
+                {upcomingGio.length === 1 && store.gioSelectedIds.length > 0 && (
+                  <span className="text-amber-900">(Giỗ bạn đã chọn nhắc)</span>
+                )}
+                {/* Gọn một hàng: dưới 1536px hiện 1 giỗ kế tiếp, màn rất rộng hiện 2;
+                    còn lại gom vào nút "+N giỗ nữa" (dịp Tết có thể hơn chục giỗ
+                    trong 30 ngày, trải hết ra thì dải cao gấp mấy lần). */}
+                {upcomingGio.slice(1).map((item, i) => (
+                  <button
+                    key={item.member.id}
+                    type="button"
+                    onClick={() => jumpAndFocusMember(item.member, true)}
+                    className={`max-w-full px-2 py-0.5 lg:text-[11px] rounded-lg bg-white border border-amber-300 hover:bg-amber-50 font-semibold text-amber-950 text-left cursor-pointer ${
+                      gioListOpen || i === 0 ? '' : i === 1 ? 'hidden 2xl:inline-block' : 'hidden'
+                    }`}
+                    title={`Giỗ ${item.lunarText} Âm lịch (${item.solarDate.getDate()}/${item.solarDate.getMonth() + 1}/${item.solarDate.getFullYear()} Dương lịch)`}
+                  >
+                    {item.member.ho_ten} • Giỗ {item.lunarText} ÂL (
+                    {item.solarDate.getDate()}/{item.solarDate.getMonth() + 1} DL) •{' '}
+                    {daysLeftLabel(item.daysLeft)}
+                  </button>
+                ))}
+                {upcomingGio.length > 2 && (
+                  <button
+                    type="button"
+                    onClick={() => setGioListOpen((v) => !v)}
+                    aria-expanded={gioListOpen}
+                    className={`px-2 py-0.5 lg:text-[11px] rounded-lg bg-amber-200/70 hover:bg-amber-200 font-bold text-amber-950 inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer ${
+                      upcomingGio.length === 3 && !gioListOpen ? '2xl:hidden' : ''
+                    }`}
+                    title={gioListOpen ? 'Thu lại cho gọn' : `Xem cả ${upcomingGio.length - 1} giỗ sắp tới`}
+                  >
+                    {gioListOpen ? (
+                      <>
+                        Thu lại <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                      </>
+                    ) : (
+                      <>
+                        <span className="2xl:hidden">+{upcomingGio.length - 2} giỗ nữa</span>
+                        <span className="hidden 2xl:inline">+{upcomingGio.length - 3} giỗ nữa</span>
+                        <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+                )}
+                {nextNgayCung && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLunarTab('ngay-cung');
+                      setLunarModalOpen(true);
+                    }}
+                    className="max-w-full px-2 py-0.5 lg:text-[11px] rounded-lg bg-amber-50 border border-dashed border-amber-500 hover:bg-white font-semibold text-amber-950 text-left cursor-pointer"
+                    title="Xem các ngày cúng trong năm và văn khấn"
+                  >
+                    <Calendar className="w-3 h-3 inline -mt-0.5 mr-1" />
+                    {nextNgayCung.name} • {daysLeftLabel(nextNgayCung.daysLeft)}
+                  </button>
+                )}
+              </div>
             </div>
             <button
               type="button"
