@@ -57,7 +57,7 @@ import { branchMemberIds, requestInBranch } from '../utils/branchScope';
 import { accentInsensitivePattern, queryWords } from '../utils/search';
 import { chuanLeHo, moTaLeHo } from '../utils/honNhan';
 import type { SelectedWritePlan } from '../utils/diffCompare';
-import { compressImage, deleteMediaFile, resolveMediaUrls, signedMediaUrl, uploadMediaFile } from '../utils/media';
+import { compressImage, deleteMediaFile, resolveMediaUrls, signedMediaUrl, storagePathFromUrl, uploadMediaFile } from '../utils/media';
 import {
   confirmBoi,
   disputesForMember,
@@ -3600,7 +3600,11 @@ export function useGenealogyStore() {
       if (!storiesAvailable) throw new Error(SCHEMA_OUTDATED_MSG);
       const sb = supabase;
       const existing = params.id ? stories.find((s) => s.id === params.id) : undefined;
-      let audioUrl = existing?.audio_url ?? '';
+      // Trên máy, audio_url là link ký (hết hạn sau vài giờ); database lưu
+      // đường dẫn trong kho (<mã người>/audio-…). Giữ ghi âm cũ thì ghi lại
+      // đường dẫn, không ghi link ký (trưởng chi sẽ bị chặn, Admin lưu link chết).
+      const existingPath = existing?.audio_url ? (storagePathFromUrl(existing.audio_url) ?? existing.audio_url) : '';
+      let audioUrl = existingPath;
       if (params.audioBlob) {
         audioUrl = await uploadMediaFile(params.memberId, 'audio', params.audioBlob);
       } else if (params.removeAudio) {
@@ -3626,8 +3630,8 @@ export function useGenealogyStore() {
         existing ? prev.map((s) => (s.id === saved.id ? saved : s)) : [...prev, saved],
       );
       // Dọn file ghi âm cũ khi thay/gỡ.
-      if (existing?.audio_url && existing.audio_url !== audioUrl) {
-        await deleteMediaFile(existing.audio_url);
+      if (existingPath && existingPath !== audioUrl) {
+        await deleteMediaFile(existingPath);
       }
       showToast(existing ? 'Đã cập nhật bài kể.' : 'Đã thêm bài ký ức & lời kể.', 'success');
     },

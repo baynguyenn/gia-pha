@@ -134,6 +134,10 @@ x = await post(TCA, { id: N_MEM.id, loai: 'do_dat', tieu_de: 'Chuyển chi', mem
 ok(Boolean(x.e), 'trưởng chi không chuyển tin đã hiện sang người chi khác');
 x = await one(TCB, `select public.approve_family_news($1)`, [N_TCA_B.id]);
 ok(!x.e && x.v?.trang_thai === 'da_duyet', 'trưởng chi B duyệt tin về người chi B do trưởng chi A gửi');
+x = await post(TCA, { id: N_TCA_B.id, loai: 'cuoi', tieu_de: 'Cháu B1 cưới vợ (sửa giờ đón dâu)', member_id: 'B1' });
+ok(!x.e && x.v?.tieu_de.includes('sửa giờ'), `trưởng chi sửa tin mình đăng về người chi khác, giữ nguyên người${x.e ? ' — ' + x.e : ''}`);
+x = await post(TCA, { id: N_TCA_B.id, loai: 'cuoi', tieu_de: 'Chuyển người', member_id: 'B' });
+ok(Boolean(x.e) && /khong thuoc chi/.test(x.e), 'nhưng không đổi sang người khác ngoài chi');
 x = await as(MEMA, `select public.delete_family_news($1)`, [N_MEM.id]);
 ok(Boolean(x.e), 'thành viên không xóa tin đã duyệt');
 x = await as(TCB, `select public.delete_family_news($1)`, [N_ADM.id]);

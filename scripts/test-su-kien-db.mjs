@@ -269,6 +269,24 @@ const removeFile = async (claims, name) => {
   const r = await as(claims, `delete from storage.objects where bucket_id = 'gia-pha-media' and name = $1 returning name`, [name]);
   return r.e ? 0 : r.rows.length;
 };
+// Bản nhỏ không được mượn tệp của ảnh khác: xóa ảnh chờ sẽ xóa luôn tệp của
+// ảnh đã duyệt.
+await upload(MEMA, `${dir(E1)}/mema-muon.jpg`);
+x = await addPhoto(MEMA, E1, `${dir(E1)}/mema-muon.jpg`, P_ADM.url_nho);
+ok(Boolean(x.e) && /nho nay da co/.test(x.e), 'bản nhỏ trùng bản nhỏ của ảnh khác: từ chối');
+x = await addPhoto(MEMA, E1, `${dir(E1)}/mema-muon.jpg`, P_ADM.url);
+ok(Boolean(x.e) && /nho nay da co/.test(x.e), 'bản nhỏ trùng ảnh lớn của ảnh khác: từ chối');
+x = await addPhoto(MEMA, E1, `${dir(E1)}/mema-muon.jpg`, `${dir(E1)}/mema-muon.jpg`);
+ok(Boolean(x.e) && /nho nay da co/.test(x.e), 'bản nhỏ trùng chính ảnh lớn: từ chối');
+// Dữ liệu cũ đã lỡ dùng chung tệp: phải được sửa MỌI ảnh dùng tệp mới xóa được.
+await sys(`insert into public.event_photos (event_id, url, url_nho, trang_thai, tai_boi_uid, tai_boi_member)
+           values ($1, $2, $3, 'cho_duyet', $4, 'A1')`, [E1.id, `${dir(E1)}/mema-muon.jpg`, P_ADM.url_nho, U.MEMA]);
+ok((await one(MEMA, `select public.can_delete_event_file($1)`, [P_ADM.url_nho])).v === false,
+  'tệp dùng chung với ảnh đã duyệt: người gửi ảnh chờ không xóa được');
+ok((await removeFile(TCA, P_ADM.url_nho)) === 0, 'tệp dùng chung với ảnh Admin: trưởng chi duyệt ảnh chờ cũng không xóa được');
+ok((await one(MEMA, `select public.can_delete_event_file($1)`, [`${dir(E1)}/mema-muon.jpg`])).v === true,
+  'tệp riêng của ảnh chờ: người gửi vẫn xóa được');
+await sys(`delete from public.event_photos where url = $1`, [`${dir(E1)}/mema-muon.jpg`]);
 ok((await removeFile(MEMB, P_MEMA2.url)) === 0, 'thành viên khác không xóa được tệp ảnh chờ của người ta');
 ok((await removeFile(SH, P_ADM.url)) === 0, 'tài khoản dùng chung không xóa được tệp');
 ok((await removeFile(TCB, P_TCA.url)) === 0, 'trưởng chi không xóa được tệp ảnh của trưởng chi khác');

@@ -2526,12 +2526,14 @@ end;
 $$;
 
 -- Được xóa tệp này trong thư mục su-kien/ của kho ảnh (policy kho ảnh). Tệp
--- đang gắn với một ảnh: theo can_manage_event_photo. Tệp chưa gắn với ảnh
+-- đang gắn với ảnh: phải được sửa MỌI ảnh dùng tệp đó (can_manage_event_photo),
+-- để ảnh chờ duyệt không kéo theo tệp của ảnh đã duyệt. Tệp chưa gắn với ảnh
 -- nào (tải lên rồi lưu hỏng): chỉ người đã tải nó.
 create or replace function public.can_delete_event_file(p_name text) returns boolean
 language plpgsql stable security definer set search_path = public as $$
 declare
-  v_id uuid;
+  v_n integer;
+  v_all boolean;
   v_obj jsonb;
 begin
   if public.current_role_name() not in ('admin', 'member') or public.is_shared_account() then
@@ -2540,11 +2542,12 @@ begin
   if public.my_role() = 'admin' then
     return true;
   end if;
-  select p.id into v_id from public.event_photos p
-   where p.url = p_name or (p.url_nho <> '' and p.url_nho = p_name)
-   limit 1;
-  if found then
-    return public.can_manage_event_photo(v_id);
+  select count(*), coalesce(bool_and(public.can_manage_event_photo(p.id)), false)
+    into v_n, v_all
+    from public.event_photos p
+   where p.url = p_name or (p.url_nho <> '' and p.url_nho = p_name);
+  if v_n > 0 then
+    return v_all;
   end if;
   -- Đọc qua to_jsonb: bản Storage mới có cột owner_id, bản cũ chỉ có owner.
   select to_jsonb(o) into v_obj from storage.objects o
@@ -2710,6 +2713,12 @@ begin
   end if;
   if exists (select 1 from public.event_photos p where p.url = v_url or p.url_nho = v_url) then
     raise exception 'Anh nay da co trong album';
+  end if;
+  -- Bản nhỏ cũng phải là tệp riêng của ảnh này: không mượn tệp của ảnh khác
+  -- (xóa ảnh chờ duyệt sẽ xóa luôn tệp của ảnh kia).
+  if v_nho <> '' and (v_nho = v_url or exists (
+       select 1 from public.event_photos p where p.url = v_nho or p.url_nho = v_nho)) then
+    raise exception 'Anh nho nay da co trong album';
   end if;
   if char_length(v_chu_thich) > 500 then
     raise exception 'Chu thich dai qua 500 ky tu';
@@ -3039,8 +3048,11 @@ begin
       raise exception 'Ban khong duoc sua tin nay';
     end if;
     select * into v_old from public.family_news n where n.id = p_id for update;
-    -- Trưởng chi không chuyển tin đã hiện sang nói về người chi khác.
-    if v_role = 'truong_chi' and v_member <> '' and not public.in_my_branch(v_member)
+    -- Trưởng chi không chuyển tin đã hiện sang nói về người chi khác. Giữ
+    -- nguyên người được nói tới thì sửa được (tin mình đăng, tin người trong
+    -- chi gửi về người chi khác).
+    if v_role = 'truong_chi' and v_member <> '' and v_member is distinct from v_old.member_id
+       and not public.in_my_branch(v_member)
        and not (v_old.trang_thai = 'cho_duyet' and v_old.dang_boi_uid = auth.uid()) then
       raise exception 'Nguoi nay khong thuoc chi cua ban';
     end if;
@@ -3479,7 +3491,7 @@ $$;
 -- để biết database đã chạy bản SQL mới chưa. Sửa tệp này thì tăng số ở cả
 -- hai nơi (test kiểm hai số khớp nhau).
 create or replace function public.schema_version() returns integer
-language sql immutable as $$ select 20261223 $$;
+language sql immutable as $$ select 20261224 $$;
 
 -- ---------------------------------------------------------------------
 -- 6. QUYỀN BẢNG + RLS

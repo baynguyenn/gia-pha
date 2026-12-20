@@ -120,7 +120,9 @@ trình duyệt trước khi tải lên: ảnh đại diện 512 px, ảnh tư li
 phải tài khoản dùng chung) thêm, sửa, xóa bài kể của người trong chi mình
 (RLS `ms_branch_insert`, `ms_branch_update`, `ms_branch_delete`: `my_role() =
 'truong_chi'` và `member_id` thuộc `my_branch_ids()`); tệp ghi âm của bài phải
-nằm đúng `<mã người>/audio-…`. Ở kho, hai quy tắc "gia-pha-media truong-chi
+nằm đúng `<mã người>/audio-…`. Trên máy, `audio_url` là link ký để nghe; khi
+lưu lại bài, trình duyệt đổi về đường dẫn trong kho (`storagePathFromUrl`,
+`src/utils/mediaPath.ts`) rồi mới ghi. Ở kho, hai quy tắc "gia-pha-media truong-chi
 member files insert/delete" cho trưởng chi tải, xóa tệp `audio-*` (ghi âm) và
 `mo-*` (ảnh mộ) ngay trong thư mục của người thuộc chi mình, không chạm được
 ảnh đại diện, ảnh tư liệu hay tệp của chi khác. Màn **Các
@@ -153,8 +155,11 @@ danh sách cụ cần ghi lời.
   mình tải; người gửi và người duyệt được khi ảnh còn chờ.
 - Trình duyệt xóa tệp khỏi kho **trước** rồi mới gọi hàm xóa dòng, vì quy tắc
   "gia-pha-media su-kien delete" (`can_delete_event_file()`) cần dòng ảnh còn
-  đó để biết ai có quyền. Tệp mồ côi (tải lên mà chưa ghi được dòng) do chính
-  người tải hoặc Admin xóa.
+  đó để biết ai có quyền. Tệp dùng cho nhiều dòng thì phải được sửa **mọi**
+  dòng đó mới xóa được. `add_event_photo()` không nhận bản nhỏ trùng ảnh lớn
+  hay bản nhỏ của ảnh khác (để xóa một ảnh chờ duyệt không kéo theo tệp của
+  ảnh đã duyệt). Tệp mồ côi (tải lên mà chưa ghi được dòng) do chính người tải
+  hoặc Admin xóa.
 - Tệp chờ duyệt vẫn nằm trong kho chung, nên tài khoản đã duyệt nào biết đúng
   đường dẫn (có phần ngẫu nhiên) thì tải được; danh sách ảnh chờ thì không lộ.
 - `media_storage_usage()` (chỉ Admin): số tệp và tổng dung lượng kho, để app

@@ -84,6 +84,6 @@ await upsert(ADM, 7);
 await db.exec(readSchema());
 ok((await leHo(MEM)).v === 7, 'chạy lại schema.sql: lệ họ còn nguyên');
 x = await one(ADM, `select public.schema_version()`);
-ok(x.v === 20261223, 'phiên bản database 20261223');
+ok(x.v >= 20261223, 'phiên bản database từ 20261223');
 
 await finish();
