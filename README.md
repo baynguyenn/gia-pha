@@ -25,6 +25,15 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
 - **Xưng hô**: tra cách gọi giữa hai người trong họ. **Thống kê** theo đời và
   **Bảng vàng khuyến học** (học hàm, học vị, giải thưởng; chép danh sách để
   đọc ở buổi họp họ).
+- **Trước khi cưới**: kiểm tra hai người có họ gần không, để con cháu khỏi lấy
+  nhầm người trong họ. Hai người cùng có trên cây: tìm tổ chung gần nhất, đếm
+  đời hai bên như Luật Hôn nhân và gia đình 2014 (cấm trực hệ, cấm trong ba
+  đời, cấm cha chồng với con dâu, mẹ vợ với con rể, mẹ kế, cha dượng với con
+  riêng), và theo **lệ họ** N đời do Admin đặt. Người kia không có trên cây:
+  gõ tên bố mẹ, ông bà của người ấy (không cần dấu), app dò trong gia phả kể
+  cả tên khác và thông tin chồng của con gái trong họ; thông tin người ấy
+  không lưu, không gửi đi. Thẻ **Ghi bên ngoại** nhắc ghi con của con gái
+  trong họ (hai đời). Kết quả chỉ tính theo gia phả đã ghi.
 
 **Ngày giỗ và lễ**
 

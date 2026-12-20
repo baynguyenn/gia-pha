@@ -155,6 +155,12 @@ export interface AppSettings {
   ten_ho?: string;
   cau_doi_trai?: string;
   cau_doi_phai?: string;
+  /**
+   * Lệ họ: không kết hôn trong phạm vi N đời (0 = chưa đặt; 4–20; 99 = cả họ).
+   * Không có khóa này = database chưa có cột (chưa chạy SQL mới): khi lưu
+   * cài đặt khác thì không gửi cột này.
+   */
+  le_ho_doi?: number;
   updated_at?: string;
 }
 

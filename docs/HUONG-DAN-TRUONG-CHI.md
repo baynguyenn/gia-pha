@@ -20,6 +20,7 @@ và cả Admin để biết trưởng chi làm được gì.
 | Báo số người về dự giỗ Tổ, họp họ | nhà mình, và ghi hộ nhà trong chi | nhà mình | mọi nhà |
 | Phân công việc, đổi số người một mâm | có | không (xem) | có |
 | Viết tộc ước | không (đọc) | không (đọc) | có |
+| Kiểm tra trước khi cưới | có | có | có, và đặt lệ họ |
 | Tạo sự kiện, tải ảnh sự kiện | có, hiện ngay | tải ảnh vào sự kiện có sẵn, chờ duyệt | có |
 | Duyệt ảnh sự kiện | ảnh do người trong chi gửi | không | mọi ảnh |
 | Ghi bài kể, ghi âm lời các cụ | người trong chi | không (nghe, đọc) | mọi người |
@@ -240,6 +241,31 @@ Nút **Lịch sử, tộc ước** → thẻ **Tộc ước**: lệ họ viết 
 dòng "Thông qua tại buổi họp họ…". Chỉ Admin viết, sửa (mỗi lần lưu giữ lại
 bản cũ); mọi người đọc. Tộc ước cũng in trong **Sách gia phả**. Con cháu hỏi
 lệ họ (đóng góp, khuyến học, hôn nhân trong họ…) thì chỉ vào đây.
+
+## 6i. Kiểm tra trước khi cưới
+
+Con cháu trong chi sắp cưới hỏi, bạn bấm **Trước khi cưới** (nhóm "Tra cứu"):
+
+- **Hai người trên cây**: chọn hai người. App tìm tổ chung gần nhất, nói rõ
+  mỗi người ở đời thứ mấy tính từ tổ chung (tổ chung là đời 1), và báo:
+  **Pháp luật cấm** (trực hệ; trong ba đời như anh chị em ruột, chú bác cô cậu
+  dì với cháu, con chú con bác, con cô con cậu con dì; cha chồng với con dâu;
+  mẹ vợ với con rể; mẹ kế, cha dượng với con riêng), **Trong lệ họ**, **Có họ
+  xa** hay **Không thấy**. Có cả đường đi lên tổ chung để đối chiếu.
+- **Người ngoài cây**: chọn người trong họ, gõ họ tên bố, mẹ, ông bà nội,
+  ngoại của người kia (không cần dấu; thêm năm sinh, quê nếu biết). App tìm
+  người trùng tên trong gia phả, cả tên khác và dòng "thông tin chồng" của con
+  gái trong họ. Trùng tên chưa chắc là một người: hỏi lại hai gia đình. Thông
+  tin người kia không lưu ở đâu, đóng hộp là mất.
+- **Ghi bên ngoại**: danh sách con gái trong họ (và con của các cô) đã lấy
+  chồng hoặc đã lớn mà chưa ghi con. Cháu ngoại chưa ghi thì app không dò
+  được, nên ghi đủ hai đời; đúng là không có con thì ghi "không có con" vào ghi
+  chú để danh sách khỏi nhắc.
+- **Lệ họ** (dòng trên cùng, bấm để mở): Admin chọn số đời họ không cho lấy
+  nhau (ví dụ 5 hay 9 đời, hoặc cả họ). Ghi cùng số đời vào Tộc ước.
+
+App chỉ tính theo gia phả đã ghi. Người chưa ghi, con nuôi, con riêng thì app
+không biết; trước khi cưới vẫn nên hỏi các cụ hai bên.
 
 ## 7. Thu tiền giỗ họ (Quỹ họ)
 

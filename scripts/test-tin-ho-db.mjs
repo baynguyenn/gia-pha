@@ -315,6 +315,6 @@ ok(s && s.has(N_ADM.id), 'chạy lại schema.sql: tin họ còn nguyên');
 x = await post(MEMB, { loai: 'khac', tieu_de: 'Sau khi chạy lại' });
 ok(Boolean(x.e), 'chạy lại schema.sql: giới hạn 20 tin chờ vẫn giữ');
 x = await one(ADM, `select public.schema_version()`);
-ok(x.v === 20261222, 'phiên bản database 20261222');
+ok(x.v >= 20261222, 'phiên bản database từ 20261222');
 
 await finish();

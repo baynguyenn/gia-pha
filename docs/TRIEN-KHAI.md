@@ -457,7 +457,15 @@ Thử trên https://nguyenvandaitoc.com:
       ảnh đó. Với cụ chi khác thì không có nút thêm ảnh.
     - Admin mở **Lịch sử, tộc ước → Tộc ước → Chèn bản mẫu**, xem rồi Hủy (chỉ
       lưu khi họ đã họp thông qua).
-14. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
+14. **Kiểm tra trước khi cưới** (database 20261223 trở lên):
+    - Bấm **Trước khi cưới**, chọn hai anh em con chú con bác: báo **Pháp luật
+      cấm kết hôn**, ghi đời 3, đời 3. Chọn hai người xa hơn: báo **Có họ xa**.
+    - Admin mở dòng "Luật cấm trong ba đời · Lệ họ…", chọn số đời theo tộc ước
+      của họ; một Thành viên mở hộp thấy đúng lệ họ đó. Chưa chạy SQL mới thì
+      app báo cần chạy.
+    - Thẻ **Người ngoài cây**: gõ họ tên bố là tên một người trên cây, thấy
+      gợi ý; đóng hộp mở lại thì các ô đã trống.
+15. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
     dụng Gmail, chuỗi kết nối database) không có trong repo, chat, hay ảnh chụp
     màn hình đã gửi người khác.
 

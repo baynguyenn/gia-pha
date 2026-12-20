@@ -41,7 +41,10 @@ Danh sách dịch vụ và việc của từng dịch vụ:
 5. Trước giỗ Tổ vài tuần: tạo sự kiện giỗ Tổ có ngày trong **Sự kiện & Album**,
    bấm **Chép lời mời báo số người** gửi nhóm Zalo, **Thêm việc mẫu** rồi ghi
    người phụ trách. Họp họ có sửa lệ họ thì cập nhật **Tộc ước** ngay sau buổi
-   họp (ghi dòng "Thông qua tại buổi họp họ ngày…").
+   họp (ghi dòng "Thông qua tại buổi họp họ ngày…"); lệ không lấy nhau trong
+   mấy đời thì đặt luôn ở **Trước khi cưới → Lệ họ**.
+6. Mở **Trước khi cưới → Ghi bên ngoại**, nhờ các chi ghi thêm con của con gái
+   trong họ (hai đời) cho những người còn trong danh sách.
 
 ## 3. Sao lưu tự động báo về app
 

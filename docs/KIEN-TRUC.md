@@ -26,7 +26,7 @@ thử**: dữ liệu chỉ lưu trong trình duyệt, không có Quỹ họ.
 | `member_confirmations` | Các lượt xác nhận "Đúng / Sai" |
 | `member_media`, `member_stories` | Ảnh đại diện, ảnh tư liệu, ghi âm; ký ức và lời kể |
 | `accounts` | Mỗi người đăng nhập một dòng: vai trò, trạng thái, gốc chi, người trên cây; cột `nhan_nhac_gio` = trưởng chi tự bật nhận email nhắc giỗ của chi mình (đặt qua `set_my_gio_reminder()`) |
-| `app_settings` | Một dòng `default`: email nhận nhắc giỗ, số ngày nhắc, tên họ, câu đối trên bản in |
+| `app_settings` | Một dòng `default`: email nhận nhắc giỗ, số ngày nhắc, tên họ, câu đối trên bản in, `le_ho_doi` (lệ họ: không kết hôn trong N đời; 0 = chưa đặt, 4–20, 99 = cả họ). Chỉ Admin đọc, ghi bảng; mọi người đã duyệt lấy tên họ, câu đối, lệ họ qua `family_info()` |
 | `print_editions`, `exports` | Lịch sử ấn bản in, lịch sử xuất tệp |
 | `gio_reminder_log` | Các mốc nhắc giỗ đã gửi email cho Admin (chỉ khóa service đọc, ghi) |
 | `gio_reminder_log_chi` | Các mốc nhắc giỗ đã gửi email cho từng trưởng chi, khóa `(user_id, member_id, gio_date, moc)` (chỉ khóa service đọc, ghi) |
@@ -197,6 +197,37 @@ tình trạng, ngày mất, ngày giỗ và ô nguồn; người sửa vẫn b�
 (`#` tiêu đề, `-` gạch đầu dòng); dòng bắt đầu "Điều N." in đậm phần số điều,
 dòng "Chương …" in đậm. Không có Supabase (bản chạy thử) thì lưu ở
 `localStorage`.
+
+**Kiểm tra trước khi cưới** (`src/utils/honNhan.ts`,
+`src/components/HonNhanModal.tsx`, nút **Trước khi cưới** nhóm "Tra cứu"):
+tính hết ở trình duyệt từ danh sách người đã tải, không gọi máy chủ.
+
+- Bố mẹ đẻ của một người là `id_bo` và `id_me` (nối theo mẹ thì `id_bo` là
+  con gái trong họ). Tìm tổ tiên hai bên theo bề rộng, tổ chung gần nhất là
+  người có số đời lớn hơn của hai bên nhỏ nhất. Đếm đời như Luật Hôn nhân và
+  gia đình 2014, Điều 3 khoản 18: tổ chung là đời 1, anh chị em ruột đời 2,
+  con chú con bác, con cô con cậu con dì đời 3.
+- Mức: `cam` (trực hệ; cả hai trong ba đời; bố/mẹ của vợ/chồng; vợ/chồng của
+  bố/mẹ mà không phải bố/mẹ đẻ, tức mẹ kế, cha dượng); `le_ho` (ngoài ba đời
+  nhưng trong lệ họ `app_settings.le_ho_doi`); `xa`; `khong_thay`. Đường nối
+  đi qua con gái trong họ được ghi là bên ngoại. Chưa xét được cha mẹ nuôi,
+  con nuôi (gia phả chưa ghi).
+- Người ngoài cây: tên (bỏ dấu, ít nhất 2 chữ) của chính người ấy, bố, mẹ,
+  ông bà nội ngoại so với `ho_ten` và từng tên trong `ten_khac` (bỏ chữ "húy",
+  "tự", "tên thường gọi"…): trùng hẳn, hoặc gần giống khi cùng họ, cùng tên,
+  thiếu tên đệm. Tên bố, ông nội, ông ngoại còn dò trong `thong_tin_chong` của
+  con gái trong họ (con gái đó là mẹ, bà nội, bà ngoại của người ấy). Người
+  trùng tên được coi là tổ tiên của người ấy cách k đời (bố mẹ 1, ông bà 2);
+  mẹ, bà là con dâu trong họ thì tính cả ông chồng. Năm sinh lệch (bố mẹ hơn
+  dưới 14 hoặc trên 60 tuổi, đã mất trước khi người ấy sinh) thì ghi "có thể
+  chỉ trùng tên" và không tính vào mức chung. Thông tin người ấy chỉ ở trong
+  bộ nhớ của hộp, đóng hộp là xóa; không ghi `localStorage`, không gửi đi.
+- **Ghi bên ngoại**: con gái trong họ (và con của con gái) từ đời lớn nhất
+  còn sống lùi 3 đời trở xuống, đã ghi chồng/vợ hoặc từ 25 tuổi, chưa có con
+  trên cây; bỏ qua người có ghi chú "không có con", "mất sớm"….
+- **Lệ họ**: Admin đặt trong hộp (lưu `app_settings.le_ho_doi` qua
+  `saveLeHo` của kho dữ liệu). Database chưa có cột thì cài đặt khác vẫn lưu
+  được (không gửi cột lạ), riêng lệ họ báo cần chạy SQL mới.
 
 ## 7. Hàm máy chủ trên Vercel
 

@@ -167,6 +167,10 @@ alter table public.app_settings alter column reminder_days_before set default 7;
 alter table public.app_settings add column if not exists ten_ho text not null default '';
 alter table public.app_settings add column if not exists cau_doi_trai text not null default '';
 alter table public.app_settings add column if not exists cau_doi_phai text not null default '';
+-- Lệ họ: không kết hôn trong phạm vi N đời (0 = họ chưa đặt, chỉ xét luật
+-- ba đời; 4–20 đời; 99 = cả họ). Dùng ở "Kiểm tra trước khi cưới".
+alter table public.app_settings add column if not exists le_ho_doi integer not null default 0
+  check (le_ho_doi in (0, 99) or le_ho_doi between 4 and 20);
 -- Bản rất cũ lưu mật khẩu dạng chữ ở đây: bỏ hẳn.
 alter table public.app_settings drop column if exists member;
 alter table public.app_settings drop column if exists admin;
@@ -1991,8 +1995,8 @@ begin
 end;
 $$;
 
--- 5.4 family_info: tên họ + câu đối cho mọi người đã được duyệt (bảng
--- app_settings chỉ Admin đọc vì có email nhận nhắc giỗ).
+-- 5.4 family_info: tên họ, câu đối, lệ họ cho mọi người đã được duyệt
+-- (bảng app_settings chỉ Admin đọc vì có email nhận nhắc giỗ).
 create or replace function public.family_info() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare
@@ -2004,7 +2008,8 @@ begin
   select jsonb_build_object(
            'ten_ho', s.ten_ho,
            'cau_doi_trai', s.cau_doi_trai,
-           'cau_doi_phai', s.cau_doi_phai)
+           'cau_doi_phai', s.cau_doi_phai,
+           'le_ho_doi', s.le_ho_doi)
     into v_out
     from public.app_settings s where s.id = 'default';
   return v_out;
@@ -3474,7 +3479,7 @@ $$;
 -- để biết database đã chạy bản SQL mới chưa. Sửa tệp này thì tăng số ở cả
 -- hai nơi (test kiểm hai số khớp nhau).
 create or replace function public.schema_version() returns integer
-language sql immutable as $$ select 20261222 $$;
+language sql immutable as $$ select 20261223 $$;
 
 -- ---------------------------------------------------------------------
 -- 6. QUYỀN BẢNG + RLS

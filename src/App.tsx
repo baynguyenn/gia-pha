@@ -9,6 +9,7 @@ import {
   Database,
   Filter,
   FolderTree,
+  Heart,
   HeartHandshake,
   History,
   Images,
@@ -41,6 +42,7 @@ import {
   PwaInstallModal,
 } from './components/AuthAndBackupModal';
 import { KinshipModal } from './components/KinshipModal';
+import { HonNhanModal } from './components/HonNhanModal';
 import { LunarCalendarModal, type LunarCalendarTab } from './components/LunarCalendarModal';
 import { VanKhanModal, type VanKhanRequest } from './components/VanKhanModal';
 import { GioCountdown } from './components/GioCountdown';
@@ -239,6 +241,9 @@ export function App() {
   const [quyHoOpen, setQuyHoOpen] = useState(false);
   const [kinshipModalOpen, setKinshipModalOpen] = useState(false);
   const [kinshipInitialMember, setKinshipInitialMember] = useState<Member | null>(null);
+  // Kiểm tra trước khi cưới: người điền sẵn ô thứ nhất (đang xem hoặc của tài khoản).
+  const [honNhanOpen, setHonNhanOpen] = useState(false);
+  const [honNhanMember, setHonNhanMember] = useState<Member | null>(null);
   const [approvalModalOpen, setApprovalModalOpen] = useState(false);
   // Lệnh 016: danh sách "Xác nhận: X / tổng" cho mọi người đã đăng nhập.
   const [confirmationListOpen, setConfirmationListOpen] = useState(false);
@@ -311,6 +316,7 @@ export function App() {
       if (loginModalOpen) setLoginModalOpen(false);
       else if (pwaModalOpen) setPwaModalOpen(false);
       else if (kinshipModalOpen) setKinshipModalOpen(false);
+      else if (honNhanOpen) setHonNhanOpen(false);
       else if (changeHistoryModalOpen) setChangeHistoryModalOpen(false);
       else if (confirmationListOpen) setConfirmationListOpen(false);
       else if (statsModalOpen) setStatsModalOpen(false);
@@ -328,6 +334,7 @@ export function App() {
     changeHistoryModalOpen,
     confirmationListOpen,
     directEditState.open,
+    honNhanOpen,
     kinshipModalOpen,
     loginModalOpen,
     lunarModalOpen,
@@ -1088,6 +1095,17 @@ export function App() {
                   setKinshipModalOpen(true);
                 }}
                 title="Tra cách xưng hô giữa hai người trong họ"
+              />
+              <ToolButton
+                icon={Heart}
+                label="Trước khi cưới"
+                onClick={() => {
+                  setHonNhanMember(
+                    selectedMember ?? (store.myMemberId ? store.members.find((m) => m.id === store.myMemberId) ?? null : null),
+                  );
+                  setHonNhanOpen(true);
+                }}
+                title="Kiểm tra hai người có họ gần không (luật cấm trong ba đời, lệ họ), kể cả người ngoài gia phả"
               />
             </ToolGroup>
 
@@ -1949,6 +1967,19 @@ export function App() {
           jumpAndFocusMember(member, true);
         }}
         onClose={() => setConfirmationListOpen(false)}
+      />
+
+      <HonNhanModal
+        open={honNhanOpen}
+        members={store.members}
+        initialMember={honNhanMember}
+        leHoDoi={store.settings.le_ho_doi ?? 0}
+        onSaveLeHo={store.role === 'admin' ? store.saveLeHo : undefined}
+        onOpenMember={(member) => {
+          setHonNhanOpen(false);
+          jumpAndFocusMember(member, true);
+        }}
+        onClose={() => setHonNhanOpen(false)}
       />
 
       <KinshipModal
