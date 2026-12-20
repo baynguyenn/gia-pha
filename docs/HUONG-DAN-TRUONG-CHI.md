@@ -267,6 +267,25 @@ Con cháu trong chi sắp cưới hỏi, bạn bấm **Trước khi cưới** (n
 App chỉ tính theo gia phả đã ghi. Người chưa ghi, con nuôi, con riêng thì app
 không biết; trước khi cưới vẫn nên hỏi các cụ hai bên.
 
+## 6j. Cài cho các cụ dùng
+
+Các cụ (tài khoản Thành viên hoặc tài khoản dùng chung) vào gia phả là thấy
+**Trang đầu**: ngày âm dương hôm nay, ô **Tìm người** gõ không cần dấu, ba giỗ
+sắp tới và sáu ô to: Xem cây gia phả, Lịch giỗ, Tin họ, Văn khấn, Mộ phần, Xưng
+hô. Việc khác ở nút **Thêm công cụ**.
+
+Khi đến nhà cụ, bạn nên:
+
+- Mở gia phả trên máy của cụ, bấm **Chữ to** (nút trên thanh đầu). Cài app
+  lên màn hình chính (**Công cụ → Cài app**) để cụ khỏi phải nhớ địa chỉ.
+- Chỉ cho cụ: gõ tên người cần tìm, bấm vào tên là tới người đó trên cây; bấm
+  nút **Trang đầu** trên thanh đầu là quay lại trang này.
+- Máy của con cháu không cần trang này thì bỏ dấu ở ô "Mở trang này mỗi lần
+  vào gia phả". Ô này chỉ đổi cho máy đang dùng.
+
+Tài khoản trưởng chi, Admin vào thẳng cây; muốn có trang đầu thì bấm nút
+**Trang đầu** rồi đánh dấu ô đó.
+
 ## 7. Thu tiền giỗ họ (Quỹ họ)
 
 Admin mở đợt thu (ví dụ "Giỗ tổ 2027", 300.000 đ mỗi suất đinh), app tự lập

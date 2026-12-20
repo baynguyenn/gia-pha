@@ -14,6 +14,12 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
 - Cây gia phả theo đời. Mặc định hiện đủ mọi đời; có nút Mở hết, Thu gọn, thu
   từng nhánh, xem riêng một nhánh, phóng to, thu nhỏ, về Cụ Tổ. Nút **Chữ to**
   cho người lớn tuổi.
+- **Trang đầu** cho các cụ: chữ to, ô to, ít nút. Có ngày âm dương hôm nay,
+  ô tìm người, ba giỗ sắp tới và sáu ô việc hay dùng (Xem cây, Lịch giỗ, Tin
+  họ, Văn khấn, Mộ phần, Xưng hô); việc khác ở nút "Thêm công cụ". Thành viên
+  và tài khoản dùng chung vào là thấy trang này; Admin, trưởng chi vào thẳng
+  cây. Ai cũng bật, tắt được cho máy mình, và bấm nút **Trang đầu** trên thanh
+  đầu để mở lại.
 - Nút **Tùy chọn** cạnh "Mở hết / Thu gọn": tự chọn hiện từ đời nào đến đời nào
   (ẩn các đời phía trên, mỗi nhóm có nhãn "Con của …"), chọn nhánh nào mở nhánh
   nào thu. Cách mở/thu cây được nhớ trên máy, lần sau mở lại vẫn giữ nguyên.

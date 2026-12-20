@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Bell,
@@ -12,6 +12,7 @@ import {
   Heart,
   HeartHandshake,
   History,
+  Home,
   Images,
   KeyRound,
   MapPin,
@@ -99,6 +100,8 @@ import { useSystemIssueCount } from './lib/heThong';
 import { SCHEMA_VERSION } from './schemaVersion';
 import { photosOfMember, photosToReview, type AlbumViewer } from './utils/suKien';
 import { AdminSystemBanner } from './components/AdminSystemBanner';
+import { TrangDau } from './components/TrangDau';
+import { LS_TRANG_DAU, moTrangDauKhiVao } from './utils/trangDau';
 
 /** Thành viên thường: không quản lý chi nào (sổ quỹ chỉ cho xem). */
 const NO_BRANCH: Set<string> = new Set();
@@ -239,6 +242,35 @@ export function App() {
     systemStatusOpen,
   );
   const [quyHoOpen, setQuyHoOpen] = useState(false);
+  // Trang đầu đơn giản (ô to, ít nút) cho các cụ. Mặc định mở khi vào với
+  // Thành viên / tài khoản dùng chung, không mở với Admin, trưởng chi; ai
+  // cũng tự bật / tắt được (lưu trên máy). Quyết một lần cho mỗi vai trò:
+  // đổi vai trò (đăng nhập Admin) thì xét lại.
+  const [homeOpen, setHomeOpen] = useState(false);
+  const [homeAuto, setHomeAuto] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(LS_TRANG_DAU);
+    } catch {
+      return null;
+    }
+  });
+  const homeDecidedFor = useRef('');
+  useEffect(() => {
+    if (store.loading || albumViewer.role === 'guest') return;
+    if (homeDecidedFor.current === albumViewer.role) return;
+    homeDecidedFor.current = albumViewer.role;
+    setHomeOpen(moTrangDauKhiVao(homeAuto, albumViewer.role));
+  }, [store.loading, albumViewer.role, homeAuto]);
+  const setHomeAutoSaved = (on: boolean) => {
+    const v = on ? '1' : '0';
+    setHomeAuto(v);
+    try {
+      localStorage.setItem(LS_TRANG_DAU, v);
+    } catch {
+      /* ignore storage errors */
+    }
+  };
+  const showHome = homeOpen && activeTab === 'ORG_CHART' && store.members.length > 0;
   const [kinshipModalOpen, setKinshipModalOpen] = useState(false);
   const [kinshipInitialMember, setKinshipInitialMember] = useState<Member | null>(null);
   // Kiểm tra trước khi cưới: người điền sẵn ô thứ nhất (đang xem hoặc của tài khoản).
@@ -433,6 +465,7 @@ export function App() {
 
   const jumpAndFocusMember = (member: Member, openDrawer = true) => {
     setActiveTab('ORG_CHART');
+    setHomeOpen(false);
     // Đang xem riêng một nhánh mà người cần tới nằm ngoài nhánh đó thì thoát
     // xem riêng; người trong chính nhánh đang xem thì giữ nguyên.
     if (focusedRootId && !branchMemberIds(store.members, [focusedRootId]).has(member.id)) {
@@ -974,7 +1007,10 @@ export function App() {
                   type="button"
                   role="tab"
                   aria-selected={activeTab === tab}
-                  onClick={() => setActiveTab(tab)}
+                  onClick={() => {
+                    setActiveTab(tab);
+                    setHomeOpen(false);
+                  }}
                   className={`px-2.5 py-1 pointer-coarse:min-h-9 rounded-lg font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
                     activeTab === tab
                       ? 'bg-amber-400 text-amber-950'
@@ -1036,6 +1072,22 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-1.5">
+            {/* Trang đầu đơn giản: ô to cho các cụ (components/TrangDau.tsx). */}
+            {store.members.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('ORG_CHART');
+                  setHomeOpen((v) => !v);
+                }}
+                aria-pressed={homeOpen}
+                className={headerButtonClass(homeOpen ? 'active' : 'tool')}
+                title={homeOpen ? 'Đóng trang đầu, xem cây gia phả' : 'Trang đầu: ô to cho việc hay dùng (tìm người, lịch giỗ, văn khấn…)'}
+              >
+                <Home className="w-4 h-4" aria-hidden="true" />
+                <span>Trang đầu</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleHeaderCollapsed}
@@ -1391,7 +1443,7 @@ export function App() {
           vào nút xổ xuống "Hướng dẫn hiển thị" phía trên cây — cây rộng tối đa.
           z-[25] (trên dải nhắc giỗ z-20 ngay bên dưới): cùng z-20 thì dải giỗ
           vẽ sau đè lên nửa trên khung xổ xuống, che mất các nút chọn đời. */}
-      <div className="lg:hidden relative px-3 py-1.5 bg-amber-50 border-b border-amber-200 shrink-0 z-[25]">
+      <div className={`lg:hidden relative px-3 py-1.5 bg-amber-50 border-b border-amber-200 shrink-0 z-[25] ${showHome ? 'hidden' : ''}`}>
         <div className="flex items-center gap-2">
           {activeTab === 'ORG_CHART' && (
             <button
@@ -1426,7 +1478,7 @@ export function App() {
 
       {/* Nhắc giỗ sắp tới (30 ngày) — hiện sau đăng nhập, bấm tên để tới thẻ.
           Điện thoại: hàng gọn xổ xuống thành danh sách; màn rộng: chip ngang. */}
-      {upcomingGio.length > 0 && !gioBannerDismissed && (
+      {upcomingGio.length > 0 && !gioBannerDismissed && !showHome && (
         <div className="px-3 sm:px-4 py-2 sm:py-1.5 bg-amber-100 border-b border-amber-300 shrink-0 z-20">
           {/* Điện thoại */}
           <div className="sm:hidden">
@@ -1617,6 +1669,44 @@ export function App() {
 
       {/* Main Content Area */}
       {/* Main workspace: error boundary so a crash in one tab never blanks the whole app */}
+      {/* relative: trang đầu (TrangDau) phủ đúng vùng này, cây vẫn giữ chỗ đang xem. */}
+      <div className="flex-1 min-h-0 relative flex flex-col">
+      {showHome && (
+        <TrangDau
+          members={store.members}
+          today={new Date()}
+          tenHo={store.settings.ten_ho?.trim() || ''}
+          upcomingGio={upcomingGio}
+          tinHoBadge={newsUnseenCount + newsReviewCount}
+          online={store.isSupabaseConfigured}
+          autoOpen={moTrangDauKhiVao(homeAuto, albumViewer.role)}
+          onAutoOpenChange={setHomeAutoSaved}
+          onOpenTree={() => setHomeOpen(false)}
+          onSelectMember={(m) => jumpAndFocusMember(m, true)}
+          onLichGio={() => {
+            setLunarTab('gio');
+            setLunarModalOpen(true);
+          }}
+          onTinHo={openTinHo}
+          onVanKhan={() => setVanKhanRequest({})}
+          onMoPhan={() => setGraveListOpen(true)}
+          onXungHo={() => {
+            setKinshipInitialMember(
+              store.myMemberId ? store.members.find((m) => m.id === store.myMemberId) ?? null : null,
+            );
+            setKinshipModalOpen(true);
+          }}
+          onMoreTools={() => {
+            setHomeOpen(false);
+            setHeaderCollapsed(false);
+            try {
+              localStorage.setItem('gia_pha_header_collapsed_v2', '0');
+            } catch {
+              /* ignore storage errors */
+            }
+          }}
+        />
+      )}
       <ErrorBoundary resetKeys={[activeTab]} onReset={() => setActiveTab('ORG_CHART')}>
       {activeTab === 'ORG_CHART' && store.members.length === 0 ? (
         <div className="flex-1 flex items-center justify-center p-6 text-center">
@@ -1687,6 +1777,7 @@ export function App() {
         />
       )}
       </ErrorBoundary>
+      </div>
 
       {/* Side Drawer / Bottom Sheet for Member Details */}
       <MemberDetailDrawer

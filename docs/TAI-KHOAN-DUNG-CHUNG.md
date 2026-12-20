@@ -16,6 +16,10 @@ vào gia phả.
 | Bấm "Xác nhận thông tin đúng", tải ảnh, ghi lời kể | Không |
 | Xem lại các đề xuất đã gửi | Không (nhiều người chung một tài khoản) |
 
+Vào bằng tài khoản dùng chung là thấy **Trang đầu** với ô to cho các cụ (tìm
+người, lịch giỗ, văn khấn…). Máy nào không cần thì bỏ dấu ở ô "Mở trang này
+mỗi lần vào gia phả" cuối trang.
+
 ## 2. Cần có trước khi bật
 
 1. Database đã chạy tệp `supabase/schema.sql` bản mới nhất (SQL Editor →

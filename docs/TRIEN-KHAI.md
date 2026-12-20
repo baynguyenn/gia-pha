@@ -465,7 +465,11 @@ Thử trên https://nguyenvandaitoc.com:
       app báo cần chạy.
     - Thẻ **Người ngoài cây**: gõ họ tên bố là tên một người trên cây, thấy
       gợi ý; đóng hộp mở lại thì các ô đã trống.
-15. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
+15. **Trang đầu cho các cụ**: đăng nhập Thành viên trên điện thoại, vào là
+    thấy trang đầu; gõ tên không dấu, bấm vào một người thì tới người đó trên
+    cây; bấm **Trang đầu** trên thanh đầu để quay lại. Đăng nhập Admin thì vào
+    thẳng cây.
+16. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
     dụng Gmail, chuỗi kết nối database) không có trong repo, chat, hay ảnh chụp
     màn hình đã gửi người khác.
 

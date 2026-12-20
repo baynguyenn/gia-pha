@@ -256,6 +256,17 @@ Tệp `supabase/migrations/101_quy_ho.sql`, chạy sau `schema.sql`. Mọi bản
 `quy_*`, mỗi hàm tự kiểm quyền theo vai trò, chi và thủ quỹ. Chi tiết:
 [QUY-HO.md](QUY-HO.md).
 
+**Trang đầu** (`src/components/TrangDau.tsx`, `src/utils/trangDau.ts`): lớp
+phủ lên vùng cây (cây vẫn giữ chỗ đang xem), chỉ khi đang ở thẻ Sơ đồ và đã
+có người. Khi đang mở thì ẩn dải nhắc giỗ và hàng tìm kiếm trên điện thoại
+(trang đầu đã có hai thứ đó). Chọn một người (`jumpAndFocusMember`), bấm thẻ
+Sơ đồ / Sửa & Nối hay "Thêm công cụ" thì đóng; các hộp mở từ ô to đóng lại thì
+về trang đầu. Có tự mở khi vào hay không: `localStorage`
+`gia_pha_trang_dau_v1` = `'1'` (mở) hoặc `'0'` (không); chưa có thì mở với
+Thành viên, tài khoản dùng chung, không mở với Admin, trưởng chi
+(`moTrangDauKhiVao`). Xét một lần cho mỗi vai trò sau khi tải xong, nên đăng
+nhập Admin giữa chừng thì trang đầu tự đóng.
+
 ## 9. Âm lịch, bản in
 
 - Âm lịch tính theo thuật toán của Hồ Ngọc Đức (`src/utils/lunar.ts`). Ngày
