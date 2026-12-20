@@ -1,6 +1,6 @@
-// Test chức năng xưng hô trên họ GIẢ 28 người, 49 trường hợp (không dùng dữ liệu thật).
+// Test chức năng xưng hô trên họ GIẢ 30 người, 57 trường hợp (không dùng dữ liệu thật).
 // Chạy (Node 22+): node --experimental-strip-types scripts/test-xung-ho.mjs   (thêm --json để ra JSON)
-// Kết quả mong đợi: "Đúng 49/49". Đổi tên gọi trong src/utils/kinshipNames.ts thì sửa cột mong đợi tương ứng.
+// Kết quả mong đợi: "Đúng 57/57". Đổi tên gọi trong src/utils/kinshipNames.ts thì sửa cột mong đợi tương ứng.
 import { calculateVietnameseKinship } from '../src/utils/kinship.ts';
 
 const base = {
@@ -41,6 +41,9 @@ export const members = [
   M('C11', 'C11 (con C1)', 'xuat_dinh', 'Nam', 4, { id_bo: 'C1', thu_tu: 1 }),
   M('A111', 'A111 (con A11)', 'xuat_dinh', 'Nam', 5, { id_bo: 'A11', thu_tu: 1 }),
   M('A1111', 'A1111 (con A111)', 'xuat_dinh', 'Nam', 6, { id_bo: 'A111', thu_tu: 1 }),
+  // Con gái nằm cao trên đường: bên nội/ngoại xét theo người cùng đời với người được gọi.
+  M('A21', 'A21 (con A2, nối theo mẹ)', 'xuat_dinh', 'Nam', 4, { id_bo: 'A2', id_me: 'A2', thu_tu: 1 }),
+  M('Bg11', 'Bg11 (con Bg1)', 'xuat_dinh', 'Nam', 4, { id_bo: 'Bg1', thu_tu: 1 }),
 ];
 
 // [mã, nhóm, A, B, A gọi B (chấp nhận), B gọi A (chấp nhận)]. Cách gọi miền Bắc theo bảng tra
@@ -95,6 +98,16 @@ const cases = [
   ['X47', 'Trực hệ', 'A1111', 'T1', ['Tổ đời 1'], ['Chít']],
   ['X48', 'Nhiều vợ', 'C6', 'C_V2', ['Mẹ hai'], ['Con', 'Con trai']],
   ['X49', 'Nhiều vợ', 'C1', 'C_V3', ['Mẹ ba / Dì'], ['Con', 'Con trai']],
+  // Mẹ là con gái trong họ: em trai, em gái của ông ngoại là ông chú, bà cô (mẹ gọi chú, cô).
+  ['X50', 'Bên ngoại', 'A21', 'C', ['Ông chú', 'Ông trẻ'], ['Cháu', 'Cháu họ']],
+  ['X51', 'Bên ngoại', 'A21', 'Bg', ['Bà cô'], ['Cháu', 'Cháu họ']],
+  ['X52', 'Bên ngoại', 'A21', 'C_V1', ['Bà thím'], ['Cháu', 'Cháu họ']],
+  ['X53', 'Bên ngoại', 'A21', 'A2', ['Mẹ'], ['Con trai', 'Con']],
+  ['X54', 'Bên ngoại', 'A21', 'A', ['Ông ngoại'], ['Cháu ngoại']],
+  // Bố là con của con gái trong họ: anh em họ của bố vẫn là bác, chú (không phải cậu).
+  ['X55', 'Bên ngoại', 'Bg11', 'C1', ['Chú', 'Chú họ'], ['Cháu', 'Cháu họ']],
+  ['X56', 'Bên ngoại', 'Bg11', 'A1', ['Bác', 'Bác (trai)'], ['Cháu', 'Cháu họ']],
+  ['X57', 'Bên ngoại', 'Bg1', 'C', ['Cậu'], ['Cháu', 'Cháu (trai)']],
 ];
 
 const norm = (s) => String(s ?? '').trim().toLocaleLowerCase('vi-VN');

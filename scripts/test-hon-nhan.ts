@@ -203,6 +203,27 @@ console.log('Hai người trên cây: thiếu dữ liệu');
   check('nối tới mã không còn: báo đứt', has(r3.ghiChu, 'MAT_TICH'), r3.ghiChu);
 }
 
+console.log('Trực hệ luôn được nhận ra, kể cả khi có đường họ gần hơn qua bên kia');
+{
+  // A là tổ 5 đời trên của B; mẹ B lại là chắt gái của X (bố A), nên qua
+  // bên mẹ hai người có tổ chung X gần hơn. Luật cấm trực hệ ở mọi khoảng cách.
+  const X0 = mk('TH_X', 'TRỰC HỆ TỔ', 1, 'xuat_dinh');
+  const A0 = mk('TH_A', 'TRỰC HỆ A', 2, 'xuat_dinh', { id_bo: 'TH_X', thu_tu: 1 });
+  const A1 = mk('TH_A1', 'TRỰC HỆ A1', 3, 'xuat_dinh', { id_bo: 'TH_A' });
+  const A2 = mk('TH_A2', 'TRỰC HỆ A2', 4, 'xuat_dinh', { id_bo: 'TH_A1' });
+  const A3 = mk('TH_A3', 'TRỰC HỆ A3', 5, 'xuat_dinh', { id_bo: 'TH_A2' });
+  const A4 = mk('TH_A4', 'TRỰC HỆ A4', 6, 'xuat_dinh', { id_bo: 'TH_A3' });
+  const Y0 = mk('TH_Y', 'TRỰC HỆ Y', 2, 'xuat_dinh', { id_bo: 'TH_X', thu_tu: 2 });
+  const Y1 = mk('TH_Y1', 'TRỰC HỆ Y1', 3, 'xuat_dinh', { id_bo: 'TH_Y' });
+  const Y2 = mk('TH_Y2', 'TRỰC HỆ Y2', 4, 'con_gai', { id_bo: 'TH_Y1' });
+  const B0 = mk('TH_B', 'TRỰC HỆ B', 7, 'xuat_dinh', { id_bo: 'TH_A4', id_me: 'TH_Y2' });
+  const list = [X0, A0, A1, A2, A3, A4, Y0, Y1, Y2, B0];
+  const r = kiemTraHaiNguoi(A0, B0, list, 0);
+  check('tổ 5 đời trên vẫn là trực hệ: cấm', r.muc === 'cam' && has(r.lyDo, 'trực hệ'), r);
+  const r2 = kiemTraHaiNguoi(B0, A0, list, 0);
+  check('đổi chiều cũng cấm', r2.muc === 'cam' && has(r2.lyDo, 'trực hệ'), r2);
+}
+
 console.log('Tên và năm');
 check('trùng hẳn', soTen(['nguyen', 'van', 'an'], ['nguyen', 'van', 'an']) === 'dung');
 check('thiếu tên đệm là gần giống', soTen(['nguyen', 'van', 'an'], ['nguyen', 'an']) === 'gan');

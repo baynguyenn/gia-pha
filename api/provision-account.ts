@@ -38,7 +38,7 @@
 
 import { json } from './_cron.js';
 import {
-  MAX_PASSWORD,
+  passwordTooLong,
   MIN_PASSWORD,
   authErrorCode,
   bearerToken,
@@ -68,7 +68,7 @@ export function loginNameEmail(name: string, requestUrl: string): string {
 
 function passwordError(password: string): Response | null {
   if (password.length < MIN_PASSWORD) return fail('mat-khau-ngan', 400);
-  if (password.length > MAX_PASSWORD) return fail('mat-khau-dai', 400);
+  if (passwordTooLong(password)) return fail('mat-khau-dai', 400);
   return null;
 }
 

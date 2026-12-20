@@ -238,6 +238,12 @@ export function moTrangIn(html: string): void {
     w.document.open();
     w.document.write(html);
     w.document.close();
+    // Nút "In trang này": gắn việc bấm từ trang này. Trang mới mang theo
+    // Content-Security-Policy (script-src 'self') nên onclick viết trong HTML
+    // bị trình duyệt chặn.
+    w.document.querySelectorAll('[data-in-trang]').forEach((btn) => {
+      btn.addEventListener('click', () => w.print());
+    });
     w.focus();
     return;
   }

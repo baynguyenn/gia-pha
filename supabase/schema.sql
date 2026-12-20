@@ -243,6 +243,10 @@ create table if not exists public.member_confirmations (
 );
 create index if not exists member_confirmations_member_idx
   on public.member_confirmations (member_id, created_at);
+-- Tài khoản ghi lượt xác nhận (máy chủ đặt; tên hiển thị vẫn là tên tự khai).
+alter table public.member_confirmations add column if not exists created_by uuid;
+create index if not exists member_confirmations_created_by_idx
+  on public.member_confirmations (created_by, created_at);
 
 -- 1.9 exports: lịch sử xuất file.
 create table if not exists public.exports (
@@ -582,10 +586,17 @@ language sql stable security definer set search_path = public as $$
     false)
 $$;
 
+-- Tên ghi vào nhật ký, tin, sự kiện… theo tài khoản đang đăng nhập. Tài
+-- khoản chưa có họ tên thì ghi theo vai trò — KHÔNG ghi email (trước đây
+-- email lộ ra cho mọi người xem nhật ký, kể cả tài khoản dùng chung).
+-- '' khi chưa có hàng accounts (tài khoản kiểu cũ).
 create or replace function public.my_display_name() returns text
 language sql stable security definer set search_path = public as $$
   select coalesce(
-    (select coalesce(nullif(trim(a.ho_ten), ''), a.email)
+    (select coalesce(nullif(trim(a.ho_ten), ''),
+                     case when a.role = 'admin' then 'Admin'
+                          when a.role = 'truong_chi' then 'Trưởng chi'
+                          else 'Thành viên' end)
        from public.accounts a where a.user_id = auth.uid()),
     '')
 $$;
@@ -767,8 +778,14 @@ begin
   end if;
 
   -- Chỉ đổi các cột xác nhận ("Thông tin đúng"): Thành viên và trưởng chi
-  -- đều làm được với bất kỳ ai trên cây.
+  -- đều làm được với bất kỳ ai trên cây, nhưng CHỈ qua confirm_member() (hàm
+  -- đó tự dựng chữ "ai xác nhận" và đặt cờ gia_pha.xac_nhan_rpc). Không có cờ
+  -- thì không đi lối tắt này: trước đây trưởng chi gọi save_members cho người
+  -- ngoài chi, gửi kèm số điện thoại / địa chỉ đoán thử, đoán đúng thì "chỉ
+  -- đổi cột xác nhận" nên lọt qua (dò được dữ liệu cá nhân), và ghi được chữ
+  -- "Admin xác nhận" giả.
   if tg_op = 'UPDATE'
+     and coalesce(current_setting('gia_pha.xac_nhan_rpc', true), '') = '1'
      and (to_jsonb(new) - v_allowed) is not distinct from (to_jsonb(old) - v_allowed) then
     return new;
   end if;
@@ -789,6 +806,11 @@ begin
                   where m.id_bo = new.id or m.id_me = new.id or m.id_chong = new.id) then
         raise exception 'Ma % dang duoc nguoi khac tro toi: chi Admin tao duoc', new.id;
       end if;
+      -- Người mới do trưởng chi thêm luôn bắt đầu "chưa xác nhận" (không tự
+      -- ghi được "Admin xác nhận").
+      new.xac_nhan := 'chua';
+      new.xac_nhan_boi := '';
+      new.xac_nhan_luc := null;
       return new;
     end if;
     -- UPDATE
@@ -812,6 +834,19 @@ begin
           and not public.in_my_branch(new.id_me)) then
       raise exception 'Ngoai pham vi chi: % gan vao nguoi ngoai chi', new.id;
     end if;
+    -- Cột xác nhận khi trưởng chi sửa trực tiếp: chỉ được giữ nguyên hoặc bỏ
+    -- tích (sửa người đã xác nhận thì app tự bỏ tích); chữ "ai xác nhận" do
+    -- máy chủ ghi. Xác nhận thì đi qua confirm_member().
+    if new.xac_nhan is distinct from old.xac_nhan then
+      if new.xac_nhan <> 'chua' then
+        raise exception 'Truong chi chi xac nhan qua nut Thong tin dung: %', new.id;
+      end if;
+      new.xac_nhan_boi := 'Bỏ tích xanh – đã sửa sau xác nhận';
+      new.xac_nhan_luc := now();
+    else
+      new.xac_nhan_boi := old.xac_nhan_boi;
+      new.xac_nhan_luc := old.xac_nhan_luc;
+    end if;
     return new;
   end if;
 
@@ -830,6 +865,7 @@ create trigger members_scope_guard
 -- và mã bị bỏ trống có thể bị tạo lại để chiếm nhánh. Trigger AFTER chạy
 -- sau khi cả câu lệnh xóa xong, nên xóa cả nhánh trong MỘT lệnh vẫn được.
 -- Xóa người thì gỡ luôn liên kết tài khoản và gốc chi đang trỏ vào người đó.
+-- và dọn ảnh, bài kể, mộ phần, lượt xác nhận của người đó.
 create or replace function public.members_delete_guard() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
@@ -846,6 +882,15 @@ begin
   update public.accounts
      set branch_roots = array_remove(branch_roots, old.id), updated_at = now()
    where old.id = any (branch_roots);
+  -- App cấp lại mã còn trống cho người thêm sau (D<đời>_<số>, <chồng>_V<n>):
+  -- ảnh, bài kể, mộ phần, lượt xác nhận của người đã xóa không để lại cho
+  -- người mới mang cùng mã thừa hưởng; tin về người đó bỏ gắn người.
+  -- Nhật ký sửa (member_changes) và sổ quỹ giữ nguyên.
+  delete from public.member_media where member_id = old.id;
+  delete from public.member_stories where member_id = old.id;
+  delete from public.member_graves where member_id = old.id;
+  delete from public.member_confirmations where member_id = old.id;
+  update public.family_news set member_id = '' where member_id = old.id;
   return null;
 end;
 $$;
@@ -1066,18 +1111,30 @@ begin
         raise exception 'Thieu ho ten nguoi gui';
       end if;
       new."by" := left(v_name, 80) || ' (tài khoản dùng chung)';
-      -- Mật khẩu chung lỡ lộ thì hàng chờ cũng không bị nhồi vô hạn.
-      if (select count(*) from public.pending_requests p
-           where p.requested_by = auth.uid() and p.status = 'PENDING') >= 300 then
-        raise exception 'Hang cho de xuat da day';
-      end if;
     else
       v_name := public.my_display_name();
       if v_name <> '' then
         new."by" := v_name;
       end if;
     end if;
+    -- Thứ tự đề xuất (approve_request xử lý đề xuất sửa cùng một người theo
+    -- ts) lấy theo giờ máy chủ: trước đây máy gửi tự đặt ts âm là chặn được
+    -- mọi đề xuất khác của người đó.
+    -- Gửi liền nhau trong cùng một mili giây vẫn giữ đúng thứ tự gửi.
+    new.ts := greatest(
+      floor(extract(epoch from clock_timestamp()) * 1000)::bigint,
+      coalesce((select max(p.ts) + 1 from public.pending_requests p
+                 where p.target_id = new.target_id and p.status = 'PENDING'), 0));
+    new.created_at := now();
     if v_role <> 'admin' then
+      -- Mỗi tài khoản tối đa 300 đề xuất đang chờ (mật khẩu lỡ lộ thì hàng
+      -- chờ cũng không bị nhồi vô hạn). Khóa theo tài khoản để nhiều lệnh
+      -- gửi cùng lúc không vượt được giới hạn.
+      perform pg_advisory_xact_lock(hashtext('pending_requests:' || coalesce(auth.uid()::text, '')));
+      if (select count(*) from public.pending_requests p
+           where p.requested_by = auth.uid() and p.status = 'PENDING') >= 300 then
+        raise exception 'Hang cho de xuat da day';
+      end if;
       new.status := 'PENDING';
       new.decided_by := null;
       new.decided_at := null;
@@ -1114,6 +1171,47 @@ drop trigger if exists pending_requests_guard on public.pending_requests;
 create trigger pending_requests_guard
   before insert or update on public.pending_requests
   for each row execute function public.pending_requests_guard();
+
+-- 3.6 Lượt xác nhận "Đúng/Sai": máy chủ đặt người ghi và giờ ghi, giới hạn
+-- độ dài, chỉ nhận người có trên cây, mỗi tài khoản tối đa 200 lượt / ngày
+-- (trước đây ghi được tên, ghi chú dài tùy ý, người không có, giờ tùy ý).
+create or replace function public.member_confirmations_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if public.is_system_context() then
+    return new;
+  end if;
+  new.created_by := auth.uid();
+  new.created_at := now();
+  new.by_name := regexp_replace(trim(coalesce(new.by_name, '')), '\s+', ' ', 'g');
+  new.relation := trim(coalesce(new.relation, ''));
+  new.note := trim(coalesce(new.note, ''));
+  if new.by_name = '' then
+    raise exception 'Thieu ten nguoi xac nhan';
+  end if;
+  if char_length(new.by_name) > 120 or char_length(new.relation) > 120
+     or char_length(new.note) > 1000 then
+    raise exception 'Luot xac nhan qua dai';
+  end if;
+  if not exists (select 1 from public.members m where m.id = new.member_id) then
+    raise exception 'Khong co nguoi nay tren cay';
+  end if;
+  if public.my_role() <> 'admin' then
+    perform pg_advisory_xact_lock(hashtext('member_confirmations:' || coalesce(auth.uid()::text, '')));
+    if (select count(*) from public.member_confirmations c
+         where c.created_by = auth.uid()
+           and c.created_at > now() - interval '1 day') >= 200 then
+      raise exception 'Da ghi qua nhieu luot xac nhan trong ngay';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists member_confirmations_guard on public.member_confirmations;
+create trigger member_confirmations_guard
+  before insert on public.member_confirmations
+  for each row execute function public.member_confirmations_guard();
 
 -- ---------------------------------------------------------------------
 -- 4. RPC TÀI KHOẢN (app không ghi thẳng bảng accounts)
@@ -1400,6 +1498,11 @@ begin
            updated_at = now()
      where user_id = p_user_id;
   else
+    -- Tắt = khóa tài khoản dùng chung đó. Tài khoản thường thì không đụng
+    -- (trước đây gọi nhầm là khóa luôn cả tài khoản Admin / thành viên).
+    if not a.dung_chung then
+      raise exception 'Tai khoan nay khong phai tai khoan dung chung';
+    end if;
     update public.accounts
        set dung_chung = false, status = 'khoa', updated_at = now()
      where user_id = p_user_id;
@@ -2130,6 +2233,9 @@ begin
     end if;
   end if;
 
+  -- Cờ cho members_scope_guard: lần ghi này chỉ đổi cột xác nhận, chữ "ai
+  -- xác nhận" do hàm này dựng. Tắt ngay sau lệnh ghi.
+  perform set_config('gia_pha.xac_nhan_rpc', '1', true);
   update public.members
      set xac_nhan = p_xac_nhan,
          xac_nhan_boi = v_boi,
@@ -2146,6 +2252,7 @@ begin
    where members.id = p_id
      and coalesce(members.version, 1) = coalesce(p_version, 1)
   returning members.version, members.xac_nhan_luc into v_version, v_luc;
+  perform set_config('gia_pha.xac_nhan_rpc', '', true);
 
   -- Không trả hàng: lệch version (dữ liệu vừa đổi) hoặc không có người
   -- này — app đọc lại bản mới rồi thử lại một lần.
@@ -2481,6 +2588,13 @@ $$;
 create or replace function public.family_event_exists(p_id text) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.family_events e where e.id::text = coalesce(p_id, ''))
+$$;
+
+-- Có người mang mã này trên cây (policy kho ảnh: ảnh đại diện chỉ tải vào
+-- avatars/<mã người có thật>/).
+create or replace function public.member_id_exists(p_id text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.members m where m.id = coalesce(p_id, ''))
 $$;
 
 -- Được duyệt ảnh do người này gửi (p_member_id = người trên cây gắn với tài
@@ -3084,6 +3198,12 @@ begin
   if not public.can_review_news(v_row.member_id, v_row.dang_boi_member) then
     raise exception 'Ban khong duoc duyet tin nay';
   end if;
+  -- Trưởng chi đăng tin về người chi khác thì tin chờ duyệt; người gửi là
+  -- người trong chi mình nên can_review_news vẫn đúng — không tự duyệt tin
+  -- của chính mình (để Admin hoặc trưởng chi bên kia duyệt).
+  if v_row.dang_boi_uid = auth.uid() and public.my_role() <> 'admin' then
+    raise exception 'Khong tu duyet tin minh gui';
+  end if;
   update public.family_news n
      set trang_thai = 'da_duyet',
          duyet_boi = coalesce(nullif(public.my_display_name(), ''),
@@ -3491,7 +3611,7 @@ $$;
 -- để biết database đã chạy bản SQL mới chưa. Sửa tệp này thì tăng số ở cả
 -- hai nơi (test kiểm hai số khớp nhau).
 create or replace function public.schema_version() returns integer
-language sql immutable as $$ select 20261224 $$;
+language sql immutable as $$ select 20261225 $$;
 
 -- ---------------------------------------------------------------------
 -- 6. QUYỀN BẢNG + RLS
@@ -3523,7 +3643,24 @@ end $$;
 
 revoke all on all tables in schema public from anon;
 revoke all on all tables in schema public from authenticated;
-revoke execute on all functions in schema public from anon, public, authenticated;
+-- Thu quyền gọi mọi hàm rồi cấp lại từng hàm ở dưới — TRỪ các hàm quy_* của
+-- 101_quy_ho.sql: tệp đó tự cấp quyền; trước đây chạy lại riêng schema.sql
+-- là Quỹ họ mất quyền gọi cho đến khi chạy lại 101.
+do $$
+declare
+  f regprocedure;
+begin
+  for f in
+    select p.oid::regprocedure
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and p.prokind in ('f', 'a', 'w')
+       and p.proname not like 'quy\_%'
+  loop
+    execute format('revoke execute on function %s from anon, public, authenticated', f);
+  end loop;
+end $$;
 alter default privileges in schema public revoke all on tables from anon;
 alter default privileges in schema public revoke execute on functions from anon, public;
 
@@ -3785,6 +3922,7 @@ grant execute on function public.family_history_versions() to authenticated;
 grant execute on function public.save_family_history(text) to authenticated;
 grant execute on function public.event_types() to authenticated;
 grant execute on function public.family_event_exists(text) to authenticated;
+grant execute on function public.member_id_exists(text) to authenticated;
 grant execute on function public.can_review_event_photo(text) to authenticated;
 grant execute on function public.can_manage_event_photo(uuid) to authenticated;
 grant execute on function public.can_delete_event_file(text) to authenticated;
@@ -3867,7 +4005,9 @@ create policy "gia-pha-media member avatar insert" on storage.objects
   with check (bucket_id = 'gia-pha-media'
               and (select public.current_role_name()) in ('admin', 'member')
               and not (select public.is_shared_account())
-              and (storage.foldername(name))[1] = 'avatars');
+              and (storage.foldername(name))[1] = 'avatars'
+              and cardinality(storage.foldername(name)) = 2
+              and public.member_id_exists((storage.foldername(name))[2]));
 create policy "gia-pha-media su-kien insert" on storage.objects
   for insert to authenticated
   with check (bucket_id = 'gia-pha-media'

@@ -62,6 +62,7 @@ const person = (p: Partial<Member> & Pick<Member, 'id' | 'ho_ten'>): Member => (
 // --- 1. Bỏ dấu, tách từ -----------------------------------------------------
 ok(foldVietnamese('  ĐỖ   Đức  Ánh ') === 'do duc anh', 'bỏ dấu, đ → d, gộp khoảng trắng');
 ok(foldVietnamese('Ngư Ưởng Ơn') === 'ngu uong on', 'ư, ơ cũng bỏ dấu');
+ok(foldVietnamese('\u00d0Ỗ VĂN \u00d0ỨC \u00f0ạt') === 'do van duc dat', 'Ð/ð (U+00D0/U+00F0, chữ chuyển mã cũ, OCR) → d như Đ');
 ok(foldVietnamese('Nguye\u0302\u0303n') === 'nguyen', 'chữ gõ dạng tổ hợp (NFD) cũng bỏ được dấu');
 ok(queryWords('  Nguyễn   An ').join('|') === 'nguyen|an', 'tách từ tìm');
 ok(queryWords('   ').length === 0 && matchesQuery('', 'x'), 'câu tìm rỗng = không lọc');

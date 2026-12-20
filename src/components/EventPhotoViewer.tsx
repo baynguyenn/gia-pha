@@ -12,12 +12,22 @@ import {
   type FamilyEvent,
 } from '../utils/suKien';
 
+/** Ký lại sau 5 giờ (link hạn 6 giờ, bộ nhớ ký trong lib/suKien giữ 5 giờ). */
+const RESIGN_MS = 5 * 60 * 60 * 1000 + 60_000;
+
 /**
  * Link xem ảnh (link ký hạn 6 giờ) cho các đường dẫn trong kho. Trả về bản
  * đồ đường dẫn → link; đường dẫn chưa ký xong thì chưa có trong bản đồ.
+ * Hộp mở lâu (máy tính bảng để ở nhà thờ họ) thì tự ký lại trước khi link
+ * hết hạn, không để ảnh hỏng.
  */
 export function useSignedUrls(paths: string[]): Map<string, string> {
   const [map, setMap] = useState<Map<string, string>>(() => new Map());
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setRound((n) => n + 1), RESIGN_MS);
+    return () => window.clearInterval(timer);
+  }, []);
   const key = [...new Set(paths.filter(Boolean))].sort().join('|');
   useEffect(() => {
     if (!key) return;
@@ -33,7 +43,7 @@ export function useSignedUrls(paths: string[]): Map<string, string> {
     return () => {
       alive = false;
     };
-  }, [key]);
+  }, [key, round]);
   return map;
 }
 

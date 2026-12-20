@@ -34,6 +34,8 @@ interface State {
   hasSharedColumn: boolean;
   hasRpc: boolean;
   weakPasswords: string[];
+  /** Bảng accounts tạm không đọc được (máy chủ lỗi). */
+  accountsDown: boolean;
   calls: { method: string; url: string; body: string }[];
   nextId: number;
 }
@@ -53,6 +55,7 @@ function reset(): void {
     hasSharedColumn: true,
     hasRpc: true,
     weakPasswords: [],
+    accountsDown: false,
     calls: [],
     nextId: 1,
   };
@@ -78,6 +81,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (!isService) return res({ message: 'no service key' }, 401);
 
   if (u.pathname === '/rest/v1/accounts') {
+    if (st.accountsDown) return res({ message: 'service unavailable' }, 503);
     const byUser = u.searchParams.get('user_id');
     if (byUser) return res(st.accounts.filter((a) => `eq.${a.user_id}` === byUser));
     const or = u.searchParams.get('or') || '';
@@ -208,6 +212,17 @@ check('bat lai tai khoan da tat: dung lai nguoi dung cu theo email', r.body.ok =
 reset();
 r = await call('tok-legacy', { password: 'matkhau-moi-5' });
 check('Admin kieu cu (app_metadata) goi duoc', r.body.ok === true && !!shared());
+reset();
+st.accounts.push({ user_id: LEGACY, email: 'admin-cu@test.vn', role: 'admin', status: 'khoa', dung_chung: false });
+st.accountsDown = true;
+r = await call('tok-legacy', { password: 'matkhau-moi-5' });
+check('khong doc duoc bang accounts -> tu choi, khong doan theo app_metadata (Admin da bi khoa)',
+  r.status === 403 && r.body.error === 'khong-phai-admin' && !shared());
+
+// ---- Mật khẩu: Supabase Auth đếm 72 byte, chữ có dấu chiếm 2–3 byte ----
+reset();
+r = await call('tok-admin', { password: 'mật khẩu dài có dấu'.repeat(3) });
+check('mat khau co dau qua 72 byte (duoi 72 ky tu) -> mat-khau-dai, khong tao', r.status === 400 && r.body.error === 'mat-khau-dai' && !shared());
 
 // ---- Lỗi từ Supabase ----
 reset();

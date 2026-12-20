@@ -67,6 +67,9 @@ làm các bước dưới đây và **dừng** khi có điều không ổn:
 2. So với bản đang chạy (đọc `https://nguyenvandaitoc.com/phien-ban.json`, tệp
    script ghi vào mỗi lần triển khai): in các commit sẽ lên; chặn nếu bản mới
    không chứa bản đang chạy (sẽ mất tính năng), trừ khi thêm `--cho-phep-lui`.
+   Cũng chặn khi không biết trang đang chạy bản nào (thiếu `phien-ban.json`,
+   hoặc commit đang chạy chưa có trên GitHub vì triển khai từ máy khác): xem
+   bản đang chạy ở Vercel → Deployments rồi mới thêm `--cho-phep-lui`.
 3. Database phải đã chạy SQL mới: gọi `schema_version()` và
    `quy_schema_version()` trên Supabase, so với `src/schemaVersion.ts`. Chưa
    chạy thì script báo chạy tệp nào. Script chỉ dùng khóa công khai (anon)
@@ -98,6 +101,8 @@ nhưng SQL chưa chạy: chạy ngay theo lời nhắc trên dải đỏ.
    cd ../gia-pha-deploy
    npx vercel link --yes --project gia-pha --scope baynguyenn
    rm -f .env.local && git checkout .gitignore   # vercel link tự tạo/sửa hai tệp này
+   # Ghi commit đang đưa lên, để lần sau npm run trien-khai biết trang chạy bản nào
+   printf '{"commit":"%s","ref":"thu-cong","luc":"%s"}\n' "$(git rev-parse HEAD)" "$(date -u +%FT%TZ)" > public/phien-ban.json
    npx vercel deploy --prod --scope baynguyenn
    cd -
    git worktree remove ../gia-pha-deploy
