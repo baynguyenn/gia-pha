@@ -259,6 +259,17 @@ khoản/vai trò của app nằm ở đó. Schema `auth` của Supabase chứa m
 băm và mã đăng nhập, nhạy cảm, không nên để trong file sao lưu; người dùng
 đăng nhập lại (Google/email) là tạo lại được.
 
+Cuối mỗi việc, workflow ghi kết quả (được hay hỏng, dung lượng, số lần chạy)
+vào database qua hàm `record_backup` (bảng `backup_log`, giữ 100 lần mỗi
+loại). Admin xem ở **Quản trị → Tình trạng hệ thống**: sao lưu hỏng, hoặc quá
+10 ngày chưa chạy được, thì màn đó báo đỏ hoặc vàng và menu Quản trị có số.
+Bước ghi kết quả dùng chung ba secret dưới đây; ghi không được thì bỏ qua,
+không làm hỏng bản sao lưu.
+
+Lưu ý: GitHub tự tắt lịch chạy của workflow nếu repo **công khai** không có
+commit nào trong 60 ngày (repo riêng tư không bị). Màn Tình trạng hệ thống sẽ
+báo "quá 10 ngày chưa sao lưu"; khi đó vào tab Actions bật lại workflow.
+
 **Ảnh và ghi âm (bucket `gia-pha-media`) không nằm trong `pg_dump`**, nên có
 việc thứ hai ở trên lo riêng. File `.sql.gz` chỉ có dòng tham chiếu tới ảnh;
 file ảnh nằm trong bản `sao-luu-anh-gia-pha`. Muốn khôi phục đủ thì cần cả hai.
@@ -408,6 +419,11 @@ Thử trên https://nguyenvandaitoc.com:
 8. Tải lại một đường dẫn sâu (F5) vẫn vào được app (không lỗi 404).
 9. Vercel → Settings → Cron Jobs: `/api/keep-alive` chạy được (Run → ok).
 10. Actions → chạy tay **Sao lưu database hằng tuần**, thấy xanh, tải được file.
+    Mở app bằng Admin → **Quản trị → Tình trạng hệ thống**: hai dòng sao lưu
+    hiện lần vừa chạy (nếu vẫn báo "chưa có lần nào", xem nhật ký bước "Ghi
+    kết quả vào database" của lần chạy đó).
+    Bấm **In Sổ bàn giao**, in một bản, ghi tay các ô trống, cất ở nhà thờ họ
+    ([BAN-GIAO.md](BAN-GIAO.md)).
 11. **SĐT/địa chỉ**: Admin nhập SĐT cho một người. Đăng nhập bằng một Thành
     viên **khác chi** (hoặc tài khoản dùng chung): thẻ chi tiết người đó không
     có SĐT, địa chỉ. Đăng nhập bằng chính người đó hoặc trưởng chi của chi ấy:

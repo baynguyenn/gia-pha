@@ -33,6 +33,7 @@ thử**: dữ liệu chỉ lưu trong trình duyệt, không có Quỹ họ.
 | `member_graves` | Mộ phần: nơi an táng, vị trí (tọa độ hoặc đường dẫn Google Maps), ghi chú. Mọi người đã duyệt đọc; ghi qua `save_member_grave()` (Admin, trưởng chi trong chi), mỗi ô đổi ghi một dòng `member_changes` (`mo_noi_an_tang`, `mo_vi_tri`, `mo_ghi_chu`) |
 | `family_history` | Bài "Lịch sử dòng họ": mỗi lần lưu thêm một dòng (dòng mới nhất là bản đang dùng, giữ 30 bản). Không cấp quyền bảng: đọc qua `family_history()` (mọi người đã duyệt), Admin ghi qua `save_family_history()` (tối đa 30.000 ký tự) và xem bản cũ qua `family_history_versions()` |
 | `family_events`, `event_photos` | Sự kiện & Album: sự kiện (loại, tên, ngày hoặc năm, nơi, mô tả; loại `tu_lieu` là album Tư liệu dòng họ, không cần năm) và ảnh của sự kiện (đường dẫn ảnh lớn, ảnh nhỏ, chú thích, mảng `nguoi_trong_anh` là mã người trên cây, `trang_thai` `da_duyet` hoặc `cho_duyet`). Chỉ cấp quyền đọc; ghi qua các hàm ở mục 6 |
+| `backup_log` | Kết quả các lần sao lưu tự động (`database` hoặc `anh`, `ok` hoặc `loi`, dung lượng, ghi chú), giữ 100 dòng mỗi loại. Bật RLS, không cấp quyền cho ai: workflow ghi qua `record_backup()` (chỉ khóa service hoặc SQL Editor), Admin đọc qua `system_status()` |
 | `client_errors` | Lỗi giao diện trên máy người dùng: ghi qua `log_client_error()` (đã đăng nhập, tối đa 30 dòng/người/ngày, 5000 dòng cả bảng, tự xóa sau 90 ngày, bỏ phần `?…#…` của địa chỉ); chỉ Admin đọc, xóa |
 | `quy_*` | Sổ quỹ họ (tệp 101), xem [QUY-HO.md](QUY-HO.md) |
 
@@ -112,6 +113,17 @@ viên (trừ tài khoản dùng chung) chỉ tải vào thư mục `avatars/`. �
 trình duyệt trước khi tải lên: ảnh đại diện 512 px, ảnh tư liệu 1600 px
 (`src/utils/media.ts`).
 
+**Ký ức và lời kể** (`member_stories`): Admin ghi mọi người. Trưởng chi (không
+phải tài khoản dùng chung) thêm, sửa, xóa bài kể của người trong chi mình
+(RLS `ms_branch_insert`, `ms_branch_update`, `ms_branch_delete`: `my_role() =
+'truong_chi'` và `member_id` thuộc `my_branch_ids()`); tệp ghi âm của bài phải
+nằm đúng `<mã người>/audio-…`. Ở kho, hai quy tắc "gia-pha-media truong-chi
+audio insert/delete" cho trưởng chi tải, xóa tệp `audio-*` ngay trong thư mục
+của người thuộc chi mình, không chạm được ảnh hay tệp của chi khác. Màn **Các
+cụ cao tuổi** (`src/utils/caoTuoi.ts`, `src/components/CacCuModal.tsx`) chỉ
+đọc dữ liệu đã có (năm sinh, bài kể, ghi âm) để lập danh sách mừng thọ và
+danh sách cụ cần ghi lời.
+
 **Sự kiện & Album** (`src/lib/suKien.ts`, `src/utils/suKien.ts`,
 `src/components/EventAlbumModal.tsx`):
 
@@ -175,6 +187,15 @@ Tệp `supabase/migrations/101_quy_ho.sql`, chạy sau `schema.sql`. Mọi bản
   `posterLayout.ts`, `posterRowLayout.ts`). Cây không vừa khổ dù đã dùng cỡ
   chữ nhỏ nhất thì báo lỗi nói rõ vượt chiều nào; khi đó in theo chi hoặc
   theo đời.
+- Bản in khổ A4 (Sách gia phả, Sổ bàn giao) không vẽ canvas mà dựng HTML
+  trong `src/components/PrintView.tsx` rồi gọi hộp in của trình duyệt; người
+  dùng chọn máy in hoặc "Lưu dưới dạng PDF". Khi in, lớp `in-trang` trên
+  `<body>` ẩn mọi thứ khác; khổ giấy, lề, số trang ở `@page trang-a4` trong
+  `src/index.css` (số trang hiện trên Chrome, Edge 131 trở lên).
+- Nội dung sách do `src/utils/sachGiaPha.ts` dựng (hàm thuần, có test): người
+  huyết thống có mục riêng đánh số theo đời, trong đời theo thứ tự đi cây; vợ
+  ghi trong mục của chồng; lịch giỗ, mộ phần, bảng vàng trỏ về số mục. Sách
+  không đọc số điện thoại, địa chỉ, tọa độ mộ, và bỏ ghi chú cảnh báo OCR.
 
 ## 10. Phiên bản database
 
@@ -186,6 +207,16 @@ app, `AdminSystemBanner` so hai bên và hiện dải đỏ nếu database cũ h
 tiếp 101). `scripts/trien-khai.mjs` cũng so trước khi đưa code lên. Sửa một
 trong hai tệp SQL thì tăng số ở tệp đó và ở `src/schemaVersion.ts`; test
 `test-mo-phan-va-phien-ban-db.mjs` kiểm hai nơi khớp nhau.
+
+**Tình trạng hệ thống** (`src/components/SystemStatusModal.tsx`,
+`src/utils/heThong.ts`): Admin gọi `system_status()`, nhận một gói gồm phiên
+bản database, danh sách Admin (lần đăng nhập cuối lấy từ `auth.users`), số tài
+khoản theo vai trò, lần sao lưu gần nhất và lần được gần nhất của từng loại
+(từ `backup_log`), dung lượng kho, số lỗi 7 ngày. App tự đánh giá: chỉ có một
+Admin, Admin khác quá 180 ngày không vào, sao lưu hỏng hoặc quá 10 ngày chưa
+chạy, kho gần đầy, database cũ. Số việc cần lo hiện trên menu Quản trị.
+Hai workflow sao lưu gọi `record_backup()` ở bước cuối (`if: always()`,
+`continue-on-error`), nên lỗi ghi kết quả không làm hỏng bản sao lưu.
 
 ## 11. Kiểm thử
 

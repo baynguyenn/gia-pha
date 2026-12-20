@@ -17,6 +17,7 @@ và cả Admin để biết trưởng chi làm được gì.
 | Ghi mộ phần (nơi an táng, vị trí bản đồ) | người trong chi | không (xem) | mọi người |
 | Tạo sự kiện, tải ảnh sự kiện | có, hiện ngay | tải ảnh vào sự kiện có sẵn, chờ duyệt | có |
 | Duyệt ảnh sự kiện | ảnh do người trong chi gửi | không | mọi ảnh |
+| Ghi bài kể, ghi âm lời các cụ | người trong chi | không (nghe, đọc) | mọi người |
 | Ghi thu tiền giỗ họ (Quỹ họ) | người trong chi | không (xem nhà mình, báo đã đóng) | mọi người |
 | Xác nhận thành viên báo đã đóng | người trong chi | không | mọi người |
 | Xóa người khỏi cây, tách người khỏi cây | không | không | có |
@@ -102,6 +103,15 @@ khoảng 9 cm ở góc dưới khung: con cháu đứng trước bản in, quét
 thoại là mở được trang gia phả. Cây quá kín, không còn chỗ trống thì app bỏ mã
 QR và báo dưới ô chọn.
 
+**Sách gia phả của chi (khổ A4):** trong hộp **In ấn**, bấm **Xem và in
+sách** ở ô vàng trên cùng. Sách mở sẵn chi của bạn (đổi sang **Cả họ** ngay
+trên thanh đỏ). Sách có trang bìa, mục lục, lịch sử họ, phả ký từng đời (mỗi
+người một mục có số trong ngoặc vuông, gặp số ở đâu thì lật tới mục đó), sơ đồ
+chi, lịch giỗ, mộ phần và trang trắng để con cháu ghi chỗ cần sửa. Bỏ tích
+phần nào ở **Chọn phần in** thì sách bỏ phần đó. Bấm **In / Lưu PDF**: in máy
+in văn phòng (chọn khổ A4) đóng gáy để ở nhà, hoặc chọn **Lưu dưới dạng PDF**
+để gửi Zalo cho con cháu ở xa. Sách không có số điện thoại, địa chỉ.
+
 **Mã QR xác nhận của chi:** mở thẻ người gốc chi → **Mã QR của chi này** →
 **Tải ảnh mã QR**. In ảnh đó dán ở nhà thờ họ, hoặc gửi vào nhóm Zalo của
 chi trước buổi họp họ: con cháu quét là mở đúng danh sách của chi để rà và
@@ -155,6 +165,26 @@ xếp theo năm:
 
 Kho ảnh miễn phí của Supabase khoảng 1 GB cho cả họ. Nên chọn ảnh rõ, bỏ ảnh
 trùng; app tự thu nhỏ ảnh trước khi tải.
+
+## 6e. Mừng thọ và ghi lời các cụ
+
+Nút **Mừng thọ** (nhóm "Dòng họ" trên thanh đỏ) mở màn **Các cụ cao tuổi**:
+
+- Tab **Mừng thọ**: các cụ còn sống đến tuổi mừng thọ trong năm (tuổi âm:
+  năm đó trừ năm sinh, cộng 1). Chọn lệ họ mừng từ 60 hay 70 tuổi, chỉ các mốc
+  chẵn (70, 75, 80…) hay năm nào cũng mừng. Từ tháng 10 app mở sẵn năm sau để
+  kịp chuẩn bị cho dịp Tết. **Chép danh sách** để gửi Zalo; **Tạo sự kiện
+  Mừng thọ** tạo sẵn sự kiện kèm danh sách các cụ để sau buổi lễ tải ảnh vào.
+  Cụ chưa có năm sinh trên cây thì không vào danh sách: xem mục "Chưa có năm
+  sinh" ở cuối để bổ sung.
+- Tab **Ghi lời các cụ**: các cụ từ 70 tuổi (đổi được 60, 80), cụ chưa có bài
+  kể, ghi âm nào xếp lên đầu. Bấm **Chỉ chi của tôi** để lọc chi mình. Giao cho
+  một cháu về ngồi nghe cụ kể: mở **Câu hỏi gợi ý** → **Chép câu hỏi gửi
+  Zalo**. Ghi âm bằng điện thoại, mỗi đoạn vài phút.
+- Ghi vào app: bấm tên cụ để mở hồ sơ, kéo xuống mục **Ký ức & lời kể** →
+  thêm bài, ghi âm trực tiếp hoặc tải tệp ghi âm từ điện thoại lên. Bạn ghi
+  được cho người trong chi mình; người chi khác thì nhờ trưởng chi đó hoặc
+  Admin.
 
 ## 7. Thu tiền giỗ họ (Quỹ họ)
 

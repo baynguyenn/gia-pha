@@ -426,6 +426,21 @@ create unique index if not exists event_photos_url_idx on public.event_photos (u
 create index if not exists event_photos_cho_duyet_idx on public.event_photos (tai_boi_member)
   where trang_thai = 'cho_duyet';
 
+-- 1.17 backup_log: mỗi lần sao lưu hằng tuần (.github/workflows/sao-luu.yml)
+-- ghi một dòng, để Admin thấy trong app lần sao lưu gần nhất là khi nào, được
+-- hay hỏng. loai 'database' (pg_dump) hoặc 'anh' (kho ảnh và ghi âm). Ghi qua
+-- record_backup() bằng chuỗi kết nối database hoặc khóa service; người dùng
+-- app không đọc, không ghi thẳng (Admin xem qua system_status()).
+create table if not exists public.backup_log (
+  id bigint generated always as identity primary key,
+  loai text not null check (loai in ('database', 'anh')),
+  ket_qua text not null check (ket_qua in ('ok', 'loi')),
+  dung_luong bigint not null default 0,
+  ghi_chu text not null default '',
+  luc timestamptz not null default now()
+);
+create index if not exists backup_log_loai_idx on public.backup_log (loai, luc desc);
+
 -- ---------------------------------------------------------------------
 -- 2. HÀM VAI TRÒ VÀ PHẠM VI CHI
 -- ---------------------------------------------------------------------
@@ -2728,12 +2743,92 @@ begin
 end;
 $$;
 
+-- 5.12 Bàn giao và tình trạng hệ thống.
+-- record_backup: bước cuối của .github/workflows/sao-luu.yml gọi (psql với
+-- SUPABASE_DB_URL, hoặc khóa service). Người dùng app không gọi được. Giữ
+-- 100 dòng gần nhất cho mỗi loại.
+create or replace function public.record_backup(
+  p_loai text, p_ket_qua text, p_dung_luong bigint default 0, p_ghi_chu text default ''
+) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_system_context() then
+    raise exception 'Chi may sao luu ghi duoc nhat ky sao luu';
+  end if;
+  if coalesce(p_loai, '') not in ('database', 'anh') or coalesce(p_ket_qua, '') not in ('ok', 'loi') then
+    raise exception 'Loai hoac ket qua sao luu khong hop le';
+  end if;
+  insert into public.backup_log(loai, ket_qua, dung_luong, ghi_chu)
+  values (p_loai, p_ket_qua, greatest(coalesce(p_dung_luong, 0), 0), left(coalesce(p_ghi_chu, ''), 500));
+  delete from public.backup_log b
+   where b.loai = p_loai
+     and b.id not in (select k.id from public.backup_log k where k.loai = p_loai
+                       order by k.luc desc, k.id desc limit 100);
+end;
+$$;
+
+-- system_status: màn "Tình trạng hệ thống" của Admin. Các Admin đang hoạt
+-- động (lần đăng nhập cuối), số tài khoản, lần sao lưu gần nhất và lần được
+-- gần nhất của từng loại, dung lượng kho ảnh, số lỗi giao diện 7 ngày qua.
+create or replace function public.system_status() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_admins jsonb;
+  v_counts jsonb;
+  v_backup jsonb;
+begin
+  if public.my_role() <> 'admin' then
+    raise exception 'Chi Admin xem duoc tinh trang he thong';
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'ho_ten', trim(a.ho_ten),
+           'email', a.email,
+           'ten_dang_nhap', a.ten_dang_nhap,
+           'member_id', a.member_id,
+           'lan_cuoi', to_jsonb(u) ->> 'last_sign_in_at',
+           'la_toi', a.user_id = auth.uid())
+           order by a.created_at), '[]'::jsonb)
+    into v_admins
+    from public.accounts a
+    left join auth.users u on u.id = a.user_id
+   where a.role = 'admin' and a.status = 'hoat_dong';
+  select jsonb_build_object(
+           'truong_chi', count(*) filter (where a.role = 'truong_chi' and a.status = 'hoat_dong'),
+           'thanh_vien', count(*) filter (where a.role = 'member' and a.status = 'hoat_dong' and not a.dung_chung),
+           'dung_chung', count(*) filter (where a.dung_chung and a.status = 'hoat_dong'),
+           'cho_duyet', count(*) filter (where a.status = 'cho_duyet'),
+           'khoa', count(*) filter (where a.status = 'khoa'))
+    into v_counts
+    from public.accounts a;
+  select jsonb_object_agg(l.loai, jsonb_build_object(
+           'gan_nhat', (select jsonb_build_object('luc', b.luc, 'ket_qua', b.ket_qua,
+                                                  'dung_luong', b.dung_luong, 'ghi_chu', b.ghi_chu)
+                          from public.backup_log b where b.loai = l.loai
+                         order by b.luc desc, b.id desc limit 1),
+           'lan_duoc', (select jsonb_build_object('luc', b.luc, 'dung_luong', b.dung_luong)
+                          from public.backup_log b where b.loai = l.loai and b.ket_qua = 'ok'
+                         order by b.luc desc, b.id desc limit 1)))
+    into v_backup
+    from (values ('database'), ('anh')) as l(loai);
+  return jsonb_build_object(
+    'phien_ban', public.schema_version(),
+    'luc', now(),
+    'admins', v_admins,
+    'tai_khoan', v_counts,
+    'sao_luu', v_backup,
+    'kho', public.media_storage_usage(),
+    'loi_7_ngay', (select count(*) from public.client_errors e
+                    where e.created_at > now() - interval '7 days'),
+    'so_nguoi', (select count(*) from public.members));
+end;
+$$;
+
 -- 5.10 schema_version: số phiên bản của tệp này (năm tháng ngày). App và
 -- scripts/trien-khai.mjs so với SCHEMA_VERSION trong src/schemaVersion.ts
 -- để biết database đã chạy bản SQL mới chưa. Sửa tệp này thì tăng số ở cả
 -- hai nơi (test kiểm hai số khớp nhau).
 create or replace function public.schema_version() returns integer
-language sql immutable as $$ select 20261220 $$;
+language sql immutable as $$ select 20261221 $$;
 
 -- ---------------------------------------------------------------------
 -- 6. QUYỀN BẢNG + RLS
@@ -2756,7 +2851,7 @@ begin
                         'member_media', 'member_stories', 'member_changes', 'exports',
                         'member_confirmations', 'accounts', 'gio_reminder_log', 'gio_reminder_log_chi',
                         'member_graves', 'client_errors', 'family_history',
-                        'family_events', 'event_photos')
+                        'family_events', 'event_photos', 'backup_log')
   loop
     execute format('drop policy if exists %I on public.%I', r.policyname, r.tablename);
   end loop;
@@ -2796,7 +2891,7 @@ grant select, delete on public.client_errors to authenticated;
 -- Sự kiện & Album: đọc thẳng bảng, ghi qua các hàm ở mục 5.11.
 grant select on public.family_events to authenticated;
 grant select on public.event_photos to authenticated;
--- gio_reminder_log và gio_reminder_log_chi: không cấp gì cho người dùng app; chỉ khóa service dùng.
+-- gio_reminder_log, gio_reminder_log_chi, backup_log: không cấp gì cho người dùng app; chỉ khóa service dùng.
 -- Khóa service (các hàm /api/* trên Vercel) cần đọc/ghi mọi bảng.
 do $$
 begin
@@ -2880,6 +2975,21 @@ create policy ms_read on public.member_stories for select to authenticated
 create policy ms_admin on public.member_stories for all to authenticated
   using ((select public.current_role_name()) = 'admin')
   with check ((select public.current_role_name()) = 'admin');
+-- Trưởng chi ghi, sửa, xóa ký ức & lời kể của người trong chi (để kịp ghi
+-- lời các cụ). Ghi âm phải nằm trong thư mục của chính người đó.
+create policy ms_branch_insert on public.member_stories for insert to authenticated
+  with check ((select public.my_role()) = 'truong_chi'
+              and member_id in (select public.my_branch_ids())
+              and (audio_url = '' or audio_url like member_id || '/audio-%'));
+create policy ms_branch_update on public.member_stories for update to authenticated
+  using ((select public.my_role()) = 'truong_chi'
+         and member_id in (select public.my_branch_ids()))
+  with check ((select public.my_role()) = 'truong_chi'
+              and member_id in (select public.my_branch_ids())
+              and (audio_url = '' or audio_url like member_id || '/audio-%'));
+create policy ms_branch_delete on public.member_stories for delete to authenticated
+  using ((select public.my_role()) = 'truong_chi'
+         and member_id in (select public.my_branch_ids()));
 
 alter table public.print_editions enable row level security;
 create policy pe_read on public.print_editions for select to authenticated
@@ -2913,6 +3023,7 @@ create policy acc_read_truong_chi on public.accounts for select to authenticated
 -- Không policy nào: người dùng app không đọc/ghi được.
 alter table public.gio_reminder_log enable row level security;
 alter table public.gio_reminder_log_chi enable row level security;
+alter table public.backup_log enable row level security;
 
 alter table public.member_graves enable row level security;
 create policy mg_read on public.member_graves for select to authenticated
@@ -2993,6 +3104,8 @@ grant execute on function public.update_event_photo(uuid, text, text[]) to authe
 grant execute on function public.approve_event_photo(uuid) to authenticated;
 grant execute on function public.delete_event_photo(uuid) to authenticated;
 grant execute on function public.media_storage_usage() to authenticated;
+grant execute on function public.system_status() to authenticated;
+-- record_backup: không cấp cho người dùng app, chỉ khóa service (khối do $$ ở trên).
 grant execute on function public.schema_version() to anon, authenticated;
 -- provision_account: không cấp cho ai, chỉ khóa service (khối do $$ ở trên).
 
@@ -3002,7 +3115,8 @@ grant execute on function public.schema_version() to anon, authenticated;
 -- Bucket riêng tư gia-pha-media: ảnh và ghi âm xem bằng link ký có hạn.
 -- Người đã được duyệt đọc; Thành viên, trưởng chi (không tính tài khoản dùng
 -- chung) tải file mới vào avatars/ và su-kien/<mã sự kiện có thật>/, xóa tệp
--- trong su-kien/ theo can_delete_event_file(); Admin toàn quyền.
+-- trong su-kien/ theo can_delete_event_file(); trưởng chi tải, xóa ghi âm bài
+-- kể <mã người trong chi>/audio-*; Admin toàn quyền.
 insert into storage.buckets (id, name, public)
 values ('gia-pha-media', 'gia-pha-media', false)
 on conflict (id) do update set public = false;
@@ -3057,6 +3171,20 @@ create policy "gia-pha-media su-kien delete" on storage.objects
   using (bucket_id = 'gia-pha-media'
          and (storage.foldername(name))[1] = 'su-kien'
          and public.can_delete_event_file(name));
+create policy "gia-pha-media truong-chi audio insert" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'gia-pha-media'
+              and (select public.my_role()) = 'truong_chi'
+              and cardinality(storage.foldername(name)) = 1
+              and name like (storage.foldername(name))[1] || '/audio-%'
+              and (storage.foldername(name))[1] in (select public.my_branch_ids()));
+create policy "gia-pha-media truong-chi audio delete" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'gia-pha-media'
+         and (select public.my_role()) = 'truong_chi'
+         and cardinality(storage.foldername(name)) = 1
+         and name like (storage.foldername(name))[1] || '/audio-%'
+         and (storage.foldername(name))[1] in (select public.my_branch_ids()));
 create policy "gia-pha-media admin write" on storage.objects
   for all to authenticated
   using (bucket_id = 'gia-pha-media' and (select public.current_role_name()) = 'admin')

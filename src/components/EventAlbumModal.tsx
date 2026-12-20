@@ -47,12 +47,17 @@ import {
 import { EventPhotoViewer, PeoplePicker, formatDay, thumbPath, useSignedUrls } from './EventPhotoViewer';
 
 /** Màn mở đầu khi mở hộp: danh sách, ảnh chờ duyệt, hoặc ảnh có mặt một người. */
-export type AlbumStart = { kind: 'list' } | { kind: 'review' } | { kind: 'member'; memberId: string };
+export type AlbumStart =
+  | { kind: 'list' }
+  | { kind: 'review' }
+  | { kind: 'member'; memberId: string }
+  /** Mở thẳng màn tạo sự kiện, điền sẵn (vd: Mừng thọ từ danh sách các cụ). */
+  | { kind: 'new'; preset: Partial<EventDraft> };
 
 type View =
   | { kind: 'list' }
   | { kind: 'event'; id: string }
-  | { kind: 'form'; id: string | null; back: View; loai?: LoaiSuKien }
+  | { kind: 'form'; id: string | null; back: View; loai?: LoaiSuKien; preset?: Partial<EventDraft> }
   | { kind: 'member'; memberId: string };
 
 type Tab = 'su_kien' | 'tu_lieu' | 'cho_duyet';
@@ -108,7 +113,10 @@ export function EventAlbumModal({ open, start, album, viewer, members, onOpenMem
     setViewerState(null);
     setFormDirty(false);
     if (start.kind === 'member') setView({ kind: 'member', memberId: start.memberId });
-    else {
+    else if (start.kind === 'new') {
+      setTab('su_kien');
+      setView({ kind: 'form', id: null, back: { kind: 'list' }, loai: start.preset.loai, preset: start.preset });
+    } else {
       setView({ kind: 'list' });
       setTab(start.kind === 'review' ? 'cho_duyet' : 'su_kien');
     }
@@ -274,6 +282,7 @@ export function EventAlbumModal({ open, start, album, viewer, members, onOpenMem
               key={view.id ?? 'moi'}
               event={view.id ? eventsById.get(view.id) ?? null : null}
               initialLoai={view.loai}
+              preset={view.preset}
               onDirty={setFormDirty}
               onCancel={() => {
                 setFormDirty(false);
@@ -888,19 +897,21 @@ function EventView({
 function EventForm({
   event,
   initialLoai,
+  preset,
   onDirty,
   onCancel,
   onSave,
 }: {
   event: FamilyEvent | null;
   initialLoai?: LoaiSuKien;
+  preset?: Partial<EventDraft>;
   onDirty: (dirty: boolean) => void;
   onCancel: () => void;
   onSave: (draft: EventDraft) => Promise<void>;
 }) {
   const initial = useMemo<EventDraft>(
-    () => (event ? draftFromEvent(event) : { ...EMPTY_EVENT_DRAFT, loai: initialLoai ?? 'gio_to' }),
-    [event, initialLoai],
+    () => (event ? draftFromEvent(event) : { ...EMPTY_EVENT_DRAFT, loai: initialLoai ?? 'gio_to', ...preset }),
+    [event, initialLoai, preset],
   );
   const [draft, setDraft] = useState<EventDraft>(initial);
   const [saving, setSaving] = useState(false);

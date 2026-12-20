@@ -935,6 +935,7 @@ export function MemberDetailDrawer({
                 member={member}
                 role={role}
                 readOnly={isSharedAccount}
+                canEditStories={Boolean(canDirectEdit) && !isSharedAccount}
                 media={media}
                 stories={stories}
                 mediaAvailable={mediaAvailable}

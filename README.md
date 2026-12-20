@@ -65,6 +65,20 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
   xem nhanh). Admin thấy dung lượng kho ảnh đã dùng trên khoảng 1 GB của gói
   miễn phí Supabase, có cảnh báo khi gần đầy.
 
+**Các cụ cao tuổi** (nút **Mừng thọ** trong nhóm "Dòng họ")
+
+- **Mừng thọ**: danh sách các cụ còn sống đến tuổi mừng thọ trong năm (tuổi
+  âm), theo lệ họ mừng từ 60 hoặc 70 tuổi, chỉ các mốc chẵn 5 năm hoặc năm nào
+  cũng mừng; từ 100 tuổi năm nào cũng mừng. Chép danh sách gửi Zalo, hoặc bấm
+  **Tạo sự kiện Mừng thọ** để có sẵn sự kiện kèm album. Từ tháng 10 app mở sẵn
+  năm sau để kịp chuẩn bị cho dịp Tết.
+- **Ghi lời các cụ**: danh sách các cụ từ 70 (hoặc 60, 80) tuổi, cụ chưa có bài
+  kể, ghi âm nào xếp lên đầu; câu hỏi gợi ý khi ngồi nghe cụ kể, chép gửi Zalo
+  cho cháu đi ghi. Admin và trưởng chi (trong chi mình) ghi bài kể, ghi âm ngay
+  trong hồ sơ của cụ.
+- Báo người quá 110 tuổi mà trên cây vẫn ghi còn sống, và người chưa có năm
+  sinh, để bổ sung.
+
 **Đóng góp và duyệt**
 
 - Thành viên gửi **Đề xuất** sửa thông tin, thêm con, thêm vợ. Admin hoặc
@@ -87,6 +101,12 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
 - Bản in có **mã QR** (khoảng 9 cm, góc dưới khung) dẫn tới trang gia phả.
   Mỗi chi có **mã QR xác nhận** riêng (thẻ người gốc chi → **Mã QR của chi
   này**), tải thành ảnh để in dán hoặc gửi Zalo.
+- **Sách gia phả khổ A4** (**In ấn → Xem và in sách**): quyển gia phả đọc như
+  sách, cho cả họ hoặc một chi: trang bìa có câu đối, mục lục, lịch sử dòng họ,
+  phả ký từng đời (mỗi người một mục có số, ghi con thứ mấy của ai, vợ, con,
+  mộ), sơ đồ các chi thụt lề, lịch giỗ theo tháng âm, mộ phần, bảng vàng và
+  trang ghi chép bổ sung. Bấm **In / Lưu PDF**: in máy in văn phòng hoặc lưu
+  PDF gửi con cháu. Sách không có số điện thoại, địa chỉ.
 - Lịch sử ấn bản và tra cứu phạm húy khi đặt tên con.
 - Nên xuất ảnh khổ lớn trên máy tính; trên điện thoại, iPad ảnh có thể ra
   trắng hoặc thiếu nét (app có cảnh báo).
@@ -109,6 +129,14 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
 
 **Cho Admin**
 
+- **Quản trị → Tình trạng hệ thống**: một màn xem trang gia phả có khỏe không:
+  sao lưu database và ảnh lần gần nhất có được không, họ có mấy Admin, Admin
+  nào lâu không vào, kho ảnh sắp đầy chưa, có lỗi mới không. Mục này hiện số
+  việc cần lo trên menu Quản trị.
+- **In Sổ bàn giao** (trong màn trên): một tờ A4 ghi địa chỉ trang, các tài
+  khoản dịch vụ, người giữ quyền Admin và các bước khi Admin không làm tiếp
+  được, để cất ở nhà thờ họ. Sổ không có mật khẩu. Chi tiết kỹ thuật ở
+  [docs/BAN-GIAO.md](docs/BAN-GIAO.md).
 - Dải đỏ báo ngay khi database chưa chạy SQL mới (hoặc quên chạy tiếp
   `101_quy_ho.sql`).
 - Lỗi giao diện trên máy người dùng tự ghi về máy chủ (giữ 90 ngày); dải vàng
@@ -124,7 +152,7 @@ nút trên giao diện.
 | Chờ duyệt | Đăng nhập được nhưng chỉ thấy màn chờ duyệt |
 | Thành viên | Xem cây, gửi đề xuất, xác nhận thông tin, đổi ảnh đại diện, gửi ảnh sự kiện (chờ duyệt). Chỉ thấy số điện thoại và địa chỉ của chính mình |
 | Tài khoản dùng chung | Như Thành viên, nhưng không xác nhận, không tải ảnh, không thấy số điện thoại và địa chỉ của ai. Cả họ chỉ có một |
-| Trưởng chi | Trong chi mình: sửa trực tiếp, duyệt đề xuất, duyệt người xin vào (ở mức Thành viên), khóa tài khoản, duyệt ảnh sự kiện do người trong chi gửi; thấy số điện thoại và địa chỉ trong chi. Tạo sự kiện, tải ảnh sự kiện không cần duyệt. Không xóa người |
+| Trưởng chi | Trong chi mình: sửa trực tiếp, duyệt đề xuất, duyệt người xin vào (ở mức Thành viên), khóa tài khoản, duyệt ảnh sự kiện do người trong chi gửi; thấy số điện thoại và địa chỉ trong chi. Tạo sự kiện, tải ảnh sự kiện không cần duyệt. Ghi bài kể, ghi âm lời các cụ trong chi. Không xóa người |
 | Admin | Toàn quyền: phân vai trò, cấp tài khoản, bật tài khoản dùng chung, xem lịch sử thay đổi, sao lưu, cài đặt nhắc giỗ, cài đặt quỹ |
 
 Thủ quỹ không phải vai trò đăng nhập: Admin chọn người làm thủ quỹ trong
@@ -324,6 +352,9 @@ mọi đường dẫn không thuộc `/api/` về `index.html`.
   - Cần ba secret: `SUPABASE_DB_URL` (chuỗi Session pooler),
     `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`. Cách đặt và cách khôi phục
     ảnh (`--khoi-phuc`) ở [docs/TRIEN-KHAI.md](docs/TRIEN-KHAI.md), mục G.
+- Cuối mỗi lần chạy, workflow ghi kết quả (được hay hỏng, dung lượng) vào
+  bảng `backup_log` qua hàm `record_backup`; Admin xem ở **Quản trị → Tình
+  trạng hệ thống**. Không đặt được secret thì bước này tự bỏ qua.
 - Admin nên tải hai bản sao lưu về Drive hoặc OneDrive mỗi tháng, vì GitHub
   tự xóa sau 90 ngày (database) và 14 ngày (ảnh).
 - Trong app, Admin vào **Quản trị → Sao lưu và nhập dữ liệu** để xuất JSON
@@ -372,6 +403,7 @@ thẻ `og:`),
 | [docs/TAI-KHOAN-DUNG-CHUNG.md](docs/TAI-KHOAN-DUNG-CHUNG.md) | Tài khoản dùng chung cho con cháu |
 | [docs/HUONG-DAN-TRUONG-CHI.md](docs/HUONG-DAN-TRUONG-CHI.md) | Hướng dẫn dành cho trưởng chi |
 | [docs/QUY-HO.md](docs/QUY-HO.md) | Quỹ họ: cách dùng, bảng quyền, kỹ thuật |
+| [docs/BAN-GIAO.md](docs/BAN-GIAO.md) | Bàn giao: các tài khoản dịch vụ, việc kiểm tra hằng năm, các bước khi Admin không làm tiếp được |
 
 ## Giấy phép
 

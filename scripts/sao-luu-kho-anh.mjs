@@ -1,9 +1,12 @@
 // Sao lưu / khôi phục kho ảnh và ghi âm (Supabase Storage, kho gia-pha-media).
 // Sao lưu:   node scripts/sao-luu-kho-anh.mjs [thư-mục-ra]        (mặc định: sao-luu-anh)
 // Khôi phục: node scripts/sao-luu-kho-anh.mjs --khoi-phuc <thư-mục>
+// Ghi kết quả vào database (để Admin xem trong app, mục Tình trạng hệ thống):
+//            node scripts/sao-luu-kho-anh.mjs --ghi-ket-qua <ok|loi> <loai> [tệp...]
+//            loai: database hoặc anh; cỡ = tổng cỡ các tệp có thật trong danh sách.
 // Cần biến môi trường SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY (không bao giờ in khóa ra log).
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -177,6 +180,41 @@ export async function khoiPhuc(client, thuMuc, nhat = console.log) {
   return { tai, boQua, loi };
 }
 
+/** Tổng cỡ (byte) các tệp có thật trong danh sách; tệp thiếu tính 0. */
+export async function tongCoTep(tep) {
+  let tong = 0;
+  for (const t of tep) {
+    try {
+      const s = await stat(t);
+      if (s.isFile()) tong += s.size;
+    } catch {
+      // tệp không có (bước trước hỏng): bỏ qua
+    }
+  }
+  return tong;
+}
+
+/**
+ * Ghi một dòng nhật ký sao lưu (hàm record_backup trong database). Lỗi ghi
+ * không làm hỏng lần sao lưu: chỉ báo ra log.
+ */
+export async function ghiKetQua(client, { loai, ketQua, dungLuong, ghiChu }, nhat = console.log) {
+  if (!['database', 'anh'].includes(loai)) throw new Error(`Loại sao lưu lạ: ${loai}`);
+  if (!['ok', 'loi'].includes(ketQua)) throw new Error(`Kết quả lạ: ${ketQua}`);
+  const { error } = await client.rpc('record_backup', {
+    p_loai: loai,
+    p_ket_qua: ketQua,
+    p_dung_luong: Math.max(0, Math.trunc(dungLuong || 0)),
+    p_ghi_chu: ghiChu ?? '',
+  });
+  if (error) {
+    nhat(`Chưa ghi được kết quả sao lưu vào database: ${error.message}`);
+    return false;
+  }
+  nhat(`Đã ghi kết quả sao lưu ${loai}: ${ketQua}.`);
+  return true;
+}
+
 async function main() {
   const url = process.env.SUPABASE_URL;
   const khoa = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -202,6 +240,17 @@ async function main() {
   const client = createClient(url, khoa, { auth: { persistSession: false } });
   const args = process.argv.slice(2);
   try {
+    if (args[0] === '--ghi-ket-qua') {
+      const [, ketQua, loai, ...tep] = args;
+      const runId = process.env.GITHUB_RUN_ID;
+      const ghi = await ghiKetQua(client, {
+        loai,
+        ketQua,
+        dungLuong: await tongCoTep(tep),
+        ghiChu: runId ? `GitHub Actions, lần chạy ${runId}` : 'Chạy tay',
+      });
+      process.exit(ghi ? 0 : 1);
+    }
     if (args[0] === '--khoi-phuc') {
       if (!args[1]) {
         console.error('Cách dùng: node scripts/sao-luu-kho-anh.mjs --khoi-phuc <thư-mục>');

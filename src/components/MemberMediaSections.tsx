@@ -18,6 +18,11 @@ interface Props {
   role: UserRole;
   /** Chỉ xem (tài khoản dùng chung): không hiện nút tải / đổi ảnh đại diện. */
   readOnly?: boolean;
+  /**
+   * Được thêm, sửa, xóa ký ức & lời kể của người này: Admin mọi người,
+   * trưởng chi người trong chi (database kiểm lại). Không truyền thì chỉ Admin.
+   */
+  canEditStories?: boolean;
   /** Toàn bộ media của người này (avatar + photo). */
   media: MemberMedia[];
   stories: MemberStory[];
@@ -42,7 +47,8 @@ interface Props {
 
 /**
  * Bản Nâng cấp trong bảng chi tiết: ảnh đại diện, kho ảnh tư liệu,
- * ký ức & lời kể kèm ghi âm. Thành viên tải/đổi ảnh đại diện trực tiếp; kho ảnh/ký ức Admin mới tải/sửa/xóa.
+ * ký ức & lời kể kèm ghi âm. Thành viên tải/đổi ảnh đại diện trực tiếp; kho ảnh Admin mới tải/sửa/xóa;
+ * ký ức & lời kể: Admin, và trưởng chi với người trong chi.
  * Bảng chưa tồn tại trên Supabase (chưa chạy migration) thì mục tương ứng
  * ẩn đi; Admin thấy một dòng nhắc kích hoạt.
  */
@@ -68,7 +74,9 @@ export function MemberMediaSections(props: Props) {
       {mediaAvailable && (
         <PhotoSection {...props} isAdmin={isAdmin} canEditAvatar={role !== 'guest' && !props.readOnly} avatar={avatar} photos={photos} />
       )}
-      {storiesAvailable && <StorySection {...props} isAdmin={isAdmin} stories={stories} />}
+      {storiesAvailable && (
+        <StorySection {...props} isAdmin={(props.canEditStories ?? isAdmin) && !props.readOnly} stories={stories} />
+      )}
     </>
   );
 }

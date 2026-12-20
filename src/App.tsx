@@ -9,6 +9,7 @@ import {
   Database,
   Filter,
   FolderTree,
+  HeartHandshake,
   History,
   Images,
   KeyRound,
@@ -46,6 +47,7 @@ import { MemberDetailDrawer } from './components/MemberDetailDrawer';
 import { ChangeHistoryModal, formatChangeTime } from './components/ChangeHistory';
 import { OrgChartCanvas } from './components/OrgChartCanvas';
 import { PrintModal } from './components/PrintModal';
+import { SachGiaPhaView } from './components/SachGiaPhaView';
 import { ProposalModal } from './components/ProposalModal';
 import { StatisticsModal } from './components/StatisticsModal';
 import { ConfirmationPage } from './components/ConfirmationPage';
@@ -85,6 +87,10 @@ import { GraveListModal } from './components/GraveListModal';
 import { FamilyHistoryModal } from './components/FamilyHistoryModal';
 import { EventAlbumModal, type AlbumStart } from './components/EventAlbumModal';
 import { useFamilyEvents } from './lib/suKien';
+import { SystemStatusModal } from './components/SystemStatusModal';
+import { CacCuModal, type CacCuTab } from './components/CacCuModal';
+import { useSystemIssueCount } from './lib/heThong';
+import { SCHEMA_VERSION } from './schemaVersion';
 import { photosOfMember, photosToReview, type AlbumViewer } from './utils/suKien';
 import { AdminSystemBanner } from './components/AdminSystemBanner';
 
@@ -191,6 +197,17 @@ export function App() {
     [album.available, album.photos, albumViewer],
   );
   const [printModalOpen, setPrintModalOpen] = useState(false);
+  // Sách gia phả A4: null = đóng, '' = cả họ, id = một chi.
+  const [bookRootId, setBookRootId] = useState<string | null>(null);
+  // Các cụ cao tuổi: tab Mừng thọ / Ghi lời các cụ (null = đóng).
+  const [cacCuTab, setCacCuTab] = useState<CacCuTab | null>(null);
+  // Tình trạng hệ thống (Admin): số đỏ trên menu = việc cần lo (một Admin, sao lưu hỏng…).
+  const [systemStatusOpen, setSystemStatusOpen] = useState(false);
+  const systemIssueCount = useSystemIssueCount(
+    store.isSupabaseConfigured && store.role === 'admin',
+    SCHEMA_VERSION,
+    systemStatusOpen,
+  );
   const [quyHoOpen, setQuyHoOpen] = useState(false);
   const [kinshipModalOpen, setKinshipModalOpen] = useState(false);
   const [kinshipInitialMember, setKinshipInitialMember] = useState<Member | null>(null);
@@ -256,6 +273,9 @@ export function App() {
         accountsModalOpen ||
         backupModalOpen ||
         printModalOpen ||
+        bookRootId !== null ||
+        systemStatusOpen ||
+        cacCuTab !== null ||
         albumStart !== null;
       if (formOpen) return;
       if (loginModalOpen) setLoginModalOpen(false);
@@ -287,6 +307,9 @@ export function App() {
     searchDropdownOpen,
     selectedMemberId,
     statsModalOpen,
+    systemStatusOpen,
+    cacCuTab,
+    bookRootId,
   ]);
 
   // Close search dropdown on outside click
@@ -633,6 +656,16 @@ export function App() {
         onSelect: () => setBackupModalOpen(true),
       },
     );
+    if (store.isSupabaseConfigured) {
+      adminMenuItems.push({
+        key: 'he-thong',
+        icon: ShieldCheck,
+        label: 'Tình trạng hệ thống',
+        hint: 'Số Admin, sao lưu tự động, kho ảnh, in Sổ bàn giao',
+        badge: systemIssueCount,
+        onSelect: () => setSystemStatusOpen(true),
+      });
+    }
   }
   const adminPendingCount = adminMenuItems.reduce((sum, it) => sum + (it.badge ?? 0), 0);
 
@@ -1063,6 +1096,12 @@ export function App() {
                   title="Ảnh các sự kiện của họ (giỗ Tổ, họp họ, Tết…) và tư liệu dòng họ"
                 />
               )}
+              <ToolButton
+                icon={HeartHandshake}
+                label="Mừng thọ"
+                onClick={() => setCacCuTab('mung_tho')}
+                title="Các cụ cao tuổi: danh sách mừng thọ theo năm, ghi lời các cụ trước khi quá muộn"
+              />
               <ToolButton
                 icon={BarChart3}
                 label="Thống kê"
@@ -1757,7 +1796,22 @@ export function App() {
         onEditorNameChange={store.setEditorName}
         onLogFinalExport={logFinalExport}
         defaultBranchRootId={store.isTruongChi ? store.account?.branch_roots[0] : undefined}
+        onOpenBook={(rootId) => {
+          setPrintModalOpen(false);
+          setBookRootId(rootId ?? '');
+        }}
       />
+
+      {bookRootId !== null && (
+        <SachGiaPhaView
+          members={store.members}
+          settings={store.settings}
+          graves={graves.graves}
+          siteTitle={SITE_TITLE}
+          defaultRootId={bookRootId || undefined}
+          onClose={() => setBookRootId(null)}
+        />
+      )}
 
       <EventAlbumModal
         open={albumStart !== null}
@@ -1771,6 +1825,33 @@ export function App() {
         }}
         showToast={store.showToast}
         onClose={() => setAlbumStart(null)}
+      />
+
+      <CacCuModal
+        open={cacCuTab !== null}
+        initialTab={cacCuTab ?? 'mung_tho'}
+        onClose={() => setCacCuTab(null)}
+        members={store.members}
+        stories={store.stories}
+        media={store.media}
+        storiesAvailable={store.storiesAvailable}
+        tenHo={store.settings.ten_ho?.trim() || ''}
+        branchIds={store.branchIds}
+        canRecord={(store.role === 'admin' || store.isTruongChi) && !store.isSharedAccount && store.storiesAvailable}
+        isTruongChi={store.isTruongChi}
+        onCreateEvent={
+          album.available && (store.role === 'admin' || store.isTruongChi) && !store.isSharedAccount
+            ? (preset) => {
+                setCacCuTab(null);
+                setAlbumStart({ kind: 'new', preset });
+              }
+            : null
+        }
+        onOpenMember={(id) => {
+          const m = store.members.find((x) => x.id === id);
+          if (m) jumpAndFocusMember(m, true);
+        }}
+        showToast={store.showToast}
       />
 
       <ConfirmationListModal
@@ -1855,6 +1936,21 @@ export function App() {
           myName={store.account?.ho_ten?.trim() || store.editorName}
           tenHo={store.settings.ten_ho?.trim() || ''}
           showToast={store.showToast}
+        />
+      )}
+
+      {store.role === 'admin' && store.isSupabaseConfigured && (
+        <SystemStatusModal
+          open={systemStatusOpen}
+          onClose={() => setSystemStatusOpen(false)}
+          appVersion={SCHEMA_VERSION}
+          siteTitle={SITE_TITLE}
+          tenHo={store.settings.ten_ho?.trim() || ''}
+          onOpenAccounts={() => {
+            setSystemStatusOpen(false);
+            void store.fetchAccounts();
+            setAccountsModalOpen(true);
+          }}
         />
       )}
 
