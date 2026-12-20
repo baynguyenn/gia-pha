@@ -3,7 +3,8 @@
 import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { duongDanAnToan, duongDanDich, lietKeDeQuy, loaiKhoa, saoLuu } from './sao-luu-kho-anh.mjs';
+import { writeFileSync } from 'node:fs';
+import { duongDanAnToan, duongDanDich, ghiKetQua, lietKeDeQuy, loaiKhoa, saoLuu, tongCoTep } from './sao-luu-kho-anh.mjs';
 
 let failed = 0;
 function check(name, cond) {
@@ -109,6 +110,44 @@ try {
   check('không có tệp ngoài thư mục đích', !existsSync(join(tam, '..', 'goc.txt')));
 } finally {
   rmSync(tam, { recursive: true, force: true });
+}
+
+// Ghi kết quả sao lưu vào database (hàm record_backup)
+{
+  const goi = [];
+  const clientRpc = (error) => ({
+    rpc: async (fn, args) => {
+      goi.push({ fn, args });
+      return { error };
+    },
+  });
+  const tam2 = mkdtempSync(join(tmpdir(), 'ghi-kq-'));
+  try {
+    writeFileSync(join(tam2, 'a.tar.gz'), 'x'.repeat(1500));
+    const co = await tongCoTep([join(tam2, 'a.tar.gz'), join(tam2, 'khong-co.gz')]);
+    check('tongCoTep: cộng cỡ tệp có thật, bỏ tệp thiếu', co === 1500);
+  } finally {
+    rmSync(tam2, { recursive: true, force: true });
+  }
+  const daGhi = await ghiKetQua(clientRpc(null), { loai: 'anh', ketQua: 'ok', dungLuong: 1500.7, ghiChu: 'lần 1' }, () => {});
+  check(
+    'ghiKetQua: gọi record_backup đúng tham số',
+    daGhi &&
+      goi[0]?.fn === 'record_backup' &&
+      goi[0].args.p_loai === 'anh' &&
+      goi[0].args.p_ket_qua === 'ok' &&
+      goi[0].args.p_dung_luong === 1500 &&
+      goi[0].args.p_ghi_chu === 'lần 1',
+  );
+  const loiGhi = await ghiKetQua(clientRpc({ message: 'permission denied' }), { loai: 'database', ketQua: 'loi', dungLuong: 0 }, () => {});
+  check('ghiKetQua: database từ chối thì trả false, không ném lỗi', loiGhi === false);
+  let nemLoai = false;
+  try {
+    await ghiKetQua(clientRpc(null), { loai: 'video', ketQua: 'ok', dungLuong: 0 }, () => {});
+  } catch {
+    nemLoai = true;
+  }
+  check('ghiKetQua: loại lạ thì ném lỗi', nemLoai);
 }
 
 if (failed > 0) {

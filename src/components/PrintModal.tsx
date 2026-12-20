@@ -42,6 +42,8 @@ interface Props {
   onLogFinalExport?: (reasons: FinalExportReason[], fileName: string) => Promise<void>;
   /** Trưởng chi: khi mở hộp in thì chọn sẵn "Theo chi" với gốc chi này. */
   defaultBranchRootId?: string;
+  /** Mở "Sách gia phả" khổ A4 (null = cả họ, id = một chi). */
+  onOpenBook?: (rootId: string | null) => void;
 }
 
 interface PrintEdition {
@@ -112,7 +114,7 @@ function formatEditionDate(iso: string): string {
   ).padStart(2, '0')}`;
 }
 
-export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdmin, editorName = '', onEditorNameChange, onLogFinalExport, defaultBranchRootId }: Props) {
+export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdmin, editorName = '', onEditorNameChange, onLogFinalExport, defaultBranchRootId, onOpenBook }: Props) {
   const titleId = useId();
   const dialogProps = useDialog(open, { onClose, closeOnEsc: false, labelledBy: titleId });
   const [scopeKind, setScopeKind] = useState<PrintScopeKind>('poster');
@@ -513,6 +515,40 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
         </div>
 
         <div className="p-5 space-y-6">
+          {/* Sách gia phả khổ A4: in máy in thường hoặc lưu PDF gửi con cháu */}
+          {onOpenBook && (
+            <section className="rounded-2xl border-2 border-amber-300 bg-amber-50 p-4">
+              <h3 className="font-bold text-stone-800 mb-1 flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-red-800" /> Sách gia phả khổ A4 (in hoặc lưu PDF)
+              </h3>
+              <p className="text-sm text-stone-700 mb-3">
+                Quyển gia phả đọc như sách: lịch sử họ, phả ký từng đời có số mục để tra, sơ đồ các chi, lịch giỗ, mộ
+                phần, bảng vàng. In bằng máy in văn phòng, đóng gáy để ở nhà thờ họ, hoặc lưu PDF gửi con cháu ở xa.
+                Không có số điện thoại, địa chỉ.
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenBook(
+                    scopeKind === 'branch' && branchRootId
+                      ? branchRootId
+                      : defaultBranchRootId && members.some((m) => m.id === defaultBranchRootId)
+                        ? defaultBranchRootId
+                        : null,
+                  )
+                }
+                className="min-h-11 px-4 rounded-xl bg-red-800 hover:bg-red-900 text-white text-base font-bold inline-flex items-center gap-2 cursor-pointer"
+              >
+                <BookOpen className="w-5 h-5" /> Xem và in sách
+              </button>
+              <p className="text-xs text-stone-600 mt-2">
+                {scopeKind === 'branch' && selectedRoot
+                  ? `Sẽ mở sách cho chi ${selectedRoot.ho_ten} (đang chọn ở mục 1). Đổi sang cả họ ngay trong màn sách.`
+                  : 'Mở sách cả họ; muốn in riêng một chi thì chọn ngay trong màn sách.'}
+              </p>
+            </section>
+          )}
+
           {/* B1 — Chọn phạm vi + xem trước + tải ảnh */}
           <section>
             <h3 className="font-bold text-stone-800 mb-2 flex items-center gap-2">

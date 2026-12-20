@@ -11,8 +11,40 @@ export interface MemberGrave {
   noi_an_tang: string;
   vi_tri: string;
   ghi_chu: string;
+  /** Đường dẫn ảnh mộ trong kho riêng: <member_id>/mo-....jpg (tối đa 6). */
+  anh: string[];
   updated_by: string;
   updated_at: string;
+}
+
+/** Mỗi mộ giữ tối đa bấy nhiêu ảnh (database kiểm lại). */
+export const MO_ANH_TOI_DA = 6;
+
+/** Đường dẫn ảnh mộ mới; database chỉ nhận dạng <member_id>/mo-<chữ, số, . _ ->. */
+export function gravePhotoPath(memberId: string, now = Date.now(), rand = Math.random()): string {
+  const tail = Math.floor(rand * 36 ** 6)
+    .toString(36)
+    .padStart(6, '0');
+  return `${memberId}/mo-${now.toString(36)}-${tail}.jpg`;
+}
+
+/** Hàng đọc từ database (bản cũ chưa có cột anh) thành MemberGrave đủ trường. */
+export function toMemberGrave(row: Record<string, unknown>): MemberGrave {
+  const str = (v: unknown) => (typeof v === 'string' ? v : '');
+  return {
+    member_id: str(row.member_id),
+    noi_an_tang: str(row.noi_an_tang),
+    vi_tri: str(row.vi_tri),
+    ghi_chu: str(row.ghi_chu),
+    anh: Array.isArray(row.anh) ? row.anh.filter((x): x is string => typeof x === 'string' && x !== '') : [],
+    updated_by: str(row.updated_by),
+    updated_at: str(row.updated_at),
+  };
+}
+
+/** Mộ còn thông tin gì để giữ (chữ hoặc ảnh). */
+export function graveHasContent(g: Pick<MemberGrave, 'noi_an_tang' | 'vi_tri' | 'ghi_chu' | 'anh'>): boolean {
+  return Boolean(g.noi_an_tang.trim() || g.vi_tri.trim() || g.ghi_chu.trim() || g.anh.length);
 }
 
 const COORD_RE = /^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/;
@@ -60,10 +92,12 @@ export function formatCoords(lat: number, lng: number): string {
 /** Câu lỗi tiếng Việt từ lỗi của hàm database (database viết không dấu). */
 export function graveErrorMessage(raw: string): string {
   if (/Chi Admin hoac truong chi/i.test(raw)) return 'Chỉ Admin hoặc trưởng chi được sửa mộ phần.';
+  if (/toi da 6 anh/i.test(raw)) return `Mỗi mộ giữ tối đa ${MO_ANH_TOI_DA} ảnh. Xóa bớt ảnh cũ rồi thêm.`;
+  if (/Anh mo phai la file/i.test(raw)) return 'Ảnh chưa tải lên được kho ảnh. Hãy thử lại.';
   if (/khong thuoc chi/i.test(raw)) return 'Người này không thuộc chi của bạn.';
   if (/Khong co nguoi nay/i.test(raw)) return 'Không tìm thấy người này trên cây.';
   if (/Toa do/i.test(raw) || /Vi tri mo phan/i.test(raw)) return viTriError('x');
-  if (/save_member_grave|member_graves|function .* does not exist|schema cache/i.test(raw)) {
+  if (/save_member_grave|set_grave_photos|member_graves|function .* does not exist|schema cache/i.test(raw)) {
     return 'Máy chủ chưa có phần Mộ phần. Admin cần chạy lại supabase/schema.sql trên Supabase.';
   }
   return raw || 'Chưa lưu được, vui lòng thử lại.';

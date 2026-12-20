@@ -34,6 +34,8 @@ interface AdminDirectEditModalProps {
     ctx: { confirmedBy: string; changedBy: string },
   ) => Promise<void>;
   onClose: () => void;
+  /** Điền sẵn ô "Người xác nhận / nguồn" (vd mở từ một tin buồn). */
+  initialSource?: string;
 }
 
 export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
@@ -47,6 +49,7 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
   onSave,
   onDelete,
   onClose,
+  initialSource = '',
 }) => {
   const [draft, setDraft] = useState<Member | null>(null);
   const [saving, setSaving] = useState(false);
@@ -63,10 +66,10 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
       setDraft({ ...member });
       setSaveError('');
       setConfirmDelete(false);
-      setConfirmedBy('');
+      setConfirmedBy(initialSource);
       setBypassReasons({});
     }
-  }, [open, member]);
+  }, [open, member, initialSource]);
 
   if (!open || !draft) return null;
 

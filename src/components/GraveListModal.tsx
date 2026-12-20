@@ -143,6 +143,9 @@ export function GraveListModal({ open, members, graves, available, loading, onOp
                                 {member.ho_ten} <span className="font-semibold text-stone-500">• Đời {member.doi}</span>
                               </span>
                               {grave.ghi_chu && <span className="block text-sm text-stone-600">{grave.ghi_chu}</span>}
+                              {grave.anh.length > 0 && (
+                                <span className="block text-sm text-stone-600">Có {grave.anh.length} ảnh mộ (mở hồ sơ để xem)</span>
+                              )}
                             </button>
                             {map && (
                               <a

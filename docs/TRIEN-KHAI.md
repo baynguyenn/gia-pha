@@ -259,6 +259,17 @@ khoản/vai trò của app nằm ở đó. Schema `auth` của Supabase chứa m
 băm và mã đăng nhập, nhạy cảm, không nên để trong file sao lưu; người dùng
 đăng nhập lại (Google/email) là tạo lại được.
 
+Cuối mỗi việc, workflow ghi kết quả (được hay hỏng, dung lượng, số lần chạy)
+vào database qua hàm `record_backup` (bảng `backup_log`, giữ 100 lần mỗi
+loại). Admin xem ở **Quản trị → Tình trạng hệ thống**: sao lưu hỏng, hoặc quá
+10 ngày chưa chạy được, thì màn đó báo đỏ hoặc vàng và menu Quản trị có số.
+Bước ghi kết quả dùng chung ba secret dưới đây; ghi không được thì bỏ qua,
+không làm hỏng bản sao lưu.
+
+Lưu ý: GitHub tự tắt lịch chạy của workflow nếu repo **công khai** không có
+commit nào trong 60 ngày (repo riêng tư không bị). Màn Tình trạng hệ thống sẽ
+báo "quá 10 ngày chưa sao lưu"; khi đó vào tab Actions bật lại workflow.
+
 **Ảnh và ghi âm (bucket `gia-pha-media`) không nằm trong `pg_dump`**, nên có
 việc thứ hai ở trên lo riêng. File `.sql.gz` chỉ có dòng tham chiếu tới ảnh;
 file ảnh nằm trong bản `sao-luu-anh-gia-pha`. Muốn khôi phục đủ thì cần cả hai.
@@ -408,6 +419,11 @@ Thử trên https://nguyenvandaitoc.com:
 8. Tải lại một đường dẫn sâu (F5) vẫn vào được app (không lỗi 404).
 9. Vercel → Settings → Cron Jobs: `/api/keep-alive` chạy được (Run → ok).
 10. Actions → chạy tay **Sao lưu database hằng tuần**, thấy xanh, tải được file.
+    Mở app bằng Admin → **Quản trị → Tình trạng hệ thống**: hai dòng sao lưu
+    hiện lần vừa chạy (nếu vẫn báo "chưa có lần nào", xem nhật ký bước "Ghi
+    kết quả vào database" của lần chạy đó).
+    Bấm **In Sổ bàn giao**, in một bản, ghi tay các ô trống, cất ở nhà thờ họ
+    ([BAN-GIAO.md](BAN-GIAO.md)).
 11. **SĐT/địa chỉ**: Admin nhập SĐT cho một người. Đăng nhập bằng một Thành
     viên **khác chi** (hoặc tài khoản dùng chung): thẻ chi tiết người đó không
     có SĐT, địa chỉ. Đăng nhập bằng chính người đó hoặc trưởng chi của chi ấy:
@@ -430,7 +446,30 @@ Thử trên https://nguyenvandaitoc.com:
     - **Báo cáo**: ghi một phiếu chi thử rồi hủy; tab Báo cáo thấy tồn đầu
       bằng số dư đầu đã đặt. Thành viên chưa thấy báo cáo cho tới khi Admin
       bấm "Công bố cho cả họ"; thử xong bấm "Thôi công bố".
-13. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
+13. **Tin họ, chuẩn bị giỗ Tổ, ảnh mộ, tộc ước** (database 20261222 trở lên):
+    - Thành viên đăng một tin thử; trưởng chi của người được nói tới thấy ở
+      **Quản trị → Duyệt tin họ**, bấm Duyệt; Thành viên khác thấy tin, nút
+      **Tin họ** có số đỏ. Xóa tin thử.
+    - Tạo sự kiện "THỬ" có ngày tuần sau: Thành viên bấm **Báo nhà tôi về dự**,
+      trưởng chi **Ghi hộ một nhà**, thấy tổng người và số mâm; **Thêm việc
+      mẫu**. Xóa sự kiện thử.
+    - Trưởng chi thêm một ảnh mộ cho một cụ trong chi (thấy ảnh hiện), rồi xóa
+      ảnh đó. Với cụ chi khác thì không có nút thêm ảnh.
+    - Admin mở **Lịch sử, tộc ước → Tộc ước → Chèn bản mẫu**, xem rồi Hủy (chỉ
+      lưu khi họ đã họp thông qua).
+14. **Kiểm tra trước khi cưới** (database 20261223 trở lên):
+    - Bấm **Trước khi cưới**, chọn hai anh em con chú con bác: báo **Pháp luật
+      cấm kết hôn**, ghi đời 3, đời 3. Chọn hai người xa hơn: báo **Có họ xa**.
+    - Admin mở dòng "Luật cấm trong ba đời · Lệ họ…", chọn số đời theo tộc ước
+      của họ; một Thành viên mở hộp thấy đúng lệ họ đó. Chưa chạy SQL mới thì
+      app báo cần chạy.
+    - Thẻ **Người ngoài cây**: gõ họ tên bố là tên một người trên cây, thấy
+      gợi ý; đóng hộp mở lại thì các ô đã trống.
+15. **Trang đầu cho các cụ**: đăng nhập Thành viên trên điện thoại, vào là
+    thấy trang đầu; gõ tên không dấu, bấm vào một người thì tới người đó trên
+    cây; bấm **Trang đầu** trên thanh đầu để quay lại. Đăng nhập Admin thì vào
+    thẳng cây.
+16. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
     dụng Gmail, chuỗi kết nối database) không có trong repo, chat, hay ảnh chụp
     màn hình đã gửi người khác.
 

@@ -55,8 +55,9 @@ import { reassignThuTuByAge, syncSpouseNoteName, canonicalWifeOfNote, canonicalS
 import { motherConfirmRows } from '../utils/motherProposal';
 import { branchMemberIds, requestInBranch } from '../utils/branchScope';
 import { accentInsensitivePattern, queryWords } from '../utils/search';
+import { chuanLeHo, moTaLeHo } from '../utils/honNhan';
 import type { SelectedWritePlan } from '../utils/diffCompare';
-import { compressImage, deleteMediaFile, resolveMediaUrls, signedMediaUrl, uploadMediaFile } from '../utils/media';
+import { compressImage, deleteMediaFile, resolveMediaUrls, signedMediaUrl, storagePathFromUrl, uploadMediaFile } from '../utils/media';
 import {
   confirmBoi,
   disputesForMember,
@@ -103,6 +104,8 @@ function normalizeSettings(row: any): AppSettings {
     ten_ho: typeof row?.ten_ho === 'string' ? row.ten_ho : DEFAULT_SETTINGS.ten_ho,
     cau_doi_trai: typeof row?.cau_doi_trai === 'string' ? row.cau_doi_trai : 'Phúc Đức Tổ Tiên Gieo Trồng Từ Kiếp Trước',
     cau_doi_phai: typeof row?.cau_doi_phai === 'string' ? row.cau_doi_phai : 'Nhân Tâm Con Cháu Bồi Đắp Mãi Về Sau',
+    // Chỉ giữ khóa khi database đã có cột: lưu cài đặt khác không gửi cột lạ.
+    ...(row && typeof row === 'object' && 'le_ho_doi' in row ? { le_ho_doi: chuanLeHo(row.le_ho_doi) } : {}),
     updated_at: row?.updated_at,
   };
 }
@@ -2555,6 +2558,18 @@ export function useGenealogyStore() {
     [role, showToast],
   );
 
+  // Admin: đặt lệ họ (không kết hôn trong phạm vi N đời), dùng ở "Kiểm tra
+  // trước khi cưới". Database cũ chưa có cột thì saveSettings báo cần chạy SQL mới.
+  const saveLeHo = useCallback(
+    async (doi: number) => {
+      if (role !== 'admin') throw new Error('Chỉ Admin đặt được lệ họ.');
+      const v = chuanLeHo(doi);
+      await saveSettings({ ...settings, id: 'default', le_ho_doi: v, updated_at: new Date().toISOString() });
+      showToast(v === 0 ? 'Đã bỏ lệ họ: chỉ xét theo pháp luật (ba đời).' : `Đã lưu. ${moTaLeHo(v)}`, 'success');
+    },
+    [role, saveSettings, settings, showToast],
+  );
+
   // Admin: Cài đặt nhắc giỗ qua email (bản Nâng cấp)
   const updateReminderSettings = useCallback(
     async (email: string, daysBefore: number, printText?: { ten_ho: string; cau_doi_trai: string; cau_doi_phai: string }) => {
@@ -3585,7 +3600,11 @@ export function useGenealogyStore() {
       if (!storiesAvailable) throw new Error(SCHEMA_OUTDATED_MSG);
       const sb = supabase;
       const existing = params.id ? stories.find((s) => s.id === params.id) : undefined;
-      let audioUrl = existing?.audio_url ?? '';
+      // Trên máy, audio_url là link ký (hết hạn sau vài giờ); database lưu
+      // đường dẫn trong kho (<mã người>/audio-…). Giữ ghi âm cũ thì ghi lại
+      // đường dẫn, không ghi link ký (trưởng chi sẽ bị chặn, Admin lưu link chết).
+      const existingPath = existing?.audio_url ? (storagePathFromUrl(existing.audio_url) ?? existing.audio_url) : '';
+      let audioUrl = existingPath;
       if (params.audioBlob) {
         audioUrl = await uploadMediaFile(params.memberId, 'audio', params.audioBlob);
       } else if (params.removeAudio) {
@@ -3611,8 +3630,8 @@ export function useGenealogyStore() {
         existing ? prev.map((s) => (s.id === saved.id ? saved : s)) : [...prev, saved],
       );
       // Dọn file ghi âm cũ khi thay/gỡ.
-      if (existing?.audio_url && existing.audio_url !== audioUrl) {
-        await deleteMediaFile(existing.audio_url);
+      if (existingPath && existingPath !== audioUrl) {
+        await deleteMediaFile(existingPath);
       }
       showToast(existing ? 'Đã cập nhật bài kể.' : 'Đã thêm bài ký ức & lời kể.', 'success');
     },
@@ -3685,6 +3704,7 @@ export function useGenealogyStore() {
     logout,
     updatePasswords,
     updateReminderSettings,
+    saveLeHo,
     // Bản Nâng cấp
     media,
     stories,

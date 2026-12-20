@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { X, Users, Calendar, MapPin, Phone, ShieldCheck, Cake, Heart, Info, AlertTriangle, Clock, GitBranch, Pencil, UserPlus, HeartHandshake, BookOpen } from 'lucide-react';
+import { X, Users, Calendar, MapPin, Phone, ShieldCheck, Cake, Heart, Info, AlertTriangle, Clock, GitBranch, Pencil, UserPlus, HeartHandshake, BookOpen, Images } from 'lucide-react';
 import type { Member, MemberChange, MemberMedia, MemberStory, PendingRequest, UserRole } from '../types/genealogy';
 import { MemberMediaSections } from './MemberMediaSections';
 import { VAI_TRO_LABELS, TRANG_THAI_LABELS, XAC_NHAN_LABELS } from '../types/genealogy';
@@ -14,6 +14,7 @@ import { qrFileName } from '../utils/qrImage';
 import { MemberHistorySection } from './ChangeHistory';
 import { MemberGraveSection } from './MemberGraveSection';
 import type { MemberGrave } from '../utils/moPhan';
+import type { GravePhotoResult } from '../lib/graves';
 import type { MemberChangesResult } from '../hooks/useGenealogyStore';
 
 interface Props {
@@ -76,6 +77,12 @@ interface Props {
   grave?: MemberGrave;
   graveAvailable?: boolean;
   onSaveGrave?: (memberId: string, noiAnTang: string, viTri: string, ghiChu: string) => Promise<void>;
+  /** Thêm, xóa ảnh mộ (máy chủ đã có cột ảnh mộ). */
+  onAddGravePhotos?: (memberId: string, files: File[]) => Promise<GravePhotoResult>;
+  onRemoveGravePhoto?: (memberId: string, path: string) => Promise<void>;
+  /** Số ảnh sự kiện (đã duyệt) có gắn tên người này; bấm để xem. */
+  eventPhotoCount?: number;
+  onOpenEventPhotos?: (member: Member) => void;
 }
 
 export function MemberDetailDrawer({
@@ -118,7 +125,11 @@ export function MemberDetailDrawer({
   isSharedAccount = false,
   grave,
   graveAvailable = false,
+  eventPhotoCount = 0,
+  onOpenEventPhotos,
   onSaveGrave,
+  onAddGravePhotos,
+  onRemoveGravePhoto,
 }: Props) {
   const [avatarZoom, setAvatarZoom] = useState(false);
   const [assigningChildId, setAssigningChildId] = useState<string | null>(null);
@@ -930,6 +941,7 @@ export function MemberDetailDrawer({
                 member={member}
                 role={role}
                 readOnly={isSharedAccount}
+                canEditStories={Boolean(canDirectEdit) && !isSharedAccount}
                 media={media}
                 stories={stories}
                 mediaAvailable={mediaAvailable}
@@ -945,12 +957,29 @@ export function MemberDetailDrawer({
               />
             )}
 
+          {eventPhotoCount > 0 && onOpenEventPhotos && (
+            <section>
+              <h3 className="flex items-center gap-1.5 font-bold text-stone-900 mb-2">
+                <Images className="w-4 h-4" aria-hidden="true" /> Ảnh sự kiện
+              </h3>
+              <button
+                type="button"
+                onClick={() => onOpenEventPhotos(member)}
+                className="w-full min-h-11 px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-left text-amber-950 font-bold cursor-pointer"
+              >
+                Có mặt trong {eventPhotoCount} ảnh sự kiện của họ — bấm để xem
+              </button>
+            </section>
+          )}
+
           {graveAvailable && onSaveGrave && (
             <MemberGraveSection
               member={member}
               grave={grave}
               canEdit={Boolean(canDirectEdit) && !isSharedAccount}
               onSave={onSaveGrave}
+              onAddPhotos={onAddGravePhotos}
+              onRemovePhoto={onRemoveGravePhoto}
               showToast={showToast}
             />
           )}

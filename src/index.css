@@ -110,6 +110,55 @@
   }
 }
 
+/* Màn xem trước bản in (components/PrintView.tsx): sổ bàn giao, sách gia phả.
+   Khi in chỉ in phần giấy, chữ có chân như sách in, khổ A4. */
+.trang-in-giay {
+  font-family: 'Times New Roman', Times, serif;
+}
+.trang-in-root {
+  page: trang-a4;
+}
+@page trang-a4 {
+  size: A4;
+  margin: 16mm 14mm 18mm;
+  /* Số trang ở chân trang (Chrome, Edge 131+; trình duyệt khác bỏ qua). */
+  @bottom-center {
+    content: counter(page);
+    font-family: 'Times New Roman', Times, serif;
+    font-size: 10pt;
+  }
+}
+.trang-moi {
+  break-before: page;
+}
+.giu-lien {
+  break-inside: avoid;
+}
+@media print {
+  html:has(body.in-trang),
+  body.in-trang {
+    background: #fff !important;
+  }
+  body.in-trang > *:not(.trang-in-root) {
+    display: none !important;
+  }
+  body.in-trang .trang-in-root {
+    position: static !important;
+    inset: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  body.in-trang .trang-in-an {
+    display: none !important;
+  }
+  body.in-trang .trang-in-giay {
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    max-width: none !important;
+  }
+}
+
 /* Nút "Chữ to" (lưu trên máy): phóng cỡ chữ và khoảng cách tính theo rem của
    cả ứng dụng thêm 1/8. Thẻ trên cây gia phả dùng cỡ px cố định nên không đổi
    bố cục cây; muốn cây to hơn thì phóng to cây như bình thường. */

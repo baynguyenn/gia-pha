@@ -14,6 +14,12 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
 - Cây gia phả theo đời. Mặc định hiện đủ mọi đời; có nút Mở hết, Thu gọn, thu
   từng nhánh, xem riêng một nhánh, phóng to, thu nhỏ, về Cụ Tổ. Nút **Chữ to**
   cho người lớn tuổi.
+- **Trang đầu** cho các cụ: chữ to, ô to, ít nút. Có ngày âm dương hôm nay,
+  ô tìm người, ba giỗ sắp tới và sáu ô việc hay dùng (Xem cây, Lịch giỗ, Tin
+  họ, Văn khấn, Mộ phần, Xưng hô); việc khác ở nút "Thêm công cụ". Thành viên
+  và tài khoản dùng chung vào là thấy trang này; Admin, trưởng chi vào thẳng
+  cây. Ai cũng bật, tắt được cho máy mình, và bấm nút **Trang đầu** trên thanh
+  đầu để mở lại.
 - Nút **Tùy chọn** cạnh "Mở hết / Thu gọn": tự chọn hiện từ đời nào đến đời nào
   (ẩn các đời phía trên, mỗi nhóm có nhãn "Con của …"), chọn nhánh nào mở nhánh
   nào thu. Cách mở/thu cây được nhớ trên máy, lần sau mở lại vẫn giữ nguyên.
@@ -25,6 +31,15 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
 - **Xưng hô**: tra cách gọi giữa hai người trong họ. **Thống kê** theo đời và
   **Bảng vàng khuyến học** (học hàm, học vị, giải thưởng; chép danh sách để
   đọc ở buổi họp họ).
+- **Trước khi cưới**: kiểm tra hai người có họ gần không, để con cháu khỏi lấy
+  nhầm người trong họ. Hai người cùng có trên cây: tìm tổ chung gần nhất, đếm
+  đời hai bên như Luật Hôn nhân và gia đình 2014 (cấm trực hệ, cấm trong ba
+  đời, cấm cha chồng với con dâu, mẹ vợ với con rể, mẹ kế, cha dượng với con
+  riêng), và theo **lệ họ** N đời do Admin đặt. Người kia không có trên cây:
+  gõ tên bố mẹ, ông bà của người ấy (không cần dấu), app dò trong gia phả kể
+  cả tên khác và thông tin chồng của con gái trong họ; thông tin người ấy
+  không lưu, không gửi đi. Thẻ **Ghi bên ngoại** nhắc ghi con của con gái
+  trong họ (hai đời). Kết quả chỉ tính theo gia phả đã ghi.
 
 **Ngày giỗ và lễ**
 
@@ -39,13 +54,66 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
   Admin đặt, ở các mốc 7, 3, 1 ngày trước và sáng ngày giỗ. Trưởng chi tự bật
   trong mục Tài khoản để nhận thư riêng chỉ gồm các ngày giỗ trong chi mình.
 - **Mộ phần**: nơi an táng, vị trí trên bản đồ (bấm **Lấy vị trí của tôi**
-  khi đứng ở mộ), ghi chú đường đi. Danh sách cả họ gom theo nghĩa trang để
-  đi tảo mộ, có nút mở Google Maps và chép gửi Zalo. Admin và trưởng chi (trong
-  chi mình) ghi; mọi người đã duyệt xem được.
-- **Lịch sử dòng họ** (nút **Lịch sử họ**): bài viết về nguồn gốc, quê gốc,
-  nhà thờ họ, các chi, lệ họ. Admin viết bằng chữ thường (dòng `#` là tiêu đề,
+  khi đứng ở mộ), ghi chú đường đi, tối đa 6 ảnh bia và cảnh quanh mộ. Danh
+  sách cả họ gom theo nghĩa trang để đi tảo mộ, có nút mở Google Maps và chép
+  gửi Zalo. Admin và trưởng chi (trong chi mình) ghi; mọi người đã duyệt xem
+  được.
+- **Lịch sử dòng họ** (nút **Lịch sử, tộc ước**): bài viết về nguồn gốc, quê
+  gốc, nhà thờ họ, các chi. Admin viết bằng chữ thường (dòng `#` là tiêu đề,
   dòng `-` là gạch đầu dòng), có sẵn dàn ý gợi ý; mỗi lần lưu giữ lại một bản,
   lấy lại được 30 bản gần nhất. Mọi người đã duyệt đọc được.
+- **Tộc ước** (cùng nút, thẻ thứ hai): lệ họ viết thành từng điều ("Điều 1.",
+  "Điều 2."… tự in đậm), kèm dòng "Thông qua tại buổi họp họ…". Có bản mẫu 10
+  điều (giỗ Tổ, quỹ họ, khuyến học, hiếu hỷ, hôn nhân trong họ…) để sửa theo
+  lệ họ mình. Admin viết, giữ 30 bản cũ; mọi người đọc.
+
+**Tin hiếu hỷ** (nút **Tin họ** trong nhóm "Dòng họ")
+
+- Tin buồn, tin cưới, thêm cháu, đỗ đạt, tin khác; gắn với người trên cây.
+  Admin và trưởng chi (tin về người trong chi) đăng là hiện ngay; Thành viên
+  gửi thì chờ duyệt (**Quản trị → Duyệt tin họ**). Số đỏ trên nút là tin mới
+  từ lần mở trước.
+- Tin buồn tự tính ngày giỗ âm lịch, lễ 49 ngày, 100 ngày, giỗ đầu, giỗ hết;
+  người trên cây vẫn ghi còn sống thì có nút **Ghi đã mất lên cây** mở sẵn form
+  sửa với ngày mất, ngày giỗ.
+- **Chép tin gửi Zalo**: tin soạn sẵn, có ngày âm lịch.
+
+**Sự kiện và ảnh của họ**
+
+- **Sự kiện & Album** (nhóm "Dòng họ" trên thanh công cụ): mỗi sự kiện (giỗ
+  Tổ, họp họ, Tết, khánh thành, tảo mộ, mừng thọ, cưới hỏi…) có ngày (tự hiện
+  ngày âm lịch), nơi tổ chức, mô tả và một album ảnh. Danh sách xếp theo năm,
+  tìm được theo tên, nơi, năm.
+- Tab **Tư liệu dòng họ**: album không gắn ngày cho gia phả gốc, sắc phong,
+  văn bia, ảnh cũ nhà thờ họ.
+- Mỗi ảnh có chú thích và gắn tên người có trong ảnh. Bảng chi tiết của một
+  người có dòng "Có mặt trong N ảnh sự kiện", bấm để xem các ảnh đó.
+- Admin và trưởng chi tạo sự kiện, tải ảnh lên là hiện ngay. Thành viên tải
+  ảnh vào sự kiện có sẵn; ảnh chờ Admin hoặc trưởng chi duyệt (ở **Quản trị →
+  Duyệt ảnh sự kiện**), trong lúc chờ chỉ người gửi thấy. Tài khoản dùng chung
+  chỉ xem.
+- **Chuẩn bị** (sự kiện có ngày, chưa qua quá 7 ngày): mỗi nhà tự báo số người
+  lớn, trẻ em về dự; Admin, trưởng chi ghi hộ nhà không dùng điện thoại. App
+  cộng số người, tính số mâm (trẻ em nửa suất, 4 đến 12 người một mâm). Phân
+  công việc có sẵn 9 việc mẫu, tích khi xong; chép lời mời và bảng phân công
+  gửi Zalo.
+- Ảnh được thu nhỏ trước khi tải (cạnh dài 1600 px, kèm ảnh nhỏ 480 px để
+  xem nhanh). Admin thấy dung lượng kho ảnh đã dùng trên khoảng 1 GB của gói
+  miễn phí Supabase, có cảnh báo khi gần đầy.
+
+**Các cụ cao tuổi** (nút **Mừng thọ** trong nhóm "Dòng họ")
+
+- **Mừng thọ**: danh sách các cụ còn sống đến tuổi mừng thọ trong năm (tuổi
+  âm), theo lệ họ mừng từ 60 hoặc 70 tuổi, chỉ các mốc chẵn 5 năm hoặc năm nào
+  cũng mừng; từ 100 tuổi năm nào cũng mừng. Chép danh sách gửi Zalo, hoặc bấm
+  **Tạo sự kiện Mừng thọ** để có sẵn sự kiện kèm album. Từ tháng 10 app mở sẵn
+  năm sau để kịp chuẩn bị cho dịp Tết.
+- **Ghi lời các cụ**: danh sách các cụ từ 70 (hoặc 60, 80) tuổi, cụ chưa có bài
+  kể, ghi âm nào xếp lên đầu; câu hỏi gợi ý khi ngồi nghe cụ kể, chép gửi Zalo
+  cho cháu đi ghi. Admin và trưởng chi (trong chi mình) ghi bài kể, ghi âm ngay
+  trong hồ sơ của cụ.
+- Báo người quá 110 tuổi mà trên cây vẫn ghi còn sống, và người chưa có năm
+  sinh, để bổ sung.
 
 **Đóng góp và duyệt**
 
@@ -69,6 +137,12 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
 - Bản in có **mã QR** (khoảng 9 cm, góc dưới khung) dẫn tới trang gia phả.
   Mỗi chi có **mã QR xác nhận** riêng (thẻ người gốc chi → **Mã QR của chi
   này**), tải thành ảnh để in dán hoặc gửi Zalo.
+- **Sách gia phả khổ A4** (**In ấn → Xem và in sách**): quyển gia phả đọc như
+  sách, cho cả họ hoặc một chi: trang bìa có câu đối, mục lục, lịch sử dòng họ,
+  tộc ước, phả ký từng đời (mỗi người một mục có số, ghi con thứ mấy của ai, vợ, con,
+  mộ), sơ đồ các chi thụt lề, lịch giỗ theo tháng âm, mộ phần, bảng vàng và
+  trang ghi chép bổ sung. Bấm **In / Lưu PDF**: in máy in văn phòng hoặc lưu
+  PDF gửi con cháu. Sách không có số điện thoại, địa chỉ.
 - Lịch sử ấn bản và tra cứu phạm húy khi đặt tên con.
 - Nên xuất ảnh khổ lớn trên máy tính; trên điện thoại, iPad ảnh có thể ra
   trắng hoặc thiếu nét (app có cảnh báo).
@@ -91,6 +165,14 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
 
 **Cho Admin**
 
+- **Quản trị → Tình trạng hệ thống**: một màn xem trang gia phả có khỏe không:
+  sao lưu database và ảnh lần gần nhất có được không, họ có mấy Admin, Admin
+  nào lâu không vào, kho ảnh sắp đầy chưa, có lỗi mới không. Mục này hiện số
+  việc cần lo trên menu Quản trị.
+- **In Sổ bàn giao** (trong màn trên): một tờ A4 ghi địa chỉ trang, các tài
+  khoản dịch vụ, người giữ quyền Admin và các bước khi Admin không làm tiếp
+  được, để cất ở nhà thờ họ. Sổ không có mật khẩu. Chi tiết kỹ thuật ở
+  [docs/BAN-GIAO.md](docs/BAN-GIAO.md).
 - Dải đỏ báo ngay khi database chưa chạy SQL mới (hoặc quên chạy tiếp
   `101_quy_ho.sql`).
 - Lỗi giao diện trên máy người dùng tự ghi về máy chủ (giữ 90 ngày); dải vàng
@@ -104,9 +186,9 @@ nút trên giao diện.
 | Vai trò | Được làm |
 |---|---|
 | Chờ duyệt | Đăng nhập được nhưng chỉ thấy màn chờ duyệt |
-| Thành viên | Xem cây, gửi đề xuất, xác nhận thông tin, đổi ảnh đại diện. Chỉ thấy số điện thoại và địa chỉ của chính mình |
+| Thành viên | Xem cây, gửi đề xuất, xác nhận thông tin, đổi ảnh đại diện, gửi ảnh sự kiện (chờ duyệt). Chỉ thấy số điện thoại và địa chỉ của chính mình |
 | Tài khoản dùng chung | Như Thành viên, nhưng không xác nhận, không tải ảnh, không thấy số điện thoại và địa chỉ của ai. Cả họ chỉ có một |
-| Trưởng chi | Trong chi mình: sửa trực tiếp, duyệt đề xuất, duyệt người xin vào (ở mức Thành viên), khóa tài khoản; thấy số điện thoại và địa chỉ trong chi. Không xóa người |
+| Trưởng chi | Trong chi mình: sửa trực tiếp, duyệt đề xuất, duyệt người xin vào (ở mức Thành viên), khóa tài khoản, duyệt ảnh sự kiện do người trong chi gửi; thấy số điện thoại và địa chỉ trong chi. Tạo sự kiện, tải ảnh sự kiện không cần duyệt. Ghi bài kể, ghi âm lời các cụ trong chi. Không xóa người |
 | Admin | Toàn quyền: phân vai trò, cấp tài khoản, bật tài khoản dùng chung, xem lịch sử thay đổi, sao lưu, cài đặt nhắc giỗ, cài đặt quỹ |
 
 Thủ quỹ không phải vai trò đăng nhập: Admin chọn người làm thủ quỹ trong
@@ -306,6 +388,9 @@ mọi đường dẫn không thuộc `/api/` về `index.html`.
   - Cần ba secret: `SUPABASE_DB_URL` (chuỗi Session pooler),
     `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`. Cách đặt và cách khôi phục
     ảnh (`--khoi-phuc`) ở [docs/TRIEN-KHAI.md](docs/TRIEN-KHAI.md), mục G.
+- Cuối mỗi lần chạy, workflow ghi kết quả (được hay hỏng, dung lượng) vào
+  bảng `backup_log` qua hàm `record_backup`; Admin xem ở **Quản trị → Tình
+  trạng hệ thống**. Không đặt được secret thì bước này tự bỏ qua.
 - Admin nên tải hai bản sao lưu về Drive hoặc OneDrive mỗi tháng, vì GitHub
   tự xóa sau 90 ngày (database) và 14 ngày (ảnh).
 - Trong app, Admin vào **Quản trị → Sao lưu và nhập dữ liệu** để xuất JSON
@@ -354,6 +439,7 @@ thẻ `og:`),
 | [docs/TAI-KHOAN-DUNG-CHUNG.md](docs/TAI-KHOAN-DUNG-CHUNG.md) | Tài khoản dùng chung cho con cháu |
 | [docs/HUONG-DAN-TRUONG-CHI.md](docs/HUONG-DAN-TRUONG-CHI.md) | Hướng dẫn dành cho trưởng chi |
 | [docs/QUY-HO.md](docs/QUY-HO.md) | Quỹ họ: cách dùng, bảng quyền, kỹ thuật |
+| [docs/BAN-GIAO.md](docs/BAN-GIAO.md) | Bàn giao: các tài khoản dịch vụ, việc kiểm tra hằng năm, các bước khi Admin không làm tiếp được |
 
 ## Giấy phép
 

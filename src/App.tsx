@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Bell,
@@ -9,9 +9,14 @@ import {
   Database,
   Filter,
   FolderTree,
+  Heart,
+  HeartHandshake,
   History,
+  Home,
+  Images,
   KeyRound,
   MapPin,
+  Megaphone,
   Printer,
   ScrollText,
   Search,
@@ -38,6 +43,7 @@ import {
   PwaInstallModal,
 } from './components/AuthAndBackupModal';
 import { KinshipModal } from './components/KinshipModal';
+import { HonNhanModal } from './components/HonNhanModal';
 import { LunarCalendarModal, type LunarCalendarTab } from './components/LunarCalendarModal';
 import { VanKhanModal, type VanKhanRequest } from './components/VanKhanModal';
 import { GioCountdown } from './components/GioCountdown';
@@ -45,6 +51,7 @@ import { MemberDetailDrawer } from './components/MemberDetailDrawer';
 import { ChangeHistoryModal, formatChangeTime } from './components/ChangeHistory';
 import { OrgChartCanvas } from './components/OrgChartCanvas';
 import { PrintModal } from './components/PrintModal';
+import { SachGiaPhaView } from './components/SachGiaPhaView';
 import { ProposalModal } from './components/ProposalModal';
 import { StatisticsModal } from './components/StatisticsModal';
 import { ConfirmationPage } from './components/ConfirmationPage';
@@ -80,9 +87,21 @@ import { motherConfirmNote } from './utils/motherProposal';
 import { daysLeftLabel, upcomingAnniversaries } from './utils/lunar';
 import { ngayCungSapToi } from './utils/ngayCung';
 import { useGraves } from './lib/graves';
+import { useFamilyNews } from './lib/tinHo';
+import { TinHoModal } from './components/TinHoModal';
+import { latestShownIso, loadNewsSeen, newsToReview, saveNewsSeen, unseenNews } from './utils/tinHo';
 import { GraveListModal } from './components/GraveListModal';
 import { FamilyHistoryModal } from './components/FamilyHistoryModal';
+import { EventAlbumModal, type AlbumStart } from './components/EventAlbumModal';
+import { useFamilyEvents } from './lib/suKien';
+import { SystemStatusModal } from './components/SystemStatusModal';
+import { CacCuModal, type CacCuTab } from './components/CacCuModal';
+import { useSystemIssueCount } from './lib/heThong';
+import { SCHEMA_VERSION } from './schemaVersion';
+import { photosOfMember, photosToReview, type AlbumViewer } from './utils/suKien';
 import { AdminSystemBanner } from './components/AdminSystemBanner';
+import { TrangDau } from './components/TrangDau';
+import { LS_TRANG_DAU, moTrangDauKhiVao } from './utils/trangDau';
 
 /** Thành viên thường: không quản lý chi nào (sổ quỹ chỉ cho xem). */
 const NO_BRANCH: Set<string> = new Set();
@@ -169,10 +188,94 @@ export function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   // Mộ phần: tải khi đã đăng nhập vào database thật (bản chạy thử không có).
   const graves = useGraves(store.isSupabaseConfigured && store.role !== 'guest');
+  // Sự kiện & Album (bảng family_events, event_photos): như mộ phần, chỉ có
+  // trên database thật. null = đóng; có giá trị = mở ở màn đó.
+  const album = useFamilyEvents(store.isSupabaseConfigured && store.role !== 'guest');
+  const [albumStart, setAlbumStart] = useState<AlbumStart | null>(null);
+  const albumViewer = useMemo<AlbumViewer>(
+    () => ({
+      role: store.role === 'admin' ? 'admin' : store.isTruongChi ? 'truong_chi' : store.role === 'member' ? 'member' : 'guest',
+      uid: store.account?.user_id ?? '',
+      isShared: store.isSharedAccount,
+      branchIds: store.branchIds,
+    }),
+    [store.role, store.isTruongChi, store.account?.user_id, store.isSharedAccount, store.branchIds],
+  );
+  const albumReviewCount = useMemo(
+    () => (album.available ? photosToReview(album.photos, albumViewer).length : 0),
+    [album.available, album.photos, albumViewer],
+  );
+  // Tin hiếu hỷ (bảng family_news). Số trên nút = tin mới từ lần mở trước +
+  // tin chờ mình duyệt. Mốc "đã xem" giữ trong máy (localStorage).
+  const news = useFamilyNews(store.isSupabaseConfigured && store.role !== 'guest');
+  const [tinHoOpen, setTinHoOpen] = useState(false);
+  const [newsSeen, setNewsSeen] = useState(loadNewsSeen);
+  const [newsSeenAtOpen, setNewsSeenAtOpen] = useState('');
+  const newsReviewCount = useMemo(
+    () => (news.available ? newsToReview(news.news, albumViewer).length : 0),
+    [news.available, news.news, albumViewer],
+  );
+  const newsUnseenCount = useMemo(
+    () => (news.available ? unseenNews(news.news, newsSeen, albumViewer.uid).length : 0),
+    [news.available, news.news, newsSeen, albumViewer.uid],
+  );
+  const openTinHo = () => {
+    setNewsSeenAtOpen(newsSeen);
+    const latest = latestShownIso(news.news, newsSeen);
+    if (latest !== newsSeen) {
+      setNewsSeen(latest);
+      saveNewsSeen(latest);
+    }
+    setTinHoOpen(true);
+    void news.reload();
+  };
   const [printModalOpen, setPrintModalOpen] = useState(false);
+  // Sách gia phả A4: null = đóng, '' = cả họ, id = một chi.
+  const [bookRootId, setBookRootId] = useState<string | null>(null);
+  // Các cụ cao tuổi: tab Mừng thọ / Ghi lời các cụ (null = đóng).
+  const [cacCuTab, setCacCuTab] = useState<CacCuTab | null>(null);
+  // Tình trạng hệ thống (Admin): số đỏ trên menu = việc cần lo (một Admin, sao lưu hỏng…).
+  const [systemStatusOpen, setSystemStatusOpen] = useState(false);
+  const systemIssueCount = useSystemIssueCount(
+    store.isSupabaseConfigured && store.role === 'admin',
+    SCHEMA_VERSION,
+    systemStatusOpen,
+  );
   const [quyHoOpen, setQuyHoOpen] = useState(false);
+  // Trang đầu đơn giản (ô to, ít nút) cho các cụ. Mặc định mở khi vào với
+  // Thành viên / tài khoản dùng chung, không mở với Admin, trưởng chi; ai
+  // cũng tự bật / tắt được (lưu trên máy). Quyết một lần cho mỗi vai trò:
+  // đổi vai trò (đăng nhập Admin) thì xét lại.
+  const [homeOpen, setHomeOpen] = useState(false);
+  const [homeAuto, setHomeAuto] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(LS_TRANG_DAU);
+    } catch {
+      return null;
+    }
+  });
+  const homeDecidedFor = useRef('');
+  useEffect(() => {
+    if (store.loading || albumViewer.role === 'guest') return;
+    if (homeDecidedFor.current === albumViewer.role) return;
+    homeDecidedFor.current = albumViewer.role;
+    setHomeOpen(moTrangDauKhiVao(homeAuto, albumViewer.role));
+  }, [store.loading, albumViewer.role, homeAuto]);
+  const setHomeAutoSaved = (on: boolean) => {
+    const v = on ? '1' : '0';
+    setHomeAuto(v);
+    try {
+      localStorage.setItem(LS_TRANG_DAU, v);
+    } catch {
+      /* ignore storage errors */
+    }
+  };
+  const showHome = homeOpen && activeTab === 'ORG_CHART' && store.members.length > 0;
   const [kinshipModalOpen, setKinshipModalOpen] = useState(false);
   const [kinshipInitialMember, setKinshipInitialMember] = useState<Member | null>(null);
+  // Kiểm tra trước khi cưới: người điền sẵn ô thứ nhất (đang xem hoặc của tài khoản).
+  const [honNhanOpen, setHonNhanOpen] = useState(false);
+  const [honNhanMember, setHonNhanMember] = useState<Member | null>(null);
   const [approvalModalOpen, setApprovalModalOpen] = useState(false);
   // Lệnh 016: danh sách "Xác nhận: X / tổng" cho mọi người đã đăng nhập.
   const [confirmationListOpen, setConfirmationListOpen] = useState(false);
@@ -201,6 +304,8 @@ export function App() {
     open: boolean;
     member: Member | null;
     isNew: boolean;
+    /** Điền sẵn ô nguồn (vd: "Theo tin buồn đăng trên trang ngày …"). */
+    source?: string;
   }>({
     open: false,
     member: null,
@@ -234,11 +339,16 @@ export function App() {
         approvalModalOpen ||
         accountsModalOpen ||
         backupModalOpen ||
-        printModalOpen;
+        printModalOpen ||
+        bookRootId !== null ||
+        systemStatusOpen ||
+        cacCuTab !== null ||
+        albumStart !== null;
       if (formOpen) return;
       if (loginModalOpen) setLoginModalOpen(false);
       else if (pwaModalOpen) setPwaModalOpen(false);
       else if (kinshipModalOpen) setKinshipModalOpen(false);
+      else if (honNhanOpen) setHonNhanOpen(false);
       else if (changeHistoryModalOpen) setChangeHistoryModalOpen(false);
       else if (confirmationListOpen) setConfirmationListOpen(false);
       else if (statsModalOpen) setStatsModalOpen(false);
@@ -250,11 +360,13 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [
     accountsModalOpen,
+    albumStart,
     approvalModalOpen,
     backupModalOpen,
     changeHistoryModalOpen,
     confirmationListOpen,
     directEditState.open,
+    honNhanOpen,
     kinshipModalOpen,
     loginModalOpen,
     lunarModalOpen,
@@ -264,6 +376,9 @@ export function App() {
     searchDropdownOpen,
     selectedMemberId,
     statsModalOpen,
+    systemStatusOpen,
+    cacCuTab,
+    bookRootId,
   ]);
 
   // Close search dropdown on outside click
@@ -350,6 +465,7 @@ export function App() {
 
   const jumpAndFocusMember = (member: Member, openDrawer = true) => {
     setActiveTab('ORG_CHART');
+    setHomeOpen(false);
     // Đang xem riêng một nhánh mà người cần tới nằm ngoài nhánh đó thì thoát
     // xem riêng; người trong chính nhánh đang xem thì giữ nguyên.
     if (focusedRootId && !branchMemberIds(store.members, [focusedRootId]).has(member.id)) {
@@ -570,6 +686,26 @@ export function App() {
       onSelect: () => setApprovalModalOpen(true),
     });
   }
+  if (album.available && (store.role === 'admin' || store.isTruongChi) && !store.isSharedAccount) {
+    adminMenuItems.push({
+      key: 'duyet-anh',
+      icon: Images,
+      label: 'Duyệt ảnh sự kiện',
+      hint: store.role === 'admin' ? 'Ảnh thành viên gửi vào album họ' : 'Ảnh người trong chi của bạn gửi',
+      badge: albumReviewCount,
+      onSelect: () => setAlbumStart({ kind: 'review' }),
+    });
+  }
+  if (news.available && (store.role === 'admin' || store.isTruongChi) && !store.isSharedAccount) {
+    adminMenuItems.push({
+      key: 'duyet-tin',
+      icon: Megaphone,
+      label: 'Duyệt tin họ',
+      hint: store.role === 'admin' ? 'Tin hiếu hỷ thành viên gửi' : 'Tin hiếu hỷ về người trong chi của bạn',
+      badge: newsReviewCount,
+      onSelect: openTinHo,
+    });
+  }
   if (store.canManageAccounts) {
     adminMenuItems.push({
       key: 'tai-khoan',
@@ -600,6 +736,16 @@ export function App() {
         onSelect: () => setBackupModalOpen(true),
       },
     );
+    if (store.isSupabaseConfigured) {
+      adminMenuItems.push({
+        key: 'he-thong',
+        icon: ShieldCheck,
+        label: 'Tình trạng hệ thống',
+        hint: 'Số Admin, sao lưu tự động, kho ảnh, in Sổ bàn giao',
+        badge: systemIssueCount,
+        onSelect: () => setSystemStatusOpen(true),
+      });
+    }
   }
   const adminPendingCount = adminMenuItems.reduce((sum, it) => sum + (it.badge ?? 0), 0);
 
@@ -861,7 +1007,10 @@ export function App() {
                   type="button"
                   role="tab"
                   aria-selected={activeTab === tab}
-                  onClick={() => setActiveTab(tab)}
+                  onClick={() => {
+                    setActiveTab(tab);
+                    setHomeOpen(false);
+                  }}
                   className={`px-2.5 py-1 pointer-coarse:min-h-9 rounded-lg font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
                     activeTab === tab
                       ? 'bg-amber-400 text-amber-950'
@@ -923,6 +1072,22 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-1.5">
+            {/* Trang đầu đơn giản: ô to cho các cụ (components/TrangDau.tsx). */}
+            {store.members.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('ORG_CHART');
+                  setHomeOpen((v) => !v);
+                }}
+                aria-pressed={homeOpen}
+                className={headerButtonClass(homeOpen ? 'active' : 'tool')}
+                title={homeOpen ? 'Đóng trang đầu, xem cây gia phả' : 'Trang đầu: ô to cho việc hay dùng (tìm người, lịch giỗ, văn khấn…)'}
+              >
+                <Home className="w-4 h-4" aria-hidden="true" />
+                <span>Trang đầu</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleHeaderCollapsed}
@@ -983,6 +1148,17 @@ export function App() {
                 }}
                 title="Tra cách xưng hô giữa hai người trong họ"
               />
+              <ToolButton
+                icon={Heart}
+                label="Trước khi cưới"
+                onClick={() => {
+                  setHonNhanMember(
+                    selectedMember ?? (store.myMemberId ? store.members.find((m) => m.id === store.myMemberId) ?? null : null),
+                  );
+                  setHonNhanOpen(true);
+                }}
+                title="Kiểm tra hai người có họ gần không (luật cấm trong ba đời, lệ họ), kể cả người ngoài gia phả"
+              />
             </ToolGroup>
 
             <ToolGroup label="Thờ cúng">
@@ -1013,12 +1189,38 @@ export function App() {
             </ToolGroup>
 
             <ToolGroup label="Dòng họ">
-              {/* Lịch sử dòng họ (bảng family_history): Admin viết, mọi người đọc */}
+              {/* Tin hiếu hỷ (bảng family_news): ai đã duyệt cũng đọc; Thành viên gửi chờ duyệt */}
+              {store.isSupabaseConfigured && (
+                <ToolButton
+                  icon={Megaphone}
+                  label="Tin họ"
+                  badge={newsUnseenCount + newsReviewCount}
+                  onClick={openTinHo}
+                  title="Tin hiếu hỷ của họ: tin buồn, đám cưới, thêm cháu, đỗ đạt"
+                />
+              )}
+              {/* Lịch sử dòng họ và Tộc ước (bảng family_history, clan_rules): Admin viết, mọi người đọc */}
               <ToolButton
                 icon={ScrollText}
-                label="Lịch sử họ"
+                label="Lịch sử, tộc ước"
                 onClick={() => setHistoryOpen(true)}
-                title="Lịch sử dòng họ: nguồn gốc, quê gốc, nhà thờ họ, lệ họ"
+                title="Lịch sử dòng họ (nguồn gốc, quê gốc, nhà thờ họ) và Tộc ước (lệ họ từng điều)"
+              />
+              {/* Sự kiện & Album (bảng family_events, event_photos) */}
+              {store.isSupabaseConfigured && (
+                <ToolButton
+                  icon={Images}
+                  label="Sự kiện & Album"
+                  badge={albumReviewCount}
+                  onClick={() => setAlbumStart({ kind: 'list' })}
+                  title="Ảnh các sự kiện của họ (giỗ Tổ, họp họ, Tết…) và tư liệu dòng họ"
+                />
+              )}
+              <ToolButton
+                icon={HeartHandshake}
+                label="Mừng thọ"
+                onClick={() => setCacCuTab('mung_tho')}
+                title="Các cụ cao tuổi: danh sách mừng thọ theo năm, ghi lời các cụ trước khi quá muộn"
               />
               <ToolButton
                 icon={BarChart3}
@@ -1241,7 +1443,7 @@ export function App() {
           vào nút xổ xuống "Hướng dẫn hiển thị" phía trên cây — cây rộng tối đa.
           z-[25] (trên dải nhắc giỗ z-20 ngay bên dưới): cùng z-20 thì dải giỗ
           vẽ sau đè lên nửa trên khung xổ xuống, che mất các nút chọn đời. */}
-      <div className="lg:hidden relative px-3 py-1.5 bg-amber-50 border-b border-amber-200 shrink-0 z-[25]">
+      <div className={`lg:hidden relative px-3 py-1.5 bg-amber-50 border-b border-amber-200 shrink-0 z-[25] ${showHome ? 'hidden' : ''}`}>
         <div className="flex items-center gap-2">
           {activeTab === 'ORG_CHART' && (
             <button
@@ -1276,7 +1478,7 @@ export function App() {
 
       {/* Nhắc giỗ sắp tới (30 ngày) — hiện sau đăng nhập, bấm tên để tới thẻ.
           Điện thoại: hàng gọn xổ xuống thành danh sách; màn rộng: chip ngang. */}
-      {upcomingGio.length > 0 && !gioBannerDismissed && (
+      {upcomingGio.length > 0 && !gioBannerDismissed && !showHome && (
         <div className="px-3 sm:px-4 py-2 sm:py-1.5 bg-amber-100 border-b border-amber-300 shrink-0 z-20">
           {/* Điện thoại */}
           <div className="sm:hidden">
@@ -1467,6 +1669,44 @@ export function App() {
 
       {/* Main Content Area */}
       {/* Main workspace: error boundary so a crash in one tab never blanks the whole app */}
+      {/* relative: trang đầu (TrangDau) phủ đúng vùng này, cây vẫn giữ chỗ đang xem. */}
+      <div className="flex-1 min-h-0 relative flex flex-col">
+      {showHome && (
+        <TrangDau
+          members={store.members}
+          today={new Date()}
+          tenHo={store.settings.ten_ho?.trim() || ''}
+          upcomingGio={upcomingGio}
+          tinHoBadge={newsUnseenCount + newsReviewCount}
+          online={store.isSupabaseConfigured}
+          autoOpen={moTrangDauKhiVao(homeAuto, albumViewer.role)}
+          onAutoOpenChange={setHomeAutoSaved}
+          onOpenTree={() => setHomeOpen(false)}
+          onSelectMember={(m) => jumpAndFocusMember(m, true)}
+          onLichGio={() => {
+            setLunarTab('gio');
+            setLunarModalOpen(true);
+          }}
+          onTinHo={openTinHo}
+          onVanKhan={() => setVanKhanRequest({})}
+          onMoPhan={() => setGraveListOpen(true)}
+          onXungHo={() => {
+            setKinshipInitialMember(
+              store.myMemberId ? store.members.find((m) => m.id === store.myMemberId) ?? null : null,
+            );
+            setKinshipModalOpen(true);
+          }}
+          onMoreTools={() => {
+            setHomeOpen(false);
+            setHeaderCollapsed(false);
+            try {
+              localStorage.setItem('gia_pha_header_collapsed_v2', '0');
+            } catch {
+              /* ignore storage errors */
+            }
+          }}
+        />
+      )}
       <ErrorBoundary resetKeys={[activeTab]} onReset={() => setActiveTab('ORG_CHART')}>
       {activeTab === 'ORG_CHART' && store.members.length === 0 ? (
         <div className="flex-1 flex items-center justify-center p-6 text-center">
@@ -1537,6 +1777,7 @@ export function App() {
         />
       )}
       </ErrorBoundary>
+      </div>
 
       {/* Side Drawer / Bottom Sheet for Member Details */}
       <MemberDetailDrawer
@@ -1549,6 +1790,12 @@ export function App() {
         grave={selectedMember ? graves.graves.get(selectedMember.id) : undefined}
         graveAvailable={graves.available}
         onSaveGrave={graves.save}
+        onAddGravePhotos={graves.photosAvailable ? graves.addPhotos : undefined}
+        onRemoveGravePhoto={graves.photosAvailable ? graves.removePhoto : undefined}
+        eventPhotoCount={
+          selectedMember && album.available ? photosOfMember(album.photos, selectedMember.id).length : 0
+        }
+        onOpenEventPhotos={(m) => setAlbumStart({ kind: 'member', memberId: m.id })}
         media={selectedMember ? store.media.filter((x) => x.member_id === selectedMember.id) : []}
         stories={selectedMember ? store.stories.filter((x) => x.member_id === selectedMember.id) : []}
         mediaAvailable={store.mediaAvailable}
@@ -1710,6 +1957,97 @@ export function App() {
         onEditorNameChange={store.setEditorName}
         onLogFinalExport={logFinalExport}
         defaultBranchRootId={store.isTruongChi ? store.account?.branch_roots[0] : undefined}
+        onOpenBook={(rootId) => {
+          setPrintModalOpen(false);
+          setBookRootId(rootId ?? '');
+        }}
+      />
+
+      {bookRootId !== null && (
+        <SachGiaPhaView
+          members={store.members}
+          settings={store.settings}
+          graves={graves.graves}
+          siteTitle={SITE_TITLE}
+          defaultRootId={bookRootId || undefined}
+          onClose={() => setBookRootId(null)}
+        />
+      )}
+
+      <EventAlbumModal
+        open={albumStart !== null}
+        start={albumStart ?? { kind: 'list' }}
+        album={album}
+        viewer={albumViewer}
+        members={store.members}
+        onOpenMember={(member) => {
+          setAlbumStart(null);
+          jumpAndFocusMember(member, true);
+        }}
+        showToast={store.showToast}
+        onClose={() => setAlbumStart(null)}
+        tenHo={store.settings.ten_ho?.trim() || ''}
+      />
+
+      <TinHoModal
+        open={tinHoOpen}
+        news={news}
+        viewer={albumViewer}
+        members={store.members}
+        tenHo={store.settings.ten_ho?.trim() || ''}
+        seenBefore={newsSeenAtOpen}
+        canEditMember={store.canEditMember}
+        onOpenMember={(member) => {
+          setTinHoOpen(false);
+          jumpAndFocusMember(member, true);
+        }}
+        onRecordDeath={
+          store.canReviewRequests
+            ? (member, ngayMat, ngayGioAm, source) => {
+                setTinHoOpen(false);
+                setDirectEditState({
+                  open: true,
+                  member: {
+                    ...member,
+                    trang_thai: 'da_mat',
+                    ngay_mat: member.ngay_mat.trim() || ngayMat,
+                    ngay_gio_am: member.ngay_gio_am.trim() || ngayGioAm,
+                  },
+                  isNew: false,
+                  source,
+                });
+              }
+            : undefined
+        }
+        showToast={store.showToast}
+        onClose={() => setTinHoOpen(false)}
+      />
+
+      <CacCuModal
+        open={cacCuTab !== null}
+        initialTab={cacCuTab ?? 'mung_tho'}
+        onClose={() => setCacCuTab(null)}
+        members={store.members}
+        stories={store.stories}
+        media={store.media}
+        storiesAvailable={store.storiesAvailable}
+        tenHo={store.settings.ten_ho?.trim() || ''}
+        branchIds={store.branchIds}
+        canRecord={(store.role === 'admin' || store.isTruongChi) && !store.isSharedAccount && store.storiesAvailable}
+        isTruongChi={store.isTruongChi}
+        onCreateEvent={
+          album.available && (store.role === 'admin' || store.isTruongChi) && !store.isSharedAccount
+            ? (preset) => {
+                setCacCuTab(null);
+                setAlbumStart({ kind: 'new', preset });
+              }
+            : null
+        }
+        onOpenMember={(id) => {
+          const m = store.members.find((x) => x.id === id);
+          if (m) jumpAndFocusMember(m, true);
+        }}
+        showToast={store.showToast}
       />
 
       <ConfirmationListModal
@@ -1720,6 +2058,19 @@ export function App() {
           jumpAndFocusMember(member, true);
         }}
         onClose={() => setConfirmationListOpen(false)}
+      />
+
+      <HonNhanModal
+        open={honNhanOpen}
+        members={store.members}
+        initialMember={honNhanMember}
+        leHoDoi={store.settings.le_ho_doi ?? 0}
+        onSaveLeHo={store.role === 'admin' ? store.saveLeHo : undefined}
+        onOpenMember={(member) => {
+          setHonNhanOpen(false);
+          jumpAndFocusMember(member, true);
+        }}
+        onClose={() => setHonNhanOpen(false)}
       />
 
       <KinshipModal
@@ -1779,6 +2130,7 @@ export function App() {
               store.adminUpdateMembers([updated], label, false, ctx)
             }
             onDelete={store.role === 'admin' ? store.adminDeleteMember : undefined}
+            initialSource={directEditState.source}
             onClose={() => setDirectEditState({ open: false, member: null, isNew: false })}
           />
         </>
@@ -1794,6 +2146,21 @@ export function App() {
           myName={store.account?.ho_ten?.trim() || store.editorName}
           tenHo={store.settings.ten_ho?.trim() || ''}
           showToast={store.showToast}
+        />
+      )}
+
+      {store.role === 'admin' && store.isSupabaseConfigured && (
+        <SystemStatusModal
+          open={systemStatusOpen}
+          onClose={() => setSystemStatusOpen(false)}
+          appVersion={SCHEMA_VERSION}
+          siteTitle={SITE_TITLE}
+          tenHo={store.settings.ten_ho?.trim() || ''}
+          onOpenAccounts={() => {
+            setSystemStatusOpen(false);
+            void store.fetchAccounts();
+            setAccountsModalOpen(true);
+          }}
         />
       )}
 
