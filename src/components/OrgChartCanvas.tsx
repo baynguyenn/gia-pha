@@ -22,7 +22,7 @@ import {
   hasOcrWarningText,
   lifeTextYearsOnly,
 } from '../utils/genealogyRules';
-import { LoaiConChip, SoTron, SymbolBadges } from './SymbolBadges';
+import { LoaiConChip, LoaiVoChip, SoTron, SymbolBadges } from './SymbolBadges';
 import { moTaLoaiCon } from '../utils/loaiCon';
 import { soNhieuVo, tenBa } from '../utils/nhieuVo';
 import { SITE_TITLE_SENTENCE } from '../siteTitle';
@@ -1718,6 +1718,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                   <div className="flex items-center justify-between gap-1 text-[10px] text-stone-600">
                     <LifeAndAltName member={wife} />
                     <span className="flex items-center gap-1 shrink-0 ml-auto">
+                      <LoaiVoChip member={wife} />
                       <SymbolBadges
                         symbols={getPersonSymbols(wife, eldestSonIds, directGrandsonIds)}
                       />

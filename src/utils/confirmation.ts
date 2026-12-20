@@ -338,6 +338,7 @@ export const CONFIRMED_DATA_FIELDS = [
   'nam_sinh', 'ngay_mat', 'ngay_gio_am', 'thong_tin_chong', 'nghe_nghiep',
   'noi_cong_tac', 'hoc_vi', 'hoc_ham', 'giai_thuong', 'so_dien_thoai',
   'dia_chi', 'ghi_chu', 'chua_xac_minh', 'id_me', 'ten_khac', 'loai_con', 'id_bo_de',
+  'loai_vo',
 ] as const;
 
 function normField(v: unknown): string {

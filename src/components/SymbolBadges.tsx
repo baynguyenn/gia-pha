@@ -2,6 +2,7 @@ import React from 'react';
 import { PersonSymbols, SYMBOL_LEGEND } from '../utils/genealogyRules';
 import type { Member } from '../types/genealogy';
 import { chuanLoaiCon, LOAI_CON_INFO } from '../utils/loaiCon';
+import { chuanLoaiVo, LOAI_VO_INFO } from '../utils/nhieuVo';
 
 const base =
   'inline-flex items-center justify-center shrink-0 rounded border font-bold leading-none';
@@ -116,10 +117,21 @@ export function LoaiConChip({
 }) {
   const l = chuanLoaiCon(member.loai_con);
   if (!l) return null;
-  const text = LOAI_CON_INFO[l].ngan;
+  return <NhanVienDut text={LOAI_CON_INFO[l].ngan} title={title || LOAI_CON_INFO[l].label} tone={tone} />;
+}
+
+/** Nhãn "Vợ kế", "Vợ lẽ" ở dòng tên bà vợ. Chưa ghi loại vợ: không hiện gì. */
+export function LoaiVoChip({ member, tone = 'light' }: { member: Pick<Member, 'loai_vo'>; tone?: 'light' | 'onDark' }) {
+  const l = chuanLoaiVo(member.loai_vo);
+  if (!l) return null;
+  return <NhanVienDut text={LOAI_VO_INFO[l].ngan} title={`${LOAI_VO_INFO[l].label}: ${LOAI_VO_INFO[l].moTa}`} tone={tone} />;
+}
+
+/** Nhãn chữ nhỏ viền đứt (loại con, loại vợ). */
+function NhanVienDut({ text, title, tone }: { text: string; title: string; tone: 'light' | 'onDark' }) {
   return (
     <span
-      title={title || LOAI_CON_INFO[l].label}
+      title={title}
       className={`inline-flex items-center shrink-0 whitespace-nowrap rounded border px-1 leading-[1.35] text-[9px] font-bold ${
         tone === 'onDark'
           ? 'border-white/70 text-white border-dashed'
@@ -163,7 +175,7 @@ export function SymbolLegend({ tone = 'dark' }: { tone?: 'dark' | 'light' }) {
       ))}
       <span className="inline-flex items-center gap-1">
         <LoaiConChip member={{ loai_con: 'thua_tu' }} tone={light ? 'light' : 'onDark'} />
-        Nhãn viền đứt — Con thừa tự, Con nuôi, Con riêng của vợ
+        Nhãn viền đứt — Con thừa tự, Con nuôi, Con riêng của vợ; Vợ kế, Vợ lẽ
       </span>
     </div>
   );

@@ -7,7 +7,15 @@ import { POSTER_MM } from './posterLayout';
 import { ROW_GAPS, type RowLayout } from './posterRowLayout';
 import { POSTER_FONTS } from './posterFonts';
 import { drawQrIfFits, type QrPlacement } from './printQr';
-import { drawPosterSoTron, drawPosterTitle, soTronCuaDong, type PosterTextSettings } from './posterDraw';
+import {
+  choSoTron,
+  drawPosterSoTron,
+  drawPosterTitle,
+  soTronCuaDong,
+  vePosterNhan,
+  xepNhanPoster,
+  type PosterTextSettings,
+} from './posterDraw';
 import type { SoNhieuVo } from './nhieuVo';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -97,15 +105,33 @@ export function drawRowPoster(
     ctx.textBaseline = 'alphabetic';
     // Chữ căn giữa chiều cao ô (ô cùng hàng cao bằng nhau); khối cột dọc
     // chia chiều cao theo nội dung từng người, chữ căn giữa phần của mình.
+    // Nhãn loại con / loại vợ: cạnh dòng chữ nếu vừa; không thì thành dòng
+    // riêng ngay dưới người đó khi ô còn chỗ theo chiều dọc (ô cùng hàng cao
+    // bằng nhau nên ô ít chữ thường còn trống); không thì bỏ.
     const drawLines = (lines: typeof box.textLines, top: number, slotH: number) => {
-      const totalH = lines.reduce((sum, l) => sum + l.fontMm * 1.25 + l.gapBeforeMm, 0);
-      let cursor = top + Math.max(2, (slotH - totalH) / 2);
       const soDong = so
         ? soTronCuaDong(lines, so, (l) => {
             mmFont(fontSpec.weight, l.fontMm);
             return (box.w - ctx.measureText(l.text).width) / 2;
           })
         : [];
+      const x0s = lines.map((l, i) => {
+        if (soDong[i] === undefined) return box.x + box.w / 2;
+        mmFont(fontSpec.weight, l.fontMm);
+        return choSoTron(ctx.measureText(l.text).width, l.fontMm, box.x, box.w).textX;
+      });
+      const { theoDong, rieng } = xepNhanPoster(
+        ctx, lines, byId, box.x, box.w, x0s, soDong.map((n) => n !== undefined),
+        (l) => mmFont(fontSpec.weight, l.fontMm), mmFont,
+      );
+      let totalH = lines.reduce((sum, l) => sum + l.fontMm * 1.25 + l.gapBeforeMm, 0);
+      const dongRieng = new Map<number, (typeof rieng)[number]>();
+      for (const r of rieng) {
+        if (totalH + r.cao > slotH - 4) continue;
+        totalH += r.cao;
+        dongRieng.set(r.sauDong, r);
+      }
+      let cursor = top + Math.max(2, (slotH - totalH) / 2);
       lines.forEach((line, i) => {
         cursor += line.gapBeforeMm;
         const person = byId.get(line.memberId);
@@ -118,13 +144,19 @@ export function drawRowPoster(
         mmFont(fontSpec.weight, line.fontMm);
         const baseline = cursor + line.fontMm * fontSpec.capHeightEm + line.fontMm * 0.12;
         const soTron = soDong[i];
-        const textX =
-          soTron === undefined
-            ? box.x + box.w / 2
-            : drawPosterSoTron(ctx, soTron, line.text, line.fontMm, fontSpec.capHeightEm, box.x, box.w, baseline, color, mmFont);
+        if (soTron !== undefined) {
+          drawPosterSoTron(ctx, soTron, line.text, line.fontMm, fontSpec.capHeightEm, box.x, box.w, baseline, color, mmFont);
+        }
+        const nhan = theoDong[i];
         ctx.fillStyle = color;
-        ctx.fillText(line.text, textX, baseline);
+        ctx.fillText(line.text, nhan ? nhan.textX : x0s[i], baseline);
+        if (nhan) vePosterNhan(ctx, nhan.nhan, nhan.x0, nhan.w, nhan.size, baseline - (line.fontMm * fontSpec.capHeightEm) / 2, mmFont);
         cursor += line.fontMm * 1.25;
+        const r = dongRieng.get(i);
+        if (r) {
+          vePosterNhan(ctx, r.nhan, box.x + (box.w - r.w) / 2, r.w, r.size, cursor + r.cao - r.size * 0.6 - 0.2, mmFont);
+          cursor += r.cao;
+        }
       });
     };
     if (box.kind === 'block') {

@@ -14,7 +14,7 @@ import { parseGioAm } from './lunar';
 import { groupGravesByPlace, type MemberGrave } from './moPhan';
 import { filterMembersForScope } from './printExport';
 import { tenThangAm } from './vanKhan';
-import { soNhieuVo, tenBa } from './nhieuVo';
+import { chuanLoaiVo, LOAI_VO_INFO, soNhieuVo, tenBa } from './nhieuVo';
 import { chuanLoaiCon, conDaChoDi, coBoDe, LOAI_CON_INFO } from './loaiCon';
 
 export interface ThamChieu {
@@ -33,6 +33,8 @@ export interface VoChong {
   ghiChu: string;
   /** Ông nhiều vợ: số thứ tự vợ như trên cây (①②③); không có khi một vợ. */
   so?: number;
+  /** "vợ kế" / "vợ lẽ" khi đã ghi loại vợ; không có khi chưa ghi. */
+  loai?: string;
 }
 
 export interface MucNguoi {
@@ -234,6 +236,7 @@ export function dungSach(
             mo: chuMo(opts.graves.get(w.id)),
             ghiChu: ghiChuIn(w.ghi_chu),
             ...(soVo.has(w.id) ? { so: soVo.get(w.id) } : {}),
+            ...(chuanLoaiVo(w.loai_vo) ? { loai: LOAI_VO_INFO[chuanLoaiVo(w.loai_vo)].ngan.toLowerCase() } : {}),
           }));
     return {
       so: soCua.get(m.id) ?? 0,

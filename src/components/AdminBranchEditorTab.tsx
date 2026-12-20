@@ -35,6 +35,7 @@ import { DataHealthPanel } from './DataHealthPanel';
 import { canSaveWithChangeContext, changeContextLockReason } from '../utils/changeLog';
 import { matchesQuery } from '../utils/search';
 import { coBoDe, LOAI_CON_INFO, LOAI_CON_LIST } from '../utils/loaiCon';
+import { LOAI_VO_INFO, LOAI_VO_LIST } from '../utils/nhieuVo';
 
 interface AdminBranchEditorTabProps {
   /** Thông báo nhanh của app (thay hộp alert của trình duyệt). */
@@ -72,6 +73,7 @@ const EXCEL_EDIT_COLUMNS: CsvColumnKey[] = [
   'id_me',
   'loai_con',
   'id_bo_de',
+  'loai_vo',
   'thu_tu',
   'trang_thai',
   'nam_sinh',
@@ -386,6 +388,8 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       // Con nuôi / thừa tự / con riêng là quan hệ với nhà vừa ngắt: bỏ luôn.
       loai_con: member.vai_tro === 'vo_dau' ? member.loai_con : '',
       id_bo_de: member.vai_tro === 'vo_dau' ? member.id_bo_de : '',
+      // Ngắt vợ khỏi chồng: vợ kế / vợ lẽ là so với nhà chồng cũ, bỏ luôn.
+      loai_vo: '',
     };
     await requestCompare([updated], `Ngắt nhánh ${member.ho_ten}`);
   };
@@ -408,6 +412,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
         id_me: '',
         loai_con: '',
         id_bo_de: '',
+        loai_vo: '',
         doi: targetRed.doi,
         thu_tu: nextOrder,
       };
@@ -718,6 +723,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                   id_me: '',
                   loai_con: '',
                   id_bo_de: '',
+                  loai_vo: '',
                   xac_nhan: 'chua',
                   xac_nhan_boi: '',
                   xac_nhan_luc: null,
@@ -1278,6 +1284,26 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                                       [Đời {c.doi}] {c.ho_ten}
                                     </option>
                                   ))}
+                              </select>
+                            </td>
+                          );
+                        }
+
+                        if (col === 'loai_vo') {
+                          return (
+                            <td key={col} className="p-0.5 border-r border-stone-200">
+                              <select
+                                value={String(val ?? '')}
+                                disabled={merged.vai_tro !== 'vo_dau'}
+                                onChange={(e) => updateExcelCell(row.id, col, e.target.value)}
+                                className="w-32 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700 disabled:text-stone-400"
+                                title="Vợ cả, vợ kế hay vợ lẽ (chỉ vợ / con dâu)"
+                              >
+                                {LOAI_VO_LIST.map((l) => (
+                                  <option key={l} value={l}>
+                                    {LOAI_VO_INFO[l].label}
+                                  </option>
+                                ))}
                               </select>
                             </td>
                           );

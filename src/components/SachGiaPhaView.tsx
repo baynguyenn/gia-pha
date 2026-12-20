@@ -477,7 +477,8 @@ function MucPhaKy({ m }: { m: MucNguoi }) {
         {m.voChong.map((v, i) => (
           <p key={i}>
             {m.nhanVoChong}
-            {m.voChong.length > 1 ? ` ${v.so ?? i + 1}` : ''}: <b>{ten(v.ten)}</b>.
+            {m.voChong.length > 1 ? ` ${v.so ?? i + 1}` : ''}: <b>{ten(v.ten)}</b>
+            {v.loai ? ` (${v.loai})` : ''}.
             {[v.doiSong, v.mo ? `Mộ: ${v.mo}.` : '', v.ghiChu].filter(Boolean).map((t) => ` ${t}`)}
           </p>
         ))}

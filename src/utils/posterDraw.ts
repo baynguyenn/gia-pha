@@ -3,7 +3,8 @@
 // (@napi-rs/canvas) để hai đường vẽ giống hệt nhau. Lệnh CL 011 lần 3.
 import type { Member } from '../types/genealogy';
 import { POSTER_MM, POSTER_TITLE_ZONE, POSTER_COUPLET_ZONE, type PosterLayout, type PosterTextLine } from './posterLayout';
-import type { SoNhieuVo } from './nhieuVo';
+import { chuanLoaiVo, type SoNhieuVo } from './nhieuVo';
+import { chuanLoaiCon } from './loaiCon';
 import { POSTER_FONTS } from './posterFonts';
 import { drawQrIfFits, type QrPlacement } from './printQr';
 
@@ -97,11 +98,31 @@ export function soTronCuaDong(
 }
 
 /**
- * Vẽ số tròn bên trái một dòng chữ căn giữa ô; trả về x tâm để vẽ chữ.
- * Chỉ vẽ, không đổi bố cục (khổ in đã canh vừa giữ nguyên): còn chỗ thì số
- * nằm trong ô, sát trước chữ; dòng gần kín ô thì tâm số nằm trên viền trái
- * (thò ra khe giữa hai ô ≤ 2,5 mm, khe tối thiểu 3–4 mm) và chữ dịch phải vừa đủ cho
- * khỏi đè, trong phần đệm còn lại. Font của dòng chữ phải đang được đặt.
+ * Vị trí số tròn của một dòng chữ rộng `tw` căn giữa ô: đường kính, x tâm số
+ * và x tâm chữ. Còn chỗ thì số nằm trong ô, sát trước chữ; dòng gần kín ô
+ * thì tâm số nằm trên viền trái (thò ra khe giữa hai ô ≤ 2,5 mm, khe tối
+ * thiểu 3–4 mm) và chữ dịch phải vừa đủ cho khỏi đè, trong phần đệm còn lại.
+ */
+export function choSoTron(tw: number, fontMm: number, boxX: number, boxW: number) {
+  // Đường kính theo cỡ chữ nhưng tối đa 5 mm: tên đời 1–2 chữ to, số nằm
+  // trên viền trái chỉ thò ra ≤ 2,5 mm, vẫn trong khe tối thiểu 3 mm.
+  const d = duongKinhSo(fontMm);
+  const gap = d * 0.3;
+  const textX0 = boxX + (boxW - tw) / 2;
+  let cx = textX0 - gap - d / 2;
+  let shift = 0;
+  if (cx - d / 2 < boxX + 0.3) {
+    cx = boxX;
+    const need = boxX + d / 2 + gap - textX0;
+    if (need > 0) shift = Math.min(need, Math.max(0, (boxW - tw) / 2 - 0.3));
+  }
+  return { d, cx, textX: boxX + boxW / 2 + shift };
+}
+
+/**
+ * Vẽ số tròn bên trái một dòng chữ căn giữa ô (vị trí theo choSoTron); trả
+ * về x tâm để vẽ chữ. Chỉ vẽ, không đổi bố cục (khổ in đã canh vừa giữ
+ * nguyên). Font của dòng chữ phải đang được đặt.
  */
 export function drawPosterSoTron(
   ctx: Ctx,
@@ -115,19 +136,7 @@ export function drawPosterSoTron(
   color: string,
   setFont: (weight: number, mm: number, family?: string) => void,
 ): number {
-  const tw = ctx.measureText(text).width;
-  // Đường kính theo cỡ chữ nhưng tối đa 5 mm: tên đời 1–2 chữ to, số nằm
-  // trên viền trái chỉ thò ra ≤ 2,5 mm, vẫn trong khe tối thiểu 3 mm.
-  const d = duongKinhSo(fontMm);
-  const gap = d * 0.3;
-  const textX0 = boxX + (boxW - tw) / 2;
-  let cx = textX0 - gap - d / 2;
-  let shift = 0;
-  if (cx - d / 2 < boxX + 0.3) {
-    cx = boxX;
-    const need = boxX + d / 2 + gap - textX0;
-    if (need > 0) shift = Math.min(need, Math.max(0, (boxW - tw) / 2 - 0.3));
-  }
+  const { d, cx, textX } = choSoTron(ctx.measureText(text).width, fontMm, boxX, boxW);
   const cy = baseline - (fontMm * capEm) / 2;
   ctx.save();
   ctx.beginPath();
@@ -143,7 +152,155 @@ export function drawPosterSoTron(
   ctx.textBaseline = 'middle';
   ctx.fillText(String(so), cx, cy + d * 0.03);
   ctx.restore();
-  return boxX + boxW / 2 + shift;
+  return textX;
+}
+
+/**
+ * Chữ nhãn nhỏ cạnh tên trên poster: con thừa tự, con nuôi, con riêng của
+ * vợ; vợ kế, vợ lẽ. Con đẻ, vợ cả: không có nhãn.
+ */
+export function nhanLoaiPoster(m: Member | undefined): string | null {
+  if (!m) return null;
+  if (m.vai_tro === 'vo_dau') {
+    const lv = chuanLoaiVo(m.loai_vo);
+    return lv === 'ke' ? 'vợ kế' : lv === 'le' ? 'vợ lẽ' : null;
+  }
+  const lc = chuanLoaiCon(m.loai_con);
+  return lc === 'thua_tu' ? 'thừa tự' : lc === 'nuoi' ? 'con nuôi' : lc === 'rieng' ? 'con riêng' : null;
+}
+
+/** Cỡ chữ nhãn (mm): nửa cỡ dòng, không dưới 2,6 mm cho còn đọc được. */
+const coNhan = (fontMm: number) => Math.min(Math.max(fontMm * 0.5, 2.6), 4);
+
+/** Chỗ đặt nhãn cạnh một dòng chữ (mm): x tâm chữ, mép trái và bề rộng khung nhãn. */
+export interface ChoNhan {
+  textX: number;
+  x0: number;
+  w: number;
+  size: number;
+}
+
+/**
+ * Tìm chỗ cho nhãn bên phải một dòng chữ trong ô, không đổi bố cục. Đủ chỗ
+ * bên phải thì chữ giữ nguyên giữa ô; không đủ mà cả dòng còn rộng thì dịch
+ * chữ sang trái, chữ + nhãn cân giữa ô. Dòng có số ①②③ (`coSo`) thì chữ đã
+ * đặt theo số, chỉ dùng chỗ bên phải. Không vừa: null. Font của dòng chữ
+ * phải đang được đặt.
+ */
+export function datNhanPoster(
+  ctx: Ctx,
+  nhan: string,
+  text: string,
+  fontMm: number,
+  boxX: number,
+  boxW: number,
+  textX: number,
+  coSo: boolean,
+  setFont: (weight: number, mm: number, family?: string) => void,
+): ChoNhan | null {
+  const tw = ctx.measureText(text).width;
+  const size = coNhan(fontMm);
+  ctx.save();
+  setFont(600, size, 'Be Vietnam Pro');
+  const w = ctx.measureText(nhan).width + size * 0.6;
+  ctx.restore();
+  const gap = Math.max(0.8, fontMm * 0.2);
+  const right = boxX + boxW - 0.6;
+  if (textX + tw / 2 + gap + w <= right) return { textX, x0: textX + tw / 2 + gap, w, size };
+  if (coSo) return null;
+  const group = tw + gap + w;
+  if (group > boxW - 2) return null;
+  const left = boxX + (boxW - group) / 2;
+  return { textX: left + tw / 2, x0: left + tw + gap, w, size };
+}
+
+/**
+ * Vẽ nhãn (khung viền đứt như trên cây): mép trái `x0`, rộng `w`, tâm dọc
+ * `cy` (mm).
+ */
+export function vePosterNhan(
+  ctx: Ctx,
+  nhan: string,
+  x0: number,
+  w: number,
+  size: number,
+  cy: number,
+  setFont: (weight: number, mm: number, family?: string) => void,
+) {
+  const h = size * 1.2;
+  ctx.save();
+  setFont(600, size, 'Be Vietnam Pro');
+  ctx.setLineDash([size * 0.35, size * 0.25]);
+  ctx.lineWidth = 0.25;
+  ctx.strokeStyle = '#78716c';
+  ctx.strokeRect(x0, cy - h / 2, w, h);
+  ctx.fillStyle = '#57534e';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(nhan, x0 + size * 0.3, cy);
+  ctx.restore();
+}
+
+/** Nhãn một người chưa có chỗ cạnh dòng nào: vẽ thành dòng riêng nếu ô còn chỗ. */
+export interface NhanRieng {
+  memberId: string;
+  nhan: string;
+  /** Chỉ số dòng cuối của người đó (nhãn nằm ngay dưới dòng này). */
+  sauDong: number;
+  /** Chiều cao dòng nhãn (mm), gồm khoảng cách phía trên. */
+  cao: number;
+  size: number;
+  w: number;
+}
+
+/**
+ * Xếp nhãn loại con / loại vợ cho các dòng chữ của một ô (hoặc một người
+ * trong khối). Mỗi người có nhãn: dòng đầu tiên của người đó còn chỗ (tên
+ * trước, tên kín ô thì tới dòng năm sinh – mất) — xem datNhanPoster. `x0s`:
+ * x tâm chữ từng dòng khi không có nhãn; `coSo`: dòng có số ①②③. `fontDong`
+ * đặt font của một dòng chữ. Người không vừa dòng nào: trong `rieng`.
+ */
+export function xepNhanPoster(
+  ctx: Ctx,
+  lines: PosterTextLine[],
+  byId: Map<string, Member>,
+  boxX: number,
+  boxW: number,
+  x0s: number[],
+  coSo: boolean[],
+  fontDong: (line: PosterTextLine) => void,
+  setFont: (weight: number, mm: number, family?: string) => void,
+): { theoDong: ((ChoNhan & { nhan: string }) | undefined)[]; rieng: NhanRieng[] } {
+  const theoDong: ((ChoNhan & { nhan: string }) | undefined)[] = lines.map(() => undefined);
+  const daCo = new Set<string>();
+  const cuoi = new Map<string, number>();
+  lines.forEach((l, i) => {
+    if (l.kind !== 'placeholder') cuoi.set(l.memberId, i);
+  });
+  lines.forEach((line, i) => {
+    if (line.kind === 'placeholder' || daCo.has(line.memberId)) return;
+    const nhan = nhanLoaiPoster(byId.get(line.memberId));
+    if (!nhan) return;
+    fontDong(line);
+    const cho = datNhanPoster(ctx, nhan, line.text, line.fontMm, boxX, boxW, x0s[i], coSo[i], setFont);
+    if (!cho) return;
+    theoDong[i] = { ...cho, nhan };
+    daCo.add(line.memberId);
+  });
+  const rieng: NhanRieng[] = [];
+  for (const [memberId, sauDong] of cuoi) {
+    if (daCo.has(memberId)) continue;
+    const nhan = nhanLoaiPoster(byId.get(memberId));
+    if (!nhan) continue;
+    const size = coNhan(lines[sauDong].fontMm);
+    ctx.save();
+    setFont(600, size, 'Be Vietnam Pro');
+    const w = ctx.measureText(nhan).width + size * 0.6;
+    ctx.restore();
+    if (w > boxW - 2) continue;
+    rieng.push({ memberId, nhan, sauDong, cao: size * 1.2 + 0.8, size, w });
+  }
+  return { theoDong, rieng };
 }
 
 export function drawPoster(
@@ -214,6 +371,23 @@ export function drawPoster(
       return (box.w - ctx.measureText(l.text).width) / 2;
     };
     const soDong = so ? soTronCuaDong(box.textLines, so, choTrong) : [];
+    const x0s = box.textLines.map((l, i) => {
+      if (soDong[i] === undefined) return box.x + box.w / 2;
+      mmFont(fontSpec.weight, l.fontMm);
+      return choSoTron(ctx.measureText(l.text).width, l.fontMm, box.x, box.w).textX;
+    });
+    const { theoDong: nhanDong, rieng } = xepNhanPoster(
+      ctx, box.textLines, byId, box.x, box.w, x0s, soDong.map((n) => n !== undefined),
+      (l) => mmFont(fontSpec.weight, l.fontMm), mmFont,
+    );
+    // Nhãn không vừa cạnh dòng nào: thành dòng riêng ngay dưới người đó nếu
+    // đáy ô còn trống; ô khối thì chỉ ở người cuối (không đẩy chữ người dưới
+    // qua vạch ngăn).
+    const rongDuoi = () =>
+      box.y + box.h - 1.5 - box.textLines.reduce((sum, l) => sum + l.gapBeforeMm + l.fontMm * 1.25, box.y + 2);
+    let du = rieng.length ? rongDuoi() : 0;
+    const dongRieng = new Map(rieng.map((r) => [r.sauDong, r]));
+    const nguoiCuoi = box.kind === 'block' ? box.personTops[box.personTops.length - 1] - 1 : -Infinity;
     box.textLines.forEach((line, i) => {
       cursor += line.gapBeforeMm;
       const person = byId.get(line.memberId);
@@ -226,13 +400,20 @@ export function drawPoster(
       mmFont(fontSpec.weight, line.fontMm);
       const baseline = cursor + line.fontMm * fontSpec.capHeightEm + line.fontMm * 0.12;
       const soTron = soDong[i];
-      const textX =
-        soTron === undefined
-          ? box.x + box.w / 2
-          : drawPosterSoTron(ctx, soTron, line.text, line.fontMm, fontSpec.capHeightEm, box.x, box.w, baseline, color, mmFont);
+      if (soTron !== undefined) {
+        drawPosterSoTron(ctx, soTron, line.text, line.fontMm, fontSpec.capHeightEm, box.x, box.w, baseline, color, mmFont);
+      }
+      const nhan = nhanDong[i];
       ctx.fillStyle = color;
-      ctx.fillText(line.text, textX, baseline);
+      ctx.fillText(line.text, nhan ? nhan.textX : x0s[i], baseline);
+      if (nhan) vePosterNhan(ctx, nhan.nhan, nhan.x0, nhan.w, nhan.size, baseline - (line.fontMm * fontSpec.capHeightEm) / 2, mmFont);
       cursor += line.fontMm * 1.25;
+      const r = dongRieng.get(i);
+      if (r && r.cao <= du && cursor >= nguoiCuoi) {
+        vePosterNhan(ctx, r.nhan, box.x + (box.w - r.w) / 2, r.w, r.size, cursor + r.cao - r.size * 0.6 - 0.2, mmFont);
+        cursor += r.cao;
+        du -= r.cao;
+      }
     });
     ctx.textAlign = 'left';
   }

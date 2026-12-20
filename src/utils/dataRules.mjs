@@ -23,10 +23,11 @@ export const DATA_RULES = [
   { code: 'R7', level: 'block', short: 'Vòng lặp bố – con', label: 'Không vòng lặp bố–con' },
   { code: 'R8', level: 'block', short: 'Số liệu bản in', label: 'Số liệu đầu trang/ảnh in khớp dữ liệu tại lúc in' },
   { code: 'R9', level: 'warn', short: 'Ghi chú "vợ của…"', label: 'Ghi chú "vợ của …" khớp tên chồng' },
-  { code: 'R10', level: 'block', short: 'Con nuôi, thừa tự', label: 'Con nuôi, thừa tự, con riêng ghi đúng: có bố nuôi dưỡng; bố đẻ có thật, khác bố nuôi' },
+  { code: 'R10', level: 'block', short: 'Con nuôi, thừa tự, vợ kế', label: 'Con nuôi, thừa tự, con riêng ghi đúng: có bố nuôi dưỡng; bố đẻ có thật, khác bố nuôi. Vợ kế, vợ lẽ chỉ ghi cho vợ / con dâu' },
 ];
 
 const LOAI_CON_HOP_LE = ['', 'nuoi', 'thua_tu', 'rieng'];
+const LOAI_VO_HOP_LE = ['', 'ke', 'le'];
 
 const RULE_LEVEL = Object.fromEntries(DATA_RULES.map((r) => [r.code, r.level]));
 
@@ -250,6 +251,11 @@ export function checkDataRules(members, opts = {}) {
         push('R2', m, `Mẹ đã nối ${mother.ho_ten} (${mother.id}) phải là Vợ / Con dâu, hoặc là Con gái trong họ khi con nối theo mẹ.`);
       }
     }
+
+    // --- R10: vợ kế, vợ lẽ (loai_vo) chỉ cho vợ / con dâu ---
+    const loaiVo = String(m.loai_vo ?? '');
+    if (!LOAI_VO_HOP_LE.includes(loaiVo)) push('R10', m, `Loại vợ "${loaiVo}" không hợp lệ.`);
+    else if (loaiVo && m.vai_tro !== 'vo_dau') push('R10', m, 'Chỉ vợ / con dâu mới ghi vợ kế, vợ lẽ.');
 
     // --- R10: con nuôi, thừa tự, con riêng + bố đẻ (id_bo_de) ---
     const loaiCon = String(m.loai_con ?? '');

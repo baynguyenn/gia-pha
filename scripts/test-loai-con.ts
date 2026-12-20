@@ -45,6 +45,7 @@ const mk = (id: string, vai_tro: Member['vai_tro'], doi: number, more: Partial<M
     id_me: '',
     loai_con: '',
     id_bo_de: '',
+    loai_vo: '',
     thu_tu: 1,
     trang_thai: 'da_mat',
     nam_sinh: '',
@@ -215,6 +216,40 @@ check(
   'sửa loại con, bố đẻ thì bỏ tích đã xác nhận',
   (CONFIRMED_DATA_FIELDS as readonly string[]).includes('loai_con') && (CONFIRMED_DATA_FIELDS as readonly string[]).includes('id_bo_de'),
 );
+
+// --- Vợ kế, vợ lẽ ---
+{
+  const T = mk('T', 'xuat_dinh', 1);
+  const B = mk('B', 'xuat_dinh', 2, { id_bo: 'T' });
+  const BV = mk('BV', 'vo_dau', 2, { id_chong: 'B', thu_tu: 1 });
+  const issues = (x: Member) =>
+    checkDataRules([T, B, BV, x], { nowYear: 2026 })
+      .issues.filter((i) => i.memberId === x.id)
+      .map((i) => `${i.rule}:${i.level}`)
+      .join();
+  check('vợ lẽ hợp lệ: không lỗi', issues(mk('BL', 'vo_dau', 2, { id_chong: 'B', thu_tu: 2, loai_vo: 'le' })) === '');
+  check('loại vợ lạ: R10 chặn', issues(mk('BL', 'vo_dau', 2, { id_chong: 'B', thu_tu: 2, loai_vo: 'xyz' as never })) === 'R10:block');
+  check('suất đinh ghi vợ kế: R10 chặn', issues(mk('X', 'xuat_dinh', 3, { id_bo: 'B', loai_vo: 'ke' })) === 'R10:block');
+
+  const BL = mk('BL', 'vo_dau', 2, { id_chong: 'B', thu_tu: 2, loai_vo: 'le' });
+  const BK = mk('BK', 'vo_dau', 2, { id_chong: 'B', thu_tu: 3, loai_vo: 'ke' });
+  const Y = mk('Y', 'xuat_dinh', 3, { id_bo: 'B', id_me: 'BV' });
+  const sach = dungSach([T, B, BV, BL, BK, Y], { rootId: null, graves: new Map() });
+  const mB = sach.phaKy.flatMap((d) => d.muc).find((m) => m.id === 'B');
+  check(
+    'sách: vợ ghi loại vợ kế, vợ lẽ',
+    mB?.voChong.map((v) => v.loai ?? '').join() === ',vợ lẽ,vợ kế',
+    mB?.voChong,
+  );
+  const kq = kiemTraHaiNguoi(Y, BL, [T, B, BV, BL, BK, Y], 0);
+  check(
+    'Trước khi cưới: vợ lẽ của bố tính như mẹ kế, cấm',
+    kq.muc === 'cam' && kq.lyDo.some((l) => l.includes('vợ lẽ của bố')),
+    kq.lyDo,
+  );
+  check('lịch sử: loại vợ hiện chữ', formatChangeValue('loai_vo', 'ke') === 'Vợ kế');
+  check('sửa loại vợ thì bỏ tích đã xác nhận', (CONFIRMED_DATA_FIELDS as readonly string[]).includes('loai_vo'));
+}
 
 console.log(`test-loai-con: ${pass} đạt, ${fail} lỗi`);
 if (fail) process.exit(1);

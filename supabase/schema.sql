@@ -38,7 +38,7 @@
 -- 1. BẢNG VÀ CHỈ MỤC
 -- ---------------------------------------------------------------------
 
--- 1.1 members: 26 cột dữ liệu (đúng thứ tự CSV) + xác nhận + ngữ cảnh
+-- 1.1 members: 27 cột dữ liệu (đúng thứ tự CSV) + xác nhận + ngữ cảnh
 -- nhật ký + version.
 create table if not exists public.members (
   id text primary key,
@@ -73,6 +73,11 @@ create table if not exists public.members (
   loai_con text not null default ''
     check (loai_con in ('', 'nuoi', 'thua_tu', 'rieng')),
   id_bo_de text not null default '',
+  -- Loại vợ (chỉ vợ / con dâu): '' chưa ghi (bà cả, hoặc không rõ); 'ke' vợ
+  -- kế (lấy sau khi bà trước mất / đã thôi, vẫn là chính thất); 'le' vợ lẽ
+  -- (vợ thứ, lấy khi bà cả còn). Con vợ lẽ xét con trưởng sau con chính thất.
+  loai_vo text not null default ''
+    check (loai_vo in ('', 'ke', 'le')),
   -- Xác nhận cả họ: chua / cho_duyet / da_xac_nhan / tranh_chap
   xac_nhan text not null default 'chua'
     check (xac_nhan in ('chua', 'cho_duyet', 'da_xac_nhan', 'tranh_chap')),
@@ -134,6 +139,8 @@ alter table public.members add column if not exists ten_khac text not null defau
 alter table public.members add column if not exists loai_con text not null default ''
   check (loai_con in ('', 'nuoi', 'thua_tu', 'rieng'));
 alter table public.members add column if not exists id_bo_de text not null default '';
+alter table public.members add column if not exists loai_vo text not null default ''
+  check (loai_vo in ('', 'ke', 'le'));
 
 -- Duyệt cây theo quan hệ (tính phạm vi chi, kiểm người còn trỏ tới).
 create index if not exists members_id_bo_idx on public.members (id_bo);
@@ -916,7 +923,7 @@ begin
     return new;
   end if;
 
-  -- UPDATE: so từng cột trong 26 cột dữ liệu (bỏ qua version, updated_at
+  -- UPDATE: so từng cột trong 27 cột dữ liệu (bỏ qua version, updated_at
   -- và 5 cột ngữ cảnh last_*). Mỗi cột đổi ghi 1 dòng old/new dạng text;
   -- chua_xac_minh ghi '1' khi true, '' khi false (nhất quán với CSV).
   ctx_source := coalesce(nullif(new.last_change_source, ''), 'admin_direct');
@@ -1027,6 +1034,10 @@ begin
   if old.id_bo_de is distinct from new.id_bo_de then
     insert into public.member_changes (member_id, field, old_value, new_value, changed_by, source, request_id, confirmed_by, batch_id)
     values (new.id, 'id_bo_de', old.id_bo_de, new.id_bo_de, ctx_changed_by, ctx_source, ctx_request_id, ctx_confirmed_by, ctx_batch_id);
+  end if;
+  if old.loai_vo is distinct from new.loai_vo then
+    insert into public.member_changes (member_id, field, old_value, new_value, changed_by, source, request_id, confirmed_by, batch_id)
+    values (new.id, 'loai_vo', old.loai_vo, new.loai_vo, ctx_changed_by, ctx_source, ctx_request_id, ctx_confirmed_by, ctx_batch_id);
   end if;
 
   -- Mục 4: theo dõi thêm 3 cột xác nhận cả họ.
@@ -1614,6 +1625,7 @@ declare
   v_id_me text;
   v_loai_con text;
   v_id_bo_de text;
+  v_loai_vo text;
   v_note text;
   v_rule text;
   v_msg text;
@@ -1679,6 +1691,7 @@ begin
     -- App bản cũ không gửi hai khóa này: không kiểm, giữ giá trị đang có.
     v_loai_con := case when r ? 'loai_con' then coalesce(r ->> 'loai_con', '') end;
     v_id_bo_de := case when r ? 'id_bo_de' then coalesce(r ->> 'id_bo_de', '') end;
+    v_loai_vo := case when r ? 'loai_vo' then coalesce(r ->> 'loai_vo', '') end;
     v_note := coalesce(r ->> 'last_change_note', '');
     v_rule := null;
     v_msg := null;
@@ -1800,6 +1813,15 @@ begin
       end if;
     end if;
 
+    -- R10 (tiếp): loại vợ chỉ ghi cho vợ / con dâu.
+    if v_rule is null and v_loai_vo is not null then
+      if v_loai_vo not in ('', 'ke', 'le') then
+        v_rule := 'R10'; v_msg := 'Loại vợ "' || v_loai_vo || '" không hợp lệ.';
+      elsif v_loai_vo <> '' and v_vai_tro <> 'vo_dau' then
+        v_rule := 'R10'; v_msg := 'Chỉ vợ / con dâu mới ghi vợ kế, vợ lẽ.';
+      end if;
+    end if;
+
     -- R7: vòng lặp bố-con (đi theo id_bo trong đợt ghi + bảng).
     if v_rule is null and v_id_bo <> '' then
       v_seen := array[r_id];
@@ -1840,7 +1862,7 @@ begin
         trang_thai, nam_sinh, ngay_mat, ngay_gio_am, thong_tin_chong,
         nghe_nghiep, noi_cong_tac, hoc_vi, hoc_ham, giai_thuong,
         so_dien_thoai, dia_chi, ghi_chu, chua_xac_minh, id_me, ten_khac,
-        loai_con, id_bo_de,
+        loai_con, id_bo_de, loai_vo,
         xac_nhan, xac_nhan_boi, xac_nhan_luc,
         last_changed_by, last_change_source, last_change_note,
         last_batch_id, last_request_id,
@@ -1872,6 +1894,7 @@ begin
         coalesce(r ->> 'ten_khac', ''),
         coalesce(v_loai_con, ''),
         coalesce(v_id_bo_de, ''),
+        coalesce(v_loai_vo, ''),
         case when coalesce(r ->> 'xac_nhan', 'chua') in ('chua', 'cho_duyet', 'da_xac_nhan', 'tranh_chap')
              then coalesce(r ->> 'xac_nhan', 'chua') else 'chua' end,
         coalesce(r ->> 'xac_nhan_boi', ''),
@@ -1927,6 +1950,7 @@ begin
         -- Tương tự: loại con và bố đẻ (thêm 12/2026).
         loai_con = coalesce(v_loai_con, loai_con),
         id_bo_de = coalesce(v_id_bo_de, id_bo_de),
+        loai_vo = coalesce(v_loai_vo, loai_vo),
         -- Không gửi 3 cột xác nhận thì giữ nguyên giá trị đang có.
         xac_nhan = case
           when r ? 'xac_nhan' and coalesce(r ->> 'xac_nhan', 'chua') in ('chua', 'cho_duyet', 'da_xac_nhan', 'tranh_chap')
@@ -3557,7 +3581,7 @@ $$;
 -- để biết database đã chạy bản SQL mới chưa. Sửa tệp này thì tăng số ở cả
 -- hai nơi (test kiểm hai số khớp nhau).
 create or replace function public.schema_version() returns integer
-language sql immutable as $$ select 20261225 $$;
+language sql immutable as $$ select 20261226 $$;
 
 -- ---------------------------------------------------------------------
 -- 6. QUYỀN BẢNG + RLS
@@ -3600,7 +3624,7 @@ grant select (
   id, ho_ten, vai_tro, gioi_tinh, doi, id_bo, id_chong, thu_tu, trang_thai,
   nam_sinh, ngay_mat, ngay_gio_am, thong_tin_chong, nghe_nghiep, noi_cong_tac,
   hoc_vi, hoc_ham, giai_thuong, ghi_chu, chua_xac_minh, id_me, ten_khac,
-  loai_con, id_bo_de,
+  loai_con, id_bo_de, loai_vo,
   xac_nhan, xac_nhan_boi, xac_nhan_luc,
   last_changed_by, last_change_source, last_change_note, last_batch_id,
   last_request_id, version, updated_at

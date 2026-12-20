@@ -47,12 +47,13 @@ const headers = rows[0];
 const errors = [];
 const warnings = [];
 
-// Chuẩn 26 cột: 23 cột cũ + ten_khac (tên khác) + loai_con, id_bo_de (con
-// nuôi, thừa tự, con riêng) ở cuối. Tệp cũ 23 hoặc 24 cột vẫn hợp lệ.
-const FULL_HEADERS = [...EXPECTED_HEADERS, 'ten_khac', 'loai_con', 'id_bo_de'];
+// Chuẩn 27 cột: 23 cột cũ + ten_khac (tên khác) + loai_con, id_bo_de (con
+// nuôi, thừa tự, con riêng) + loai_vo (vợ kế, vợ lẽ) ở cuối. Tệp cũ 23, 24
+// hoặc 26 cột vẫn hợp lệ.
+const FULL_HEADERS = [...EXPECTED_HEADERS, 'ten_khac', 'loai_con', 'id_bo_de', 'loai_vo'];
 const headersMatch = (want) => headers.length === want.length && headers.every((h, i) => h === want[i]);
-if (![23, 24, 26].some((n) => headersMatch(FULL_HEADERS.slice(0, n)))) {
-  errors.push(`Header CSV không khớp chuẩn 26 cột (tệp cũ 23 hoặc 24 cột vẫn được).`);
+if (![23, 24, 26, 27].some((n) => headersMatch(FULL_HEADERS.slice(0, n)))) {
+  errors.push(`Header CSV không khớp chuẩn 27 cột (tệp cũ 23, 24 hoặc 26 cột vẫn được).`);
 }
 
 const members = rows.slice(1).map((r, idx) => {
@@ -150,6 +151,13 @@ for (const m of members) {
     if (m.vai_tro === 'vo_dau') {
       warnings.push(`Vợ/con dâu có id_me (thường để trống): ${m.ho_ten} (${m.id}) -> ${m.id_me}.`);
     }
+  }
+
+  // Vợ kế, vợ lẽ (loai_vo): chỉ cho vợ / con dâu.
+  if (m.loai_vo && !['ke', 'le'].includes(m.loai_vo)) {
+    errors.push(`Dòng ${m._line} (${m.id}): loai_vo "${m.loai_vo}" không hợp lệ (để trống, ke, le).`);
+  } else if (m.loai_vo && m.vai_tro !== 'vo_dau') {
+    errors.push(`Dòng ${m._line} (${m.id}): loai_vo chỉ ghi cho vợ, con dâu.`);
   }
 
   // Con nuôi, thừa tự, con riêng (loai_con) và bố đẻ (id_bo_de).

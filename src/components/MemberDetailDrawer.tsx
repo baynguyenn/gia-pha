@@ -7,8 +7,8 @@ import { confirmerLabel, isCreateRequest, untickNote } from '../utils/confirmati
 import { canRemindGio } from '../utils/gioReminder';
 import { confirmationStatusBadgeClass } from './ConfirmationPage';
 import { computeEldestSonIds, getFamilyRelations, getPersonSymbols } from '../utils/genealogyRules';
-import { soNhieuVo, tenBa } from '../utils/nhieuVo';
-import { LoaiConChip, SoTron, SymbolBadges } from './SymbolBadges';
+import { chuanLoaiVo, LOAI_VO_INFO, soNhieuVo, tenBa } from '../utils/nhieuVo';
+import { LoaiConChip, LoaiVoChip, SoTron, SymbolBadges } from './SymbolBadges';
 import { chuanLoaiCon, conDaChoDi, coBoDe, moTaLoaiCon } from '../utils/loaiCon';
 import { useDialog } from '../hooks/useDialog';
 import { QrCodeModal } from './QrCodeModal';
@@ -371,7 +371,9 @@ export function MemberDetailDrawer({
               </p>
               <p className="text-base text-white/85">
                 {member.gioi_tinh === 'Nam' ? 'Nam' : 'Nữ'} • Thứ tự:{' '}
-                {member.vai_tro === 'vo_dau' ? `Vợ thứ ${member.thu_tu}` : `Con thứ ${member.thu_tu}`}
+                {member.vai_tro === 'vo_dau'
+                  ? `Vợ thứ ${member.thu_tu}${chuanLoaiVo(member.loai_vo) ? ` (${LOAI_VO_INFO[chuanLoaiVo(member.loai_vo)].ngan.toLowerCase()})` : ''}`
+                  : `Con thứ ${member.thu_tu}`}
               </p>
             </div>
           </div>
@@ -466,6 +468,7 @@ export function MemberDetailDrawer({
                   {soMe.has(member.id) ? ` (${tenBa(soMe.get(member.id)!)})` : ''}
                 </button>
                 {isMotherLink && <span className="text-base text-stone-500">(nối theo mẹ)</span>}
+                {!isMotherLink && <LoaiVoChip member={mother} />}
                 {vaiMe && !isMotherLink && <span className="text-base text-stone-500">({vaiMe})</span>}
               </div>
             )}
@@ -511,6 +514,7 @@ export function MemberDetailDrawer({
                   >
                     {w.ho_ten}
                   </button>
+                  <LoaiVoChip member={w} />
                 </div>
               ))}
             {member.vai_tro !== 'xuat_dinh' && spouse && (
@@ -523,6 +527,7 @@ export function MemberDetailDrawer({
                 >
                   {spouse.ho_ten}
                 </button>
+                {member.vai_tro === 'vo_dau' && <LoaiVoChip member={member} />}
               </div>
             )}
             {family.children.length > 0 && member.vai_tro !== 'vo_dau' && (

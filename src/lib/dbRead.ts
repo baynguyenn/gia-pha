@@ -10,7 +10,7 @@
 export const MEMBER_PUBLIC_COLUMNS =
   'id, ho_ten, ten_khac, vai_tro, gioi_tinh, doi, id_bo, id_chong, thu_tu, trang_thai, ' +
   'nam_sinh, ngay_mat, ngay_gio_am, thong_tin_chong, nghe_nghiep, noi_cong_tac, ' +
-  'hoc_vi, hoc_ham, giai_thuong, ghi_chu, chua_xac_minh, id_me, loai_con, id_bo_de, ' +
+  'hoc_vi, hoc_ham, giai_thuong, ghi_chu, chua_xac_minh, id_me, loai_con, id_bo_de, loai_vo, ' +
   'xac_nhan, xac_nhan_boi, xac_nhan_luc, version, updated_at';
 
 export const PAGE_SIZE = 1000;

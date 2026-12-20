@@ -49,6 +49,7 @@ export function isMotherLink(parent: Member | undefined): boolean {
 //          thì con trai lớn nhất của bà hai… (anh chốt 20/12/2026). Bố một
 //          vợ: con trai có thu_tu nhỏ nhất như cũ. Con đẻ trước, rồi con
 //          thừa tự, rồi con nuôi; con riêng của vợ không tính (20/12/2026).
+//          Con vợ lẽ xét sau con các bà vợ chính (vợ cả, vợ kế).
 //   ★ viền vàng = đích tôn (con trưởng mà bố cũng là con trưởng, 32 người)
 //   ?  = chưa xác minh (cột chua_xac_minh; mặc định đời 1–3)
 // M / hoa / sao tính tự động từ dữ liệu sẵn có; chỉ "?" là cờ nhập tay.
@@ -80,8 +81,9 @@ export function computeEldestSonIds(members: Member[]): {
     else kidsByFather.set(m.id_bo, [m]);
   }
   // Con đẻ trước, rồi con thừa tự, rồi con nuôi; con riêng của vợ không xét
-  // (hangLoaiCon). Bố nhiều vợ: con trai của vợ cả trước, rồi bà hai…; trong
-  // cùng một mẹ thì theo thứ tự con. Con chưa ghi mẹ xét cùng con vợ cả (hangMe).
+  // (hangLoaiCon). Bố nhiều vợ: con trai của vợ cả trước, rồi bà hai…, vợ lẽ
+  // sau mọi bà vợ chính; trong cùng một mẹ thì theo thứ tự con. Con chưa ghi
+  // mẹ xét cùng con vợ cả (hangMe).
   const wivesOf = voTheoChong(members);
   const eldestSonIds = new Set<string>();
   for (const [fatherId, kids] of kidsByFather) {

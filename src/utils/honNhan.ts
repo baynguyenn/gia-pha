@@ -21,6 +21,7 @@
 import type { Member } from '../types/genealogy';
 import { foldVietnamese } from './search.ts';
 import { boMeDeIds, boMeNuoiDuong, chuanLoaiCon, LOAI_CON_INFO } from './loaiCon.ts';
+import { chuanLoaiVo } from './nhieuVo.ts';
 
 /** Phạm vi pháp luật cấm: ba đời. */
 export const LUAT_BA_DOI = 3;
@@ -376,7 +377,9 @@ function thongGiaMotChieu(a: Member, b: Member, ctx: NguCanh): string[] {
       const chuaRoMe = laNu(b) && !a.id_me;
       out.push(
         `${ten(b)} là ${laNu(b) ? 'vợ' : 'chồng'} của ${ten(p)} (${tenBacTren(1, p)} của ${ten(a)})` +
-          (chuaRoMe ? ', chưa ghi ai là mẹ đẻ của ' + ten(a) + ': là mẹ đẻ hoặc mẹ kế' : `: là ${laNu(b) ? 'mẹ kế' : 'cha dượng'}`) +
+          (chuaRoMe
+            ? ', chưa ghi ai là mẹ đẻ của ' + ten(a) + ': là mẹ đẻ hoặc mẹ kế'
+            : `: là ${laNu(b) ? (chuanLoaiVo(b.loai_vo) === 'le' ? 'vợ lẽ của bố, pháp luật tính như mẹ kế' : 'mẹ kế') : 'cha dượng'}`) +
           `. Pháp luật cấm kết hôn giữa mẹ kế với con riêng của chồng, cha dượng với con riêng của vợ. ${CAN_CU_THONG_GIA}`,
       );
     }

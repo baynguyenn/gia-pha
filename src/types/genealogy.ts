@@ -28,6 +28,8 @@ export const CSV_COLUMNS = [
   // Con nuôi, thừa tự, con riêng (12/2026): cũng đặt cuối, tệp cũ thiếu vẫn nhập được.
   'loai_con',
   'id_bo_de',
+  // Vợ kế / vợ lẽ (12/2026), chỉ cho vợ / con dâu.
+  'loai_vo',
 ] as const;
 
 export type CsvColumnKey = (typeof CSV_COLUMNS)[number];
@@ -41,6 +43,13 @@ export type VaiTro = 'xuat_dinh' | 'vo_dau' | 'con_gai';
  * riêng của vợ: id_bo là cha dượng, id_me là mẹ đẻ. Xem utils/loaiCon.ts.
  */
 export type LoaiCon = '' | 'nuoi' | 'thua_tu' | 'rieng';
+
+/**
+ * Loại vợ (12/2026, chỉ vợ / con dâu): '' chưa ghi (bà cả, hoặc không rõ);
+ * 'ke' vợ kế (lấy sau khi bà trước mất / đã thôi, vẫn là chính thất); 'le'
+ * vợ lẽ (vợ thứ, lấy khi bà cả còn). Xem utils/nhieuVo.ts.
+ */
+export type LoaiVo = '' | 'ke' | 'le';
 
 /** Mục 4 (12/12/2026): trạng thái xác nhận cả họ của một người. */
 export type XacNhanStatus = 'chua' | 'cho_duyet' | 'da_xac_nhan' | 'tranh_chap';
@@ -86,6 +95,8 @@ export interface Member {
   loai_con: LoaiCon;
   /** Bố (mẹ) đẻ trên cây của con nuôi, con thừa tự; trống = không có trên cây. */
   id_bo_de: string;
+  /** Vợ / con dâu: '' chưa ghi, 'ke' vợ kế, 'le' vợ lẽ (xem LoaiVo). */
+  loai_vo: LoaiVo;
   /** Mục 4: xác nhận cả họ. Khác chua_xac_minh (dấu "?" trên cây/in). */
   xac_nhan: XacNhanStatus;
   /** Admin đã duyệt da_xac_nhan (trống nếu chưa). */
@@ -122,6 +133,7 @@ export interface NewMemberInput {
   id_me: string;
   loai_con: LoaiCon;
   id_bo_de: string;
+  loai_vo: LoaiVo;
 }
 
 export interface ImportResult {
@@ -246,6 +258,7 @@ export const FIELD_LABELS: Record<CsvColumnKey, string> = {
   ten_khac: 'Tên khác (húy, tự, thường gọi…)',
   loai_con: 'Loại con (đẻ, nuôi, thừa tự, con riêng)',
   id_bo_de: 'Bố đẻ (của con nuôi, con thừa tự)',
+  loai_vo: 'Vợ cả, vợ kế hay vợ lẽ',
 };
 
 export const VAI_TRO_LABELS: Record<VaiTro, string> = {
