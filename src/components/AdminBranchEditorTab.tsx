@@ -972,6 +972,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
               focusRequest={focusRequest}
               avatarUrls={avatarUrls}
               editableMode={true}
+              viewStorageScope="sua"
               connectingSource={connectingSource}
               onStartConnect={(m) =>
                 setConnectingSource((prev) => (prev?.id === m.id ? null : m))

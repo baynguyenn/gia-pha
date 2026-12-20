@@ -14,6 +14,9 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
 - Cây gia phả theo đời. Mặc định mở Đời 1–4; có nút Mở hết, Thu gọn, thu từng
   nhánh, xem riêng một nhánh, phóng to, thu nhỏ, về Cụ Tổ. Nút **Chữ to** cho
   người lớn tuổi.
+- Nút **Tùy chọn** cạnh "Đời 1–4": tự chọn hiện từ đời nào đến đời nào (ẩn các
+  đời phía trên, mỗi nhóm có nhãn "Con của …"), chọn nhánh nào mở nhánh nào thu.
+  Cách mở/thu cây được nhớ trên máy, lần sau mở lại vẫn giữ nguyên.
 - Tìm người không cần gõ dấu, tìm được cả theo tên khác (tên húy, tên tự, tên
   thường gọi). Bộ **Lọc** theo đời, còn sống hay đã mất, học vị, danh hiệu và
   "cần kiểm tra lại".

@@ -1,10 +1,14 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
+import { SlidersHorizontal } from 'lucide-react';
+import { describeSpec, type BranchOption, type TreeViewSpec } from '../utils/treeView';
+import { TreeViewOptionsDialog } from './TreeViewOptionsDialog';
 
 /**
- * Ba thao tác mở/thu cây — trạng thái nằm trong OrgChartCanvas, App gọi qua đây.
+ * Các thao tác mở/thu cây — trạng thái nằm trong OrgChartCanvas, App gọi qua đây.
+ * 'range' = đang xem theo Tùy chọn (khoảng đời / nhánh) và cây khớp đúng tùy chọn.
  * 'custom' = người dùng đã tự mở/thu từng nhánh nên cây không còn khớp nút nào.
  */
-export type TreeDisplayMode = 'default' | 'all' | 'collapsed' | 'custom';
+export type TreeDisplayMode = 'default' | 'all' | 'collapsed' | 'range' | 'custom';
 
 export interface TreeControlActions {
   expandDefault: () => void;
@@ -17,6 +21,17 @@ export interface TreeControlActions {
   activeMode?: TreeDisplayMode;
   /** Đời của gốc đang xem (1 = Cụ Tổ; khác 1 khi "Xem riêng từ nhánh này"). */
   baseDoi?: number;
+  /** Cách xem đang dùng (luật chung) — để mở hộp Tùy chọn đúng giá trị hiện tại. */
+  viewSpec?: TreeViewSpec;
+  /** Đời gốc và đời sâu nhất của cây đang xem. */
+  minDoi?: number;
+  maxDoi?: number;
+  /** Danh sách nhánh (người có con) ở một đời, theo thứ tự trên cây. */
+  getBranchOptions?: (branchDoi: number) => BranchOption[];
+  /** Áp dụng Tùy chọn khoảng đời / nhánh. */
+  applyCustom?: (spec: TreeViewSpec) => void;
+  /** Số ô cây sẽ hiện với một tùy chọn (xem trước trong hộp). */
+  previewCardCount?: (spec: TreeViewSpec) => number;
 }
 
 interface TreeDisplayControlsProps {
@@ -60,6 +75,20 @@ export const TreeDisplayControls: React.FC<TreeDisplayControlsProps> = ({
   // khi đang xem riêng nhánh có gốc ở đời 5.
   const baseDoi = actions?.baseDoi ?? 1;
   const defaultLabel = `Đời ${baseDoi}–${baseDoi + 3}`;
+
+  // Nút Tùy chọn: đang xem theo tùy chọn thì hiện luôn khoảng đời/nhánh đã chọn.
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const canCustomize = Boolean(
+    actions?.applyCustom && actions.getBranchOptions && actions.previewCardCount && actions.viewSpec,
+  );
+  const spec = actions?.viewSpec;
+  const maxDoi = actions?.maxDoi ?? baseDoi;
+  const getBranchOptions = actions?.getBranchOptions;
+  const rangeLabel = useMemo(() => {
+    if (!spec || spec.mode !== 'range' || !getBranchOptions) return null;
+    const total = spec.branchDoi !== null ? getBranchOptions(spec.branchDoi).length : undefined;
+    return describeSpec(spec, baseDoi, maxDoi, total);
+  }, [spec, getBranchOptions, baseDoi, maxDoi]);
 
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -118,7 +147,38 @@ export const TreeDisplayControls: React.FC<TreeDisplayControlsProps> = ({
         >
           Thu gọn
         </button>
+        {canCustomize && (
+          <button
+            type="button"
+            onClick={() => setOptionsOpen(true)}
+            aria-pressed={activeMode === 'range'}
+            aria-haspopup="dialog"
+            className={`${btnClass('range')} inline-flex items-center gap-1`}
+            title={
+              rangeLabel
+                ? `Đang xem: ${rangeLabel}${activeMode === 'custom' ? ' (đã tự mở/thu thêm vài nhánh)' : ''} — bấm để đổi`
+                : 'Tự chọn hiện từ đời nào đến đời nào, mở nhánh nào'
+            }
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+            {rangeLabel ?? 'Tùy chọn'}
+          </button>
+        )}
       </div>
+      {canCustomize && actions && (
+        <TreeViewOptionsDialog
+          open={optionsOpen}
+          onClose={() => setOptionsOpen(false)}
+          onApplied={onAction}
+          spec={actions.viewSpec!}
+          minDoi={actions.minDoi ?? baseDoi}
+          maxDoi={maxDoi}
+          getBranchOptions={actions.getBranchOptions!}
+          previewCardCount={actions.previewCardCount!}
+          applyCustom={actions.applyCustom!}
+          resetDefault={actions.expandDefault}
+        />
+      )}
     </div>
   );
 };

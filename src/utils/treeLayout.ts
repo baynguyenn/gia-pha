@@ -108,6 +108,10 @@ export const UNLINKED_TREE_GAP = 56; // khoảng cách giữa hai cây nhỏ cù
 export const UNLINKED_ROW_GAP = 72; // khoảng cách giữa hai hàng cây nhỏ
 export const UNLINKED_WRAP_MIN_WIDTH = 1600; // khu rộng tối thiểu trước khi xuống hàng
 export const UNLINKED_AREA_MIN_WIDTH = 560; // đủ chỗ cho dòng nhãn khi khu chỉ có một ô
+// "Từ Đời X" (ẩn các đời phía trên): mỗi nhóm anh chị em cùng bố/mẹ có nhãn
+// "Con của …" phía trên, các nhóm cách nhau rộng hơn anh em ruột.
+export const ROOT_GROUP_LABEL_H = 40; // dải nhãn phía trên hàng gốc (gồm khe tới ô)
+export const ROOT_GROUP_GAP = SIBLING_GAP * 3; // khoảng cách giữa hai nhóm khác bố/mẹ
 
 export interface PositionedCard {
   member: Member;
@@ -147,6 +151,18 @@ export interface UnlinkedArea {
   peopleCount: number;
 }
 
+/** Nhãn "Con của …" phía trên một nhóm gốc khi đang ẩn các đời phía trên. */
+export interface RootGroupLabel {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Bố (hoặc mẹ — con nối theo mẹ) của cả nhóm. */
+  parent: Member;
+  /** Số người (ô gốc) trong nhóm. */
+  count: number;
+}
+
 export interface OrgTreeLayoutResult {
   cards: PositionedCard[];
   cardById: Map<string, PositionedCard>;
@@ -155,6 +171,8 @@ export interface OrgTreeLayoutResult {
   unlinkedMembers: Member[];
   /** null khi không có ai chưa nối, hoặc đang xem riêng một nhánh. */
   unlinkedArea: UnlinkedArea | null;
+  /** Nhãn nhóm gốc khi vẽ "Từ Đời X" (rỗng khi vẽ từ gốc như thường). */
+  rootGroups: RootGroupLabel[];
   bounds: {
     minX: number;
     maxX: number;
@@ -194,6 +212,8 @@ export function buildOrgTreeLayout(
   symbolMembers?: Member[],
   /** Tập ID người có ảnh đại diện (bản Nâng cấp) để tính chiều cao ô. */
   avatarIds?: Set<string>,
+  /** "Từ Đời X": ẩn các đời phía trên X, vẽ từ những người ở Đời X (null = vẽ từ gốc). */
+  fromDoi: number | null = null,
 ): OrgTreeLayoutResult {
   if (members.length === 0) {
     return {
@@ -202,6 +222,7 @@ export function buildOrgTreeLayout(
       connectors: [],
       unlinkedMembers: [],
       unlinkedArea: null,
+      rootGroups: [],
       bounds: { minX: 0, maxX: 800, minY: 0, maxY: 600, width: 800, height: 600 },
     };
   }
@@ -286,6 +307,33 @@ export function buildOrgTreeLayout(
   if (activeRoots.length === 0 && primaryCandidates.length > 0) {
     const minDoi = Math.min(...primaryCandidates.map((m) => m.doi));
     activeRoots = primaryCandidates.filter((m) => m.doi === minDoi);
+  }
+
+  // "Từ Đời X": gốc mới là những người ở Đời X (đời đầu tiên ≥ X trên mỗi
+  // nhánh, phòng dữ liệu lệch đời) nằm dưới các gốc đang vẽ, giữ đúng thứ tự
+  // trên cây. Không đi qua người đang thu gọn: nhánh không chọn mở thì con
+  // cháu của nhánh đó không hiện. Không còn ai ở Đời X thì vẽ như thường.
+  let trimmedView = false;
+  if (fromDoi !== null && activeRoots.length > 0) {
+    const collected: Member[] = [];
+    const seen = new Set<string>();
+    const walk = (m: Member) => {
+      if (seen.has(m.id)) return;
+      seen.add(m.id);
+      if (m.doi >= fromDoi) {
+        collected.push(m);
+        return;
+      }
+      if (collapsedIds.has(m.id)) return;
+      for (const kid of childrenByFather.get(m.id) ?? []) walk(kid);
+    };
+    for (const r of activeRoots) walk(r);
+    const same =
+      collected.length === activeRoots.length && collected.every((m, i) => m === activeRoots[i]);
+    if (collected.length > 0 && !same) {
+      activeRoots = collected;
+      trimmedView = true;
+    }
   }
 
   const visited = new Set<string>();
@@ -512,10 +560,17 @@ export function buildOrgTreeLayout(
     const accRight = [...rootTrees[0].rightContour];
     for (let i = 1; i < rootTrees.length; i++) {
       const rt = rootTrees[i];
+      // Ẩn đời trên: anh chị em ruột sát nhau như thường, khác bố/mẹ thì cách xa
+      // hơn để nhìn ra từng nhà. Vẽ từ gốc (nhiều Cụ Tổ) giữ khoảng cách cũ.
+      const gap = !trimmedView
+        ? SIBLING_GAP * 2
+        : rt.primary.id_bo === rootTrees[i - 1].primary.id_bo
+          ? SIBLING_GAP
+          : ROOT_GROUP_GAP;
       let shift = 0;
       const levels = Math.min(accRight.length, rt.leftContour.length);
       for (let d = 0; d < levels; d++) {
-        shift = Math.max(shift, accRight[d] + SIBLING_GAP * 2 - rt.leftContour[d]);
+        shift = Math.max(shift, accRight[d] + gap - rt.leftContour[d]);
       }
       rootOffsets.push(shift);
       for (let d = 0; d < rt.rightContour.length; d++) {
@@ -636,6 +691,34 @@ export function buildOrgTreeLayout(
     emitNode(rt, rootOffsets[idx], levelY, 0);
   });
 
+  // Nhãn "Con của …" trên mỗi nhóm anh chị em cùng bố/mẹ (chỉ khi ẩn đời trên).
+  const rootGroups: RootGroupLabel[] = [];
+  if (trimmedView) {
+    let i = 0;
+    while (i < rootTrees.length) {
+      const parentId = rootTrees[i].primary.id_bo;
+      let j = i;
+      while (j + 1 < rootTrees.length && rootTrees[j + 1].primary.id_bo === parentId) j++;
+      const parent = parentId ? byId.get(parentId) : undefined;
+      if (parent) {
+        const left = rootOffsets[i] - rootTrees[i].cardWidth / 2;
+        const right = rootOffsets[j] + rootTrees[j].cardWidth / 2;
+        const y = levelY[0] - ROOT_GROUP_LABEL_H;
+        const label: RootGroupLabel = {
+          x: left,
+          y,
+          width: right - left,
+          height: ROOT_GROUP_LABEL_H - 10,
+          parent,
+          count: j - i + 1,
+        };
+        rootGroups.push(label);
+        updateBounds(label.x, label.y, label.width, label.height);
+      }
+      i = j + 1;
+    }
+  }
+
   // Khu "Chưa nối vào cây": nằm dưới cây chính, căn giữa theo ô gốc (Cụ Tổ)
   // để kéo thẳng xuống là thấy. Mỗi cây nhỏ có lưới hàng riêng; nhiều cây thì
   // xếp thành nhiều hàng (không kéo khu rộng vô hạn).
@@ -714,6 +797,10 @@ export function buildOrgTreeLayout(
     unlinkedArea.x += shiftX;
     unlinkedArea.y += shiftY;
   }
+  for (const g of rootGroups) {
+    g.x += shiftX;
+    g.y += shiftY;
+  }
 
   const width = maxX - minX + 120;
   const height = maxY - minY + 120;
@@ -724,6 +811,7 @@ export function buildOrgTreeLayout(
     connectors,
     unlinkedMembers,
     unlinkedArea,
+    rootGroups,
     bounds: {
       minX: 0,
       maxX: width,
