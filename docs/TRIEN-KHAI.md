@@ -107,6 +107,61 @@ nhưng SQL chưa chạy: chạy ngay theo lời nhắc trên dải đỏ.
    `Permission denied`: chờ vài giây rồi chạy lại, sau đó `git worktree prune`.
 5. Mở https://nguyenvandaitoc.com, thử nhanh vài mục ở phần H.
 
+### A2b. Bảng kiểm chạy SQL mới lên Supabase thật
+
+Dùng mỗi khi bản mới có sửa `supabase/schema.sql` hoặc
+`supabase/migrations/101_quy_ho.sql` (số trong `src/schemaVersion.ts` đổi).
+Mất khoảng 15 phút. Nên làm buổi tối, lúc ít người dùng. In ra hoặc chép vào
+ghi chú để đánh dấu từng bước.
+
+**Trước khi chạy**
+
+- [ ] 1. Ghi lại số phiên bản cần lên: mở `src/schemaVersion.ts` của đúng
+  commit định đưa lên (trên GitHub), chép hai số `SCHEMA_VERSION` (ví dụ
+  `20261226`) và `QUY_SCHEMA_VERSION`.
+- [ ] 2. Xem database đang ở bản nào: Supabase → **SQL Editor** → New query,
+  chạy `select public.schema_version(), public.quy_schema_version();`. Đã
+  bằng hai số ở bước 1 thì không cần chạy SQL, sang thẳng bước 10.
+- [ ] 3. Sao lưu lớp một: GitHub → **Actions** → **Sao lưu database hằng tuần** →
+  **Run workflow**, chờ dấu xanh (xem G1). Không chạy được thì ít nhất xem
+  **Quản trị → Tình trạng hệ thống**: lần sao lưu database gần nhất phải
+  trong vòng 7 ngày và báo thành công.
+- [ ] 4. Sao lưu lớp hai: Admin vào **Quản trị → Sao lưu và nhập dữ liệu**,
+  xuất tệp JSON (đầy đủ) và tệp CSV, cất vào ổ cá nhân, tên tệp có ngày.
+- [ ] 5. Nhắn nhóm họ (nếu có người hay sửa): "Tối nay khoảng 15 phút nâng
+  cấp gia phả, mọi người tạm chưa sửa".
+
+**Chạy**
+
+- [ ] 6. SQL Editor → New query → dán **toàn bộ** tệp `supabase/schema.sql`
+  của đúng commit đó (trên GitHub mở tệp, bấm **Raw**, chọn hết, chép) →
+  **Run**. Chờ báo thành công (thường "Success. No rows returned"). Tệp viết
+  để chạy lại nhiều lần, không xóa dữ liệu.
+- [ ] 7. **Luôn** chạy tiếp, ngay sau bước 6: New query → dán toàn bộ
+  `supabase/migrations/101_quy_ho.sql` → **Run**. Kể cả khi tệp này không
+  đổi: `schema.sql` đặt lại quyền của mọi bảng, mọi hàm, nên phải chạy lại
+  101 để Quỹ họ có lại quyền. Bỏ bước này thì Quỹ họ báo lỗi quyền.
+- [ ] 8. Kiểm tra: chạy lại câu ở bước 2, phải ra đúng hai số ở bước 1.
+- [ ] 9. Nếu bước 6 hoặc 7 báo lỗi: dừng, chụp màn hình dòng lỗi (không chụp
+  chuỗi kết nối hay khóa bí mật) gửi người lo kỹ thuật. Không xóa bảng nào để
+  "làm lại từ đầu". Sửa xong thì chạy lại cả tệp 6 rồi 7.
+
+**Sau khi chạy**
+
+- [ ] 10. Đưa code mới lên theo A2 (`npm run trien-khai`). Script tự so số
+  phiên bản database với code; chưa khớp thì dừng và báo chạy tệp nào.
+- [ ] 11. Mở trang, đăng nhập Admin, tải lại trang (Ctrl+F5 trên máy tính):
+  không còn dải đỏ "Database chưa chạy bản SQL mới".
+- [ ] 12. **Quản trị → Tình trạng hệ thống**: phiên bản database đúng số mới.
+- [ ] 13. Mở **Quỹ họ**: xem được đợt thu (kiểm bước 7 đã chạy).
+- [ ] 14. Thử các mục mới của bản này ở phần H (bản 20261227: mục 19;
+  bản 20261226: mục 16, 17; bản 20261225: mục 15), bằng một tài khoản Thành
+  viên trên điện thoại.
+- [ ] 15. Nhắn nhóm họ đã xong.
+
+Hỏng nặng (mất dữ liệu, trang không mở được sau khi đã chạy lại đủ 6, 7):
+khôi phục theo G1 bước 5, hoặc nhập lại tệp JSON ở bước 4 (chỉ dữ liệu cây).
+
 ### A3. Dựng lại dự án Vercel (chỉ khi cần)
 
 Khi mất dự án hoặc chuyển sang tài khoản Vercel khác: trong một worktree sạch
@@ -211,7 +266,7 @@ nhắc bù mốc vừa lỡ; bảng `gio_reminder_log` ghi lại mốc đã gử
    thực tên miền trên Resend rồi đặt, ví dụ
    `Gia phả Đại tộc Nguyễn Văn <nhac@nguyenvandaitoc.com>`.
 4. Triển khai lại (mục A1, ghi chú cuối).
-5. Đăng nhập Admin trong app, vào **Duyệt → thẻ Cài đặt**: nhập email
+5. Đăng nhập Admin trong app, vào **Quản trị → Duyệt đề xuất → thẻ Cài đặt**: nhập email
    nhận và số ngày nhắc lần đầu.
 6. Thử: Vercel → **Settings → Cron Jobs** → bấm **Run** ở `/api/remind-gio`,
    hoặc xem **Logs**.
@@ -258,6 +313,17 @@ Vì sao chỉ sao lưu schema `public`: toàn bộ dữ liệu gia phả và dan
 khoản/vai trò của app nằm ở đó. Schema `auth` của Supabase chứa mật khẩu đã
 băm và mã đăng nhập, nhạy cảm, không nên để trong file sao lưu; người dùng
 đăng nhập lại (Google/email) là tạo lại được.
+
+Cuối mỗi việc, workflow ghi kết quả (được hay hỏng, dung lượng, số lần chạy)
+vào database qua hàm `record_backup` (bảng `backup_log`, giữ 100 lần mỗi
+loại). Admin xem ở **Quản trị → Tình trạng hệ thống**: sao lưu hỏng, hoặc quá
+10 ngày chưa chạy được, thì màn đó báo đỏ hoặc vàng và menu Quản trị có số.
+Bước ghi kết quả dùng chung ba secret dưới đây; ghi không được thì bỏ qua,
+không làm hỏng bản sao lưu.
+
+Lưu ý: GitHub tự tắt lịch chạy của workflow nếu repo **công khai** không có
+commit nào trong 60 ngày (repo riêng tư không bị). Màn Tình trạng hệ thống sẽ
+báo "quá 10 ngày chưa sao lưu"; khi đó vào tab Actions bật lại workflow.
 
 **Ảnh và ghi âm (bucket `gia-pha-media`) không nằm trong `pg_dump`**, nên có
 việc thứ hai ở trên lo riêng. File `.sql.gz` chỉ có dòng tham chiếu tới ảnh;
@@ -386,7 +452,7 @@ database Postgres trống (không phải Supabase).
 
 ### G2. Lớp thứ hai: nút xuất trong app
 
-Admin đăng nhập, bấm **Sao lưu**, dùng nút xuất tệp CSV 24 cột (mở được
+Admin đăng nhập, bấm **Quản trị → Sao lưu và nhập dữ liệu**, dùng nút xuất tệp CSV 27 cột (mở được
 bằng Excel) hoặc xuất tệp JSON sao lưu (bản đầy đủ, nhập lại được). Nên xuất
 một lần mỗi quý và trước mỗi lần chỉnh sửa lớn, cất vào ổ cá nhân. File này dễ đọc cho người không chuyên kỹ thuật, nhưng
 không gồm ảnh (ảnh nằm trong bản sao lưu ở G1).
@@ -408,10 +474,15 @@ Thử trên https://nguyenvandaitoc.com:
 6. Admin duyệt tài khoản đó, người ấy vào được với vai trò Thành viên.
 7. Thành viên đề xuất sửa, Admin/Trưởng chi thấy ở hàng chờ duyệt.
    Nếu dùng tài khoản dùng chung: đăng nhập bằng mật khẩu dùng chung trên
-   điện thoại, gửi thử một đề xuất, Admin thấy nút **Duyệt** có số đỏ.
+   điện thoại, gửi thử một đề xuất, Admin thấy nút **Quản trị** có số đỏ.
 8. Tải lại một đường dẫn sâu (F5) vẫn vào được app (không lỗi 404).
 9. Vercel → Settings → Cron Jobs: `/api/keep-alive` chạy được (Run → ok).
 10. Actions → chạy tay **Sao lưu database hằng tuần**, thấy xanh, tải được file.
+    Mở app bằng Admin → **Quản trị → Tình trạng hệ thống**: hai dòng sao lưu
+    hiện lần vừa chạy (nếu vẫn báo "chưa có lần nào", xem nhật ký bước "Ghi
+    kết quả vào database" của lần chạy đó).
+    Bấm **In Sổ bàn giao**, in một bản, ghi tay các ô trống, cất ở nhà thờ họ
+    ([BAN-GIAO.md](BAN-GIAO.md)).
 11. **SĐT/địa chỉ**: Admin nhập SĐT cho một người. Đăng nhập bằng một Thành
     viên **khác chi** (hoặc tài khoản dùng chung): thẻ chi tiết người đó không
     có SĐT, địa chỉ. Đăng nhập bằng chính người đó hoặc trưởng chi của chi ấy:
@@ -434,7 +505,58 @@ Thử trên https://nguyenvandaitoc.com:
     - **Báo cáo**: ghi một phiếu chi thử rồi hủy; tab Báo cáo thấy tồn đầu
       bằng số dư đầu đã đặt. Thành viên chưa thấy báo cáo cho tới khi Admin
       bấm "Công bố cho cả họ"; thử xong bấm "Thôi công bố".
-13. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
+13. **Tin họ, chuẩn bị giỗ Tổ, ảnh mộ, tộc ước** (database 20261222 trở lên):
+    - Thành viên đăng một tin thử; trưởng chi của người được nói tới thấy ở
+      **Quản trị → Duyệt tin họ**, bấm Duyệt; Thành viên khác thấy tin, nút
+      **Tin họ** có số đỏ. Xóa tin thử.
+    - Tạo sự kiện "THỬ" có ngày tuần sau: Thành viên bấm **Báo nhà tôi về dự**,
+      trưởng chi **Ghi hộ một nhà**, thấy tổng người và số mâm; **Thêm việc
+      mẫu**. Xóa sự kiện thử.
+    - Trưởng chi thêm một ảnh mộ cho một cụ trong chi (thấy ảnh hiện), rồi xóa
+      ảnh đó. Với cụ chi khác thì không có nút thêm ảnh.
+    - Admin mở **Lịch sử, tộc ước → Tộc ước → Chèn bản mẫu**, xem rồi Hủy (chỉ
+      lưu khi họ đã họp thông qua).
+14. **Kiểm tra trước khi cưới** (database 20261223 trở lên):
+    - Bấm **Trước khi cưới**, chọn hai anh em con chú con bác: báo **Pháp luật
+      cấm kết hôn**, ghi đời 3, đời 3. Chọn hai người xa hơn: báo **Có họ xa**.
+    - Admin mở dòng "Luật cấm trong ba đời · Lệ họ…", chọn số đời theo tộc ước
+      của họ; một Thành viên mở hộp thấy đúng lệ họ đó. Chưa chạy SQL mới thì
+      app báo cần chạy.
+    - Thẻ **Người ngoài cây**: gõ họ tên bố là tên một người trên cây, thấy
+      gợi ý; đóng hộp mở lại thì các ô đã trống.
+15. **Con nuôi, con thừa tự, con riêng** (database 20261225 trở lên):
+    - Admin mở **Sửa** một người con trai đời giữa, chọn "Con thừa tự", chọn
+      bố đẻ là một người anh em của bố; lưu. Thẻ trên cây có nhãn "Thừa tự",
+      bảng chi tiết có dòng "Bố đẻ", thẻ bố đẻ có dòng "Con đẻ đã làm con thừa
+      tự, con nuôi nhà khác".
+    - **Trước khi cưới** giữa người đó và con của bố đẻ: báo **Pháp luật cấm**
+      (anh chị em ruột theo máu). Đặt lại "Con đẻ" rồi lưu để trả như cũ.
+    - Chưa chạy SQL mới thì lưu loại con báo cần chạy lại `schema.sql`.
+16. **Vợ kế, vợ lẽ; nhãn trên poster** (database 20261226 trở lên):
+    - Admin mở **Sửa** bà hai của một ông nhiều vợ, ô "Vợ cả, vợ kế hay vợ
+      lẽ" chọn "Vợ lẽ (vợ thứ)"; lưu. Thẻ trên cây có nhãn "Vợ lẽ" ở dòng bà,
+      bảng chi tiết ghi "Vợ thứ 2 (vợ lẽ)". Nếu bà cả không có con trai mà bà
+      ba (vợ kế) có, ngôi sao con trưởng sang con bà ba chứ không sang con bà
+      hai. Đặt lại "Vợ cả, hoặc chưa rõ" rồi lưu để trả như cũ.
+    - **In ấn → poster 120×240**: người có loại con, loại vợ có nhãn nhỏ cạnh
+      tên khi ô đủ chỗ; bố cục cây không đổi so với trước.
+17. **Thắp hương tưởng niệm** (database 20261226 trở lên):
+    - Thành viên mở một cụ đã mất → mục **Thắp hương tưởng niệm** → gõ vài
+      lời → **Thắp một nén hương**: số nén tăng một, có khói hương, lời hiện
+      trong danh sách. Bấm lại trong ngày chỉ sửa được lời, không thêm nén.
+    - Admin (hoặc trưởng chi của chi đó) thấy nút thùng rác ở lời của người
+      khác, xóa được; số nén không đổi. Tài khoản dùng chung chỉ xem.
+    - Người còn sống không có mục này.
+18. **Trang đầu cho các cụ**: đăng nhập Thành viên trên điện thoại, vào là
+    thấy trang đầu; gõ tên không dấu, bấm vào một người thì tới người đó trên
+    cây; bấm **Trang đầu** trên thanh đầu để quay lại. Đăng nhập Admin thì vào
+    thẳng cây.
+19. **Duyệt đề xuất thêm người** (database 20261227 trở lên): hai Thành viên
+    cùng bấm **Thêm con** cho một ông (chưa ai được duyệt) rồi gửi. Admin
+    duyệt cả hai: cây có đủ HAI người con mới, người duyệt trước không bị thay
+    bằng người sau. Gửi một đề xuất có ghi chú bắt đầu bằng "[Bỏ qua R3": hàng
+    chờ hiện "(Bỏ qua R3", và lỗi quy tắc vẫn chặn khi duyệt.
+20. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
     dụng Gmail, chuỗi kết nối database) không có trong repo, chat, hay ảnh chụp
     màn hình đã gửi người khác.
 

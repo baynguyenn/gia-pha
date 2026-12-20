@@ -67,6 +67,22 @@ jobs:
           retention-days: 90
           if-no-files-found: error
 
+      # Báo kết quả (được hay hỏng) về database để Admin thấy trong app, mục
+      # Quản trị → Tình trạng hệ thống. Bước này hỏng không làm hỏng lần sao lưu.
+      - name: Ghi kết quả vào database
+        if: always() && env.SUPABASE_DB_URL != ''
+        continue-on-error: true
+        env:
+          KET_QUA: ${{ job.status == 'success' && 'ok' || 'loi' }}
+        run: |
+          PSQL=/usr/lib/postgresql/17/bin/psql
+          [ -x "$PSQL" ] || PSQL=psql
+          BYTE=$(cat sao-luu/*.gz 2>/dev/null | wc -c)
+          "$PSQL" "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q \
+            -v ket_qua="$KET_QUA" -v byte="${BYTE:-0}" -v ghi_chu="GitHub Actions, lần chạy $GITHUB_RUN_ID" <<'SQL'
+          select public.record_backup('database', :'ket_qua', :byte, :'ghi_chu');
+          SQL
+
   # Job độc lập với job database: lỗi ở đây không làm hỏng job kia.
   sao-luu-anh:
     runs-on: ubuntu-latest
@@ -120,3 +136,10 @@ jobs:
           path: dong-goi/*.tar.gz
           retention-days: 14
           if-no-files-found: error
+
+      - name: Ghi kết quả vào database
+        if: always() && env.SUPABASE_URL != '' && env.SUPABASE_SERVICE_ROLE_KEY != ''
+        continue-on-error: true
+        env:
+          KET_QUA: ${{ job.status == 'success' && 'ok' || 'loi' }}
+        run: node scripts/sao-luu-kho-anh.mjs --ghi-ket-qua "$KET_QUA" anh dong-goi/*.tar.gz

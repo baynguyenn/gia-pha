@@ -46,7 +46,7 @@ ok(back.members[0].dia_chi === 'Hà Nội, Việt Nam' && back.members[0].ghi_ch
 
 // 1. Lệch cột
 let r = parseCSVToMembers(file(row({ dia_chi: 'Hà Nội, Việt Nam' }).replace('"Hà Nội, Việt Nam"', 'Hà Nội, Việt Nam')));
-ok(r.errors.length === 1 && /Dòng 2 có \d+ ô, cần 24/.test(r.errors[0]) && r.members.length === 0, 'dấu phẩy chưa bọc ngoặc: báo lệch cột');
+ok(r.errors.length === 1 && new RegExp(`Dòng 2 có \\d+ ô, cần ${CSV_COLUMNS.length}`).test(r.errors[0]) && r.members.length === 0, 'dấu phẩy chưa bọc ngoặc: báo lệch cột');
 r = parseCSVToMembers(file(row(), '', row({ id: 'A2' })));
 ok(r.errors.length === 0 && r.members.length === 2, 'dòng trống hoàn toàn bị bỏ qua');
 

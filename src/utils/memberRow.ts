@@ -1,4 +1,6 @@
 import { CSV_COLUMNS } from '../types/genealogy';
+import { chuanLoaiCon } from './loaiCon';
+import { chuanLoaiVo } from './nhieuVo';
 import type { CsvColumnKey, FieldDelta, Member, XacNhanStatus } from '../types/genealogy';
 
 /** Chuẩn hoá một dòng members (từ database, localStorage hoặc đề xuất) về kiểu Member. */
@@ -28,6 +30,9 @@ export function normalizeMemberRow(row: any): Member {
     ghi_chu: String(row.ghi_chu ?? '').trim(),
     chua_xac_minh: row.chua_xac_minh === true || row.chua_xac_minh === 1 || row.chua_xac_minh === '1',
     id_me: String(row.id_me ?? '').trim(),
+    loai_con: chuanLoaiCon(row.loai_con),
+    id_bo_de: String(row.id_bo_de ?? '').trim(),
+    loai_vo: chuanLoaiVo(row.loai_vo),
     xac_nhan: (['chua', 'cho_duyet', 'da_xac_nhan', 'tranh_chap'].includes(row.xac_nhan)
       ? row.xac_nhan
       : 'chua') as XacNhanStatus,
@@ -76,6 +81,9 @@ export function buildMemberFromChanges(
       ghi_chu: '',
       chua_xac_minh: false,
       id_me: '',
+      loai_con: '',
+      id_bo_de: '',
+      loai_vo: '',
       version: 1,
     };
     for (const col of CSV_COLUMNS) {

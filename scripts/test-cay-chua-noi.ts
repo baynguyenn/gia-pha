@@ -3,16 +3,17 @@
 // cùng vợ và con cháu; cây bình thường giữ nguyên toạ độ như trước.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { buildOrgTreeLayout, diffMemberSets, type OrgTreeLayoutResult } from '../src/utils/treeLayout.ts';
 import {
-  buildOrgTreeLayout,
-  detectDisplayMode,
-  diffMemberSets,
-  expandAncestorsOf,
-  getDefaultCollapsedIds,
-  getTopCollapsedIds,
-  isCollapsedByMode,
-  type OrgTreeLayoutResult,
-} from '../src/utils/treeLayout.ts';
+  cardsMatchSpec,
+  computeCollapsedIds,
+  defaultViewState,
+  isCollapsedBySpec,
+  presetSpec,
+  revealMember,
+  type TreeViewSpec,
+  type TreeViewState,
+} from '../src/utils/treeView.ts';
 import { parseMembersCsv } from '../src/utils/csv.ts';
 import type { Member } from '../src/types/genealogy.ts';
 
@@ -21,6 +22,19 @@ const ok = (c: boolean, m: string) => {
   if (!c) throw new Error(`TRƯỢT: ${m}`);
   pass++;
 };
+
+// Tùy chọn "đến Đời N" (vd 4 đời đầu) và trạng thái chỉ có luật chung.
+const toDoi = (n: number): TreeViewSpec => ({
+  mode: 'range',
+  fromDoi: null,
+  toDoi: n,
+  branchDoi: null,
+  openBranchIds: null,
+});
+const st = (spec: TreeViewSpec, overrides: [string, boolean][] = []): TreeViewState => ({
+  spec,
+  overrides: new Map(overrides),
+});
 
 const mk = (
   id: string,
@@ -90,10 +104,10 @@ const sample = parseMembersCsv(readFileSync(join(process.cwd(), 'data/gia-pha-ma
   ok(signature(defOld) === 2550686405, `mẫu, tập thu gọn cũ: toạ độ không đổi (${signature(defOld)})`);
   // Bản cũ để lọt D5_004 (Đời 5, con nối theo mẹ D4_002) vào chế độ "Đời 1–4";
   // nay con gái có con cũng thu từ đời 4 nên không còn ô nào quá đời 4.
-  const def = buildOrgTreeLayout(sample, getDefaultCollapsedIds(sample, 1));
+  const def = buildOrgTreeLayout(sample, computeCollapsedIds(sample, st(toDoi(4)), 1));
   ok(def.cards.length === 9 && Math.max(...def.cards.map((c) => c.member.doi)) === 4, 'mẫu Đời 1–4: 9 ô, không ô nào quá đời 4');
   ok(def.cardById.get('D4_002')!.isCollapsed && !def.cardById.has('D5_004'), 'mẫu Đời 1–4: con gái đời 4 có con được thu gọn');
-  ok(detectDisplayMode(def.cards, 1, 'default') === 'default', 'mẫu Đời 1–4: nhận đúng chế độ');
+  ok(cardsMatchSpec(def.cards, toDoi(4), 1), 'mẫu Đời 1–4: nhận đúng chế độ');
 
   const branch = buildOrgTreeLayout(sample, new Set(), 'D2_001');
   ok(branch.cards.length === 26 && branch.connectors.length === 44, 'mẫu xem riêng nhánh D2_001: 26 ô, 44 dây');
@@ -151,8 +165,8 @@ const base: Member[] = [
   }
   ok(area.x >= 0 && area.y >= 0 && area.x + area.width <= l.bounds.width && area.y + area.height <= l.bounds.height, 'khung khu chưa nối nằm trong vùng vẽ');
 
-  // Thu gọn mặc định (Đời 1–4): X1 (đời 4) thu lại nhưng vẫn hiện ô + số con cháu.
-  const def = buildOrgTreeLayout(members, getDefaultCollapsedIds(members, 1));
+  // Tùy chọn Đời 1–4: X1 (đời 4) thu lại nhưng vẫn hiện ô + số con cháu.
+  const def = buildOrgTreeLayout(members, computeCollapsedIds(members, st(toDoi(4)), 1));
   ok(def.cardById.has('X') && def.cardById.has('X1') && !def.cardById.has('X11'), 'Đời 1–4: X, X1 hiện; X11 (đời 5) thu vào X1');
   ok(def.cardById.get('X1')!.isCollapsed && def.cardById.get('X1')!.descendantCount === 1, 'X1 thu gọn vẫn báo +1 con cháu');
   ok(def.unlinkedArea!.peopleCount === 6, 'thu gọn không làm sai số người trong khu');
@@ -221,30 +235,33 @@ const base: Member[] = [
     }
   };
   grow('R', 1);
-  const def = getDefaultCollapsedIds(big, 1);
-  ok([...def].every((id) => big.find((m) => m.id === id)!.doi >= 4), 'mặc định chỉ thu từ đời 4 trở xuống');
-  ok(def.has('R112') && def.has('R111'), 'mặc định thu cả con gái đời 4 có con (nối theo mẹ) lẫn suất đinh');
+  ok(computeCollapsedIds(big, defaultViewState(), 1).size === 0, 'mặc định: hiện đủ mọi đời, không thu ai');
+  const four = toDoi(4);
+  const def = computeCollapsedIds(big, st(four), 1);
+  ok([...def].every((id) => big.find((m) => m.id === id)!.doi >= 4), 'Đời 1–4 chỉ thu từ đời 4 trở xuống');
+  ok(def.has('R112') && def.has('R111'), 'Đời 1–4 thu cả con gái đời 4 có con (nối theo mẹ) lẫn suất đinh');
   const lDef = buildOrgTreeLayout(big, def);
   ok(Math.max(...lDef.cards.map((c) => c.member.doi)) === 4, 'Đời 1–4: không ô nào quá đời 4');
-  ok(detectDisplayMode(lDef.cards, 1, 'default') === 'default', 'nhận ra đang ở Đời 1–4');
-  ok(detectDisplayMode(lDef.cards, 1, 'all') === 'default', 'bấm "Mở hết" nhưng cây đang Đời 1–4 thì tô Đời 1–4');
-  const lAll = buildOrgTreeLayout(big, new Set());
-  ok(detectDisplayMode(lAll.cards, 1, 'default') === 'all', 'cây mở hết thì tô "Mở hết" dù nút gần nhất là Đời 1–4');
-  const lTop = buildOrgTreeLayout(big, getTopCollapsedIds(big, 1));
-  ok(lTop.cards.length === 3 && detectDisplayMode(lTop.cards, 1, 'default') === 'collapsed', 'Thu gọn: còn gốc + 2 con, tô "Thu gọn"');
-  const custom = new Set(def);
-  custom.delete('R111');
-  ok(detectDisplayMode(buildOrgTreeLayout(big, custom).cards, 1, 'default') === 'custom', 'tự mở một nhánh thì không tô nút nào');
-  // Cây 2 đời: ba chế độ trùng nhau, giữ nút vừa bấm.
+  ok(cardsMatchSpec(lDef.cards, four, 1), 'nhận ra đang ở Đời 1–4');
+  ok(!cardsMatchSpec(lDef.cards, presetSpec('all'), 1), 'cây đang Đời 1–4 thì không tô "Mở hết"');
+  const lAll = buildOrgTreeLayout(big, computeCollapsedIds(big, defaultViewState(), 1));
+  ok(lAll.cards.length === big.length, 'mặc định: đủ mọi ô');
+  ok(cardsMatchSpec(lAll.cards, presetSpec('all'), 1) && !cardsMatchSpec(lAll.cards, four, 1), 'cây mở hết thì tô "Mở hết"');
+  const lTop = buildOrgTreeLayout(big, computeCollapsedIds(big, st(presetSpec('collapsed')), 1));
+  ok(lTop.cards.length === 3 && cardsMatchSpec(lTop.cards, presetSpec('collapsed'), 1), 'Thu gọn: còn gốc + 2 con, tô "Thu gọn"');
+  const custom = computeCollapsedIds(big, st(presetSpec('all'), [['R11', true]]), 1);
+  const lCustom = buildOrgTreeLayout(big, custom);
+  ok(!cardsMatchSpec(lCustom.cards, presetSpec('all'), 1) && !cardsMatchSpec(lCustom.cards, presetSpec('collapsed'), 1), 'tự thu một nhánh thì không tô nút nào');
+  // Cây 2 đời: Mở hết và Thu gọn trùng nhau — cả hai đều khớp, nút sáng theo cách đang chọn.
   const small = [mk('S', 1), mk('S1', 2, 'xuat_dinh', 'S')];
   const lSmall = buildOrgTreeLayout(small, new Set());
-  ok(detectDisplayMode(lSmall.cards, 1, 'all') === 'all' && detectDisplayMode(lSmall.cards, 1, 'default') === 'default', 'cây nhỏ: giữ nút vừa bấm');
-  // Xem riêng nhánh gốc đời 3: mặc định mở 4 đời từ gốc nhánh.
-  const lBranch = buildOrgTreeLayout(big, getDefaultCollapsedIds(big, 3), 'R11');
-  ok(detectDisplayMode(lBranch.cards, 3, 'default') === 'default', 'xem riêng nhánh: nhận đúng chế độ mặc định theo đời gốc nhánh');
-  ok(isCollapsedByMode(mk('N', 4), 'default', 1) && !isCollapsedByMode(mk('N', 3), 'default', 1), 'người mới: theo quy tắc Đời 1–4');
-  ok(!isCollapsedByMode(mk('N', 9), 'all', 1) && isCollapsedByMode(mk('N', 2), 'collapsed', 1), 'người mới: theo quy tắc Mở hết / Thu gọn');
-  ok(!isCollapsedByMode(mk('N', 9, 'vo_dau'), 'default', 1), 'vợ không có trạng thái thu gọn riêng');
+  ok(cardsMatchSpec(lSmall.cards, presetSpec('all'), 1) && cardsMatchSpec(lSmall.cards, presetSpec('collapsed'), 1), 'cây nhỏ: hai cách xem trùng nhau');
+  // Xem riêng nhánh gốc đời 3: Thu gọn tính từ đời gốc nhánh.
+  const lBranch = buildOrgTreeLayout(big, computeCollapsedIds(big, st(presetSpec('collapsed')), 3), 'R11');
+  ok(lBranch.cards.length === 3 && cardsMatchSpec(lBranch.cards, presetSpec('collapsed'), 3), 'xem riêng nhánh: Thu gọn theo đời gốc nhánh');
+  ok(isCollapsedBySpec(mk('N', 4), four, 1) && !isCollapsedBySpec(mk('N', 3), four, 1), 'người mới: theo quy tắc Đời 1–4');
+  ok(!isCollapsedBySpec(mk('N', 9), presetSpec('all'), 1) && isCollapsedBySpec(mk('N', 2), presetSpec('collapsed'), 1), 'người mới: theo quy tắc Mở hết / Thu gọn');
+  ok(!isCollapsedBySpec(mk('N', 9, 'vo_dau'), four, 1), 'vợ không có trạng thái thu gọn riêng');
 }
 
 // --- 9. Nhận biết bộ dữ liệu bị thay toàn bộ ---------------------------------
@@ -275,16 +292,20 @@ const base: Member[] = [
     mk('A11V', 4, 'vo_dau', '', 'A11'),
     mk('A111', 5, 'xuat_dinh', 'A11'),
   ];
-  const collapsed = new Set(['T', 'A', 'A1', 'A11']);
-  const forWife = expandAncestorsOf('A11V', members, collapsed);
-  ok(!forWife.has('T') && !forWife.has('A') && !forWife.has('A1') && forWife.has('A11'), 'tìm vợ: mở hết tổ tiên của chồng, không mở con của chồng');
-  ok(buildOrgTreeLayout(members, forWife).cardById.has('A11V'), 'tìm vợ: ô gia đình hiện ra sau khi mở tổ tiên');
-  const forDeep = expandAncestorsOf('A111', members, collapsed);
-  ok(forDeep.size === 0 && buildOrgTreeLayout(members, forDeep).cardById.has('A111'), 'tìm người đời 5: mở cả 4 đời trên');
-  ok(collapsed.size === 4, 'không sửa tập thu gọn gốc');
-  const open = new Set(['A11']);
-  ok(expandAncestorsOf('A11', members, open) === open, 'không phải mở gì thì trả lại đúng tập cũ (không dựng lại cây)');
-  ok(expandAncestorsOf('KHONG_CO', members, open) === open, 'mã không tồn tại: giữ nguyên');
+  // Bốn ô tự bấm thu gọn (khác luật Mở hết).
+  const start = st(presetSpec('all'), [['T', true], ['A', true], ['A1', true], ['A11', true]]);
+  const forWife = revealMember(start, 'A11V', members, 1);
+  const wifeSet = computeCollapsedIds(members, forWife, 1);
+  ok(!wifeSet.has('T') && !wifeSet.has('A') && !wifeSet.has('A1') && wifeSet.has('A11'), 'tìm vợ: mở hết tổ tiên của chồng, không mở con của chồng');
+  ok(buildOrgTreeLayout(members, wifeSet).cardById.has('A11V'), 'tìm vợ: ô gia đình hiện ra sau khi mở tổ tiên');
+  const forDeep = revealMember(start, 'A111', members, 1);
+  const deepSet = computeCollapsedIds(members, forDeep, 1);
+  ok(deepSet.size === 0 && buildOrgTreeLayout(members, deepSet).cardById.has('A111'), 'tìm người đời 5: mở cả 4 đời trên');
+  ok(forDeep.overrides.size === 0, 'mở về đúng luật thì bỏ ghi đè');
+  ok(start.overrides.size === 4, 'không sửa trạng thái gốc');
+  const open = st(presetSpec('all'), [['A11', true]]);
+  ok(revealMember(open, 'A11', members, 1) === open, 'không phải mở gì thì trả lại đúng trạng thái cũ (không dựng lại cây)');
+  ok(revealMember(open, 'KHONG_CO', members, 1) === open, 'mã không tồn tại: giữ nguyên');
 }
 
 console.log(`test-cay-chua-noi: ${pass}/${pass} PASS`);

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Bell,
@@ -9,15 +9,22 @@ import {
   Database,
   Filter,
   FolderTree,
+  Heart,
+  HeartHandshake,
   History,
+  Home,
+  Images,
   KeyRound,
   MapPin,
+  Megaphone,
   Printer,
   ScrollText,
   Search,
   Send,
+  Settings,
   ShieldCheck,
   Smartphone,
+  UserCog,
   Users,
   Wallet,
   Wifi,
@@ -36,6 +43,7 @@ import {
   PwaInstallModal,
 } from './components/AuthAndBackupModal';
 import { KinshipModal } from './components/KinshipModal';
+import { HonNhanModal } from './components/HonNhanModal';
 import { LunarCalendarModal, type LunarCalendarTab } from './components/LunarCalendarModal';
 import { VanKhanModal, type VanKhanRequest } from './components/VanKhanModal';
 import { GioCountdown } from './components/GioCountdown';
@@ -43,6 +51,7 @@ import { MemberDetailDrawer } from './components/MemberDetailDrawer';
 import { ChangeHistoryModal, formatChangeTime } from './components/ChangeHistory';
 import { OrgChartCanvas } from './components/OrgChartCanvas';
 import { PrintModal } from './components/PrintModal';
+import { SachGiaPhaView } from './components/SachGiaPhaView';
 import { ProposalModal } from './components/ProposalModal';
 import { StatisticsModal } from './components/StatisticsModal';
 import { ConfirmationPage } from './components/ConfirmationPage';
@@ -59,6 +68,14 @@ import { EditorIdentityContext } from './lib/editorIdentity';
 import type { FinalExportReason } from './components/FinalExportSection';
 import { SymbolLegend } from './components/SymbolBadges';
 import { TreeControlActions, TreeDisplayControls } from './components/TreeDisplayControls';
+import {
+  CountBadge,
+  DropdownMenu,
+  headerButtonClass,
+  ToolButton,
+  ToolGroup,
+  type MenuItem,
+} from './components/HeaderMenu';
 import { useGenealogyStore } from './hooks/useGenealogyStore';
 import { CsvColumnKey, FIELD_LABELS, Member, MemberChange } from './types/genealogy';
 import { branchMemberIds } from './utils/branchScope';
@@ -70,9 +87,21 @@ import { motherConfirmNote } from './utils/motherProposal';
 import { daysLeftLabel, upcomingAnniversaries } from './utils/lunar';
 import { ngayCungSapToi } from './utils/ngayCung';
 import { useGraves } from './lib/graves';
+import { useFamilyNews } from './lib/tinHo';
+import { TinHoModal } from './components/TinHoModal';
+import { latestShownIso, loadNewsSeen, newsToReview, saveNewsSeen, unseenNews } from './utils/tinHo';
 import { GraveListModal } from './components/GraveListModal';
 import { FamilyHistoryModal } from './components/FamilyHistoryModal';
+import { EventAlbumModal, type AlbumStart } from './components/EventAlbumModal';
+import { useFamilyEvents } from './lib/suKien';
+import { SystemStatusModal } from './components/SystemStatusModal';
+import { CacCuModal, type CacCuTab } from './components/CacCuModal';
+import { useSystemIssueCount } from './lib/heThong';
+import { SCHEMA_VERSION } from './schemaVersion';
+import { photosOfMember, photosToReview, type AlbumViewer } from './utils/suKien';
 import { AdminSystemBanner } from './components/AdminSystemBanner';
+import { TrangDau } from './components/TrangDau';
+import { LS_TRANG_DAU, moTrangDauKhiVao } from './utils/trangDau';
 
 /** Thành viên thường: không quản lý chi nào (sổ quỹ chỉ cho xem). */
 const NO_BRANCH: Set<string> = new Set();
@@ -159,10 +188,94 @@ export function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   // Mộ phần: tải khi đã đăng nhập vào database thật (bản chạy thử không có).
   const graves = useGraves(store.isSupabaseConfigured && store.role !== 'guest');
+  // Sự kiện & Album (bảng family_events, event_photos): như mộ phần, chỉ có
+  // trên database thật. null = đóng; có giá trị = mở ở màn đó.
+  const album = useFamilyEvents(store.isSupabaseConfigured && store.role !== 'guest');
+  const [albumStart, setAlbumStart] = useState<AlbumStart | null>(null);
+  const albumViewer = useMemo<AlbumViewer>(
+    () => ({
+      role: store.role === 'admin' ? 'admin' : store.isTruongChi ? 'truong_chi' : store.role === 'member' ? 'member' : 'guest',
+      uid: store.account?.user_id ?? '',
+      isShared: store.isSharedAccount,
+      branchIds: store.branchIds,
+    }),
+    [store.role, store.isTruongChi, store.account?.user_id, store.isSharedAccount, store.branchIds],
+  );
+  const albumReviewCount = useMemo(
+    () => (album.available ? photosToReview(album.photos, albumViewer).length : 0),
+    [album.available, album.photos, albumViewer],
+  );
+  // Tin hiếu hỷ (bảng family_news). Số trên nút = tin mới từ lần mở trước +
+  // tin chờ mình duyệt. Mốc "đã xem" giữ trong máy (localStorage).
+  const news = useFamilyNews(store.isSupabaseConfigured && store.role !== 'guest');
+  const [tinHoOpen, setTinHoOpen] = useState(false);
+  const [newsSeen, setNewsSeen] = useState(loadNewsSeen);
+  const [newsSeenAtOpen, setNewsSeenAtOpen] = useState('');
+  const newsReviewCount = useMemo(
+    () => (news.available ? newsToReview(news.news, albumViewer).length : 0),
+    [news.available, news.news, albumViewer],
+  );
+  const newsUnseenCount = useMemo(
+    () => (news.available ? unseenNews(news.news, newsSeen, albumViewer.uid).length : 0),
+    [news.available, news.news, newsSeen, albumViewer.uid],
+  );
+  const openTinHo = () => {
+    setNewsSeenAtOpen(newsSeen);
+    const latest = latestShownIso(news.news, newsSeen);
+    if (latest !== newsSeen) {
+      setNewsSeen(latest);
+      saveNewsSeen(latest);
+    }
+    setTinHoOpen(true);
+    void news.reload();
+  };
   const [printModalOpen, setPrintModalOpen] = useState(false);
+  // Sách gia phả A4: null = đóng, '' = cả họ, id = một chi.
+  const [bookRootId, setBookRootId] = useState<string | null>(null);
+  // Các cụ cao tuổi: tab Mừng thọ / Ghi lời các cụ (null = đóng).
+  const [cacCuTab, setCacCuTab] = useState<CacCuTab | null>(null);
+  // Tình trạng hệ thống (Admin): số đỏ trên menu = việc cần lo (một Admin, sao lưu hỏng…).
+  const [systemStatusOpen, setSystemStatusOpen] = useState(false);
+  const systemIssueCount = useSystemIssueCount(
+    store.isSupabaseConfigured && store.role === 'admin',
+    SCHEMA_VERSION,
+    systemStatusOpen,
+  );
   const [quyHoOpen, setQuyHoOpen] = useState(false);
+  // Trang đầu đơn giản (ô to, ít nút) cho các cụ. Mặc định mở khi vào với
+  // Thành viên / tài khoản dùng chung, không mở với Admin, trưởng chi; ai
+  // cũng tự bật / tắt được (lưu trên máy). Quyết một lần cho mỗi vai trò:
+  // đổi vai trò (đăng nhập Admin) thì xét lại.
+  const [homeOpen, setHomeOpen] = useState(false);
+  const [homeAuto, setHomeAuto] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(LS_TRANG_DAU);
+    } catch {
+      return null;
+    }
+  });
+  const homeDecidedFor = useRef('');
+  useEffect(() => {
+    if (store.loading || albumViewer.role === 'guest') return;
+    if (homeDecidedFor.current === albumViewer.role) return;
+    homeDecidedFor.current = albumViewer.role;
+    setHomeOpen(moTrangDauKhiVao(homeAuto, albumViewer.role));
+  }, [store.loading, albumViewer.role, homeAuto]);
+  const setHomeAutoSaved = (on: boolean) => {
+    const v = on ? '1' : '0';
+    setHomeAuto(v);
+    try {
+      localStorage.setItem(LS_TRANG_DAU, v);
+    } catch {
+      /* ignore storage errors */
+    }
+  };
+  const showHome = homeOpen && activeTab === 'ORG_CHART' && store.members.length > 0;
   const [kinshipModalOpen, setKinshipModalOpen] = useState(false);
   const [kinshipInitialMember, setKinshipInitialMember] = useState<Member | null>(null);
+  // Kiểm tra trước khi cưới: người điền sẵn ô thứ nhất (đang xem hoặc của tài khoản).
+  const [honNhanOpen, setHonNhanOpen] = useState(false);
+  const [honNhanMember, setHonNhanMember] = useState<Member | null>(null);
   const [approvalModalOpen, setApprovalModalOpen] = useState(false);
   // Lệnh 016: danh sách "Xác nhận: X / tổng" cho mọi người đã đăng nhập.
   const [confirmationListOpen, setConfirmationListOpen] = useState(false);
@@ -191,6 +304,8 @@ export function App() {
     open: boolean;
     member: Member | null;
     isNew: boolean;
+    /** Điền sẵn ô nguồn (vd: "Theo tin buồn đăng trên trang ngày …"). */
+    source?: string;
   }>({
     open: false,
     member: null,
@@ -224,11 +339,16 @@ export function App() {
         approvalModalOpen ||
         accountsModalOpen ||
         backupModalOpen ||
-        printModalOpen;
+        printModalOpen ||
+        bookRootId !== null ||
+        systemStatusOpen ||
+        cacCuTab !== null ||
+        albumStart !== null;
       if (formOpen) return;
       if (loginModalOpen) setLoginModalOpen(false);
       else if (pwaModalOpen) setPwaModalOpen(false);
       else if (kinshipModalOpen) setKinshipModalOpen(false);
+      else if (honNhanOpen) setHonNhanOpen(false);
       else if (changeHistoryModalOpen) setChangeHistoryModalOpen(false);
       else if (confirmationListOpen) setConfirmationListOpen(false);
       else if (statsModalOpen) setStatsModalOpen(false);
@@ -240,11 +360,13 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [
     accountsModalOpen,
+    albumStart,
     approvalModalOpen,
     backupModalOpen,
     changeHistoryModalOpen,
     confirmationListOpen,
     directEditState.open,
+    honNhanOpen,
     kinshipModalOpen,
     loginModalOpen,
     lunarModalOpen,
@@ -254,6 +376,9 @@ export function App() {
     searchDropdownOpen,
     selectedMemberId,
     statsModalOpen,
+    systemStatusOpen,
+    cacCuTab,
+    bookRootId,
   ]);
 
   // Close search dropdown on outside click
@@ -340,6 +465,7 @@ export function App() {
 
   const jumpAndFocusMember = (member: Member, openDrawer = true) => {
     setActiveTab('ORG_CHART');
+    setHomeOpen(false);
     // Đang xem riêng một nhánh mà người cần tới nằm ngoài nhánh đó thì thoát
     // xem riêng; người trong chính nhánh đang xem thì giữ nguyên.
     if (focusedRootId && !branchMemberIds(store.members, [focusedRootId]).has(member.id)) {
@@ -397,7 +523,7 @@ export function App() {
   // Điện thoại: danh sách giỗ xổ xuống + panel "Hướng dẫn hiển thị" xổ xuống.
   const [gioListOpen, setGioListOpen] = useState(false);
   const [displayGuideOpen, setDisplayGuideOpen] = useState(false);
-  // 3 thao tác mở/thu cây do OrgChartCanvas đăng ký (một nguồn trạng thái).
+  // Các thao tác mở/thu cây do OrgChartCanvas đăng ký (một nguồn trạng thái).
   const [treeActions, setTreeActions] = useState<TreeControlActions | null>(null);
   const registerTreeControls = React.useCallback((actions: TreeControlActions | null) => {
     setTreeActions(actions);
@@ -544,6 +670,84 @@ export function App() {
   // điện thoại. Bấm vào thông báo để ẩn ngay.
   /** Số đề xuất đang chờ mà tài khoản này được duyệt. */
   const pendingReviewCount = store.reviewRequests.filter((r) => r.status === 'PENDING').length;
+  const confirmedCount = useMemo(
+    () => store.members.filter((m) => m.xac_nhan === 'da_xac_nhan').length,
+    [store.members],
+  );
+  // Nút "Quản trị ▾": chỉ những việc tài khoản này được làm. Số đỏ = việc chờ.
+  const adminMenuItems: MenuItem[] = [];
+  if (store.canReviewRequests) {
+    adminMenuItems.push({
+      key: 'duyet',
+      icon: Bell,
+      label: 'Duyệt đề xuất',
+      hint: store.role === 'admin' ? 'Đề xuất sửa, thêm người đang chờ duyệt' : 'Đề xuất sửa, thêm người trong chi của bạn',
+      badge: pendingReviewCount,
+      onSelect: () => setApprovalModalOpen(true),
+    });
+  }
+  if (album.available && (store.role === 'admin' || store.isTruongChi) && !store.isSharedAccount) {
+    adminMenuItems.push({
+      key: 'duyet-anh',
+      icon: Images,
+      label: 'Duyệt ảnh sự kiện',
+      hint: store.role === 'admin' ? 'Ảnh thành viên gửi vào album họ' : 'Ảnh người trong chi của bạn gửi',
+      badge: albumReviewCount,
+      onSelect: () => setAlbumStart({ kind: 'review' }),
+    });
+  }
+  if (news.available && (store.role === 'admin' || store.isTruongChi) && !store.isSharedAccount) {
+    adminMenuItems.push({
+      key: 'duyet-tin',
+      icon: Megaphone,
+      label: 'Duyệt tin họ',
+      hint: store.role === 'admin' ? 'Tin hiếu hỷ thành viên gửi' : 'Tin hiếu hỷ về người trong chi của bạn',
+      badge: newsReviewCount,
+      onSelect: openTinHo,
+    });
+  }
+  if (store.canManageAccounts) {
+    adminMenuItems.push({
+      key: 'tai-khoan',
+      icon: UserCog,
+      label: 'Tài khoản',
+      hint: 'Duyệt người xin vào, giao trưởng chi, khóa tài khoản',
+      badge: store.pendingAccountCount,
+      onSelect: () => {
+        void store.fetchAccounts();
+        setAccountsModalOpen(true);
+      },
+    });
+  }
+  if (store.role === 'admin') {
+    adminMenuItems.push(
+      {
+        key: 'lich-su',
+        icon: History,
+        label: 'Lịch sử thay đổi',
+        hint: 'Ai sửa gì, lúc nào',
+        onSelect: () => setChangeHistoryModalOpen(true),
+      },
+      {
+        key: 'sao-luu',
+        icon: Database,
+        label: 'Sao lưu và nhập dữ liệu',
+        hint: 'Tệp CSV, JSON',
+        onSelect: () => setBackupModalOpen(true),
+      },
+    );
+    if (store.isSupabaseConfigured) {
+      adminMenuItems.push({
+        key: 'he-thong',
+        icon: ShieldCheck,
+        label: 'Tình trạng hệ thống',
+        hint: 'Số Admin, sao lưu tự động, kho ảnh, in Sổ bàn giao',
+        badge: systemIssueCount,
+        onSelect: () => setSystemStatusOpen(true),
+      });
+    }
+  }
+  const adminPendingCount = adminMenuItems.reduce((sum, it) => sum + (it.badge ?? 0), 0);
 
   const toastNode = store.toast ? (
     <div
@@ -720,27 +924,27 @@ export function App() {
   return (
     <EditorIdentityContext.Provider value={{ locked: store.editorNameLocked }}>
     <div className="h-dvh w-screen flex flex-col overflow-hidden bg-[#fdf8ef] text-stone-900">
-      {/* Top Heritage Header */}
-      <header
-        className={`sticky top-0 bg-gradient-to-r from-red-950 via-red-900 to-red-950 text-amber-50 border-b-2 border-amber-500/60 px-3 sm:px-5 shadow-md shrink-0 z-30 ${
-          headerCollapsed ? 'py-1.5' : 'py-2 sm:py-2.5'
-        }`}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          {/* Brand Title & Realtime Indicator */}
-          <div className="flex items-center gap-2.5 min-w-0">
+      {/* Thanh đầu trang. Hàng 1 luôn hiện: tên họ, tab Sơ đồ / Sửa (Admin),
+          cách xem cây + Ký hiệu, ô tìm kiếm, Xác nhận, việc đang chờ, nút
+          Công cụ, Chữ to. Hàng 2 (bấm "Công cụ"): các nút chia nhóm, rồi
+          Quản trị ▾, Cài app, vai trò. Quy ước màu ở components/HeaderMenu.tsx. */}
+      <header className="sticky top-0 bg-gradient-to-r from-red-950 via-red-900 to-red-950 text-amber-50 border-b-2 border-amber-500/60 px-3 sm:px-5 py-2 shadow-md shrink-0 z-30">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+          {/* Tên họ + trạng thái kết nối */}
+          {/* min-w: điện thoại luôn chừa chỗ cho tên họ (nút nào không vừa thì xuống dòng). */}
+          <div className="flex items-center gap-2.5 min-w-[8.5rem] flex-1 lg:flex-none">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-400/15 border border-amber-300/60 flex items-center justify-center font-serif font-extrabold text-amber-300 text-base sm:text-lg shrink-0 shadow-inner">
               {(store.settings.ten_ho?.trim() || 'G').charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 {/* Tên dài: điện thoại cho xuống 2 dòng thay vì cắt mất "NGUYỄN VĂN". */}
-                <h1 className="font-extrabold text-xs min-[400px]:text-sm sm:text-lg leading-snug sm:leading-normal tracking-tight text-amber-100 text-balance line-clamp-2 sm:line-clamp-1">
+                <h1 className="font-extrabold text-xs min-[400px]:text-sm sm:text-lg lg:text-base 2xl:text-lg leading-snug sm:leading-normal tracking-tight text-amber-100 text-balance line-clamp-2 sm:line-clamp-1">
                   {SITE_TITLE}
                 </h1>
-                {/* Realtime Connection Pill */}
+                {/* Màn vừa: chỉ chấm + biểu tượng (rê chuột xem); màn rất rộng: kèm chữ. */}
                 <span
-                  className={`hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  className={`hidden md:inline-flex items-center gap-1 px-1.5 2xl:px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                     store.realtimeStatus === 'connected'
                       ? 'bg-emerald-950/70 text-emerald-300 border-emerald-500/40'
                       : store.realtimeStatus === 'local'
@@ -756,447 +960,366 @@ export function App() {
                   }
                 >
                   {store.realtimeStatus === 'connected' ? (
-                    <>
-                      <Wifi className="w-3 h-3 text-emerald-400" /> Đang đồng bộ
-                    </>
-                  ) : store.realtimeStatus === 'local' ? (
-                    <>
-                      <WifiOff className="w-3 h-3 text-amber-300" /> Bản chạy thử
-                    </>
+                    <Wifi className="w-3 h-3 text-emerald-400" aria-hidden="true" />
                   ) : (
-                    <>
-                      <WifiOff className="w-3 h-3 text-amber-300" /> Mất kết nối
-                    </>
+                    <WifiOff className="w-3 h-3 text-amber-300" aria-hidden="true" />
                   )}
+                  <span className="sr-only 2xl:not-sr-only">
+                    {store.realtimeStatus === 'connected'
+                      ? 'Đang đồng bộ'
+                      : store.realtimeStatus === 'local'
+                        ? 'Bản chạy thử'
+                        : 'Mất kết nối'}
+                  </span>
                 </span>
               </div>
               {!headerCollapsed && (
-                <p className="text-[11px] text-amber-200/80 truncate">
+                // w-0 min-w-full: dòng số liệu không làm khối tên rộng thêm
+                // (kẻo hàng trên rớt dòng); thiếu chỗ thì cắt "…", rê chuột xem đủ.
+                <p
+                  className="w-0 min-w-full text-[11px] text-amber-200/80 truncate"
+                  title={`Tổng ${store.members.length} người • ${generationsList.length} đời • Còn sống ${summaryCounts.alive} • Đã mất ${summaryCounts.deceased} • Liệt sỹ ${summaryCounts.martyrs}`}
+                >
                   Tổng {store.members.length} người • {generationsList.length} đời • Còn sống{' '}
                   {summaryCounts.alive} • Đã mất {summaryCounts.deceased} • Liệt sỹ{' '}
                   {summaryCounts.martyrs}
                 </p>
               )}
-              {!headerCollapsed && (
-                <div className="hidden lg:block">
-                  <SymbolLegend />
-                </div>
-              )}
             </div>
-            {/* Thu gọn / Mở rộng phần đầu (để xem cây rộng hơn trên điện thoại) */}
+          </div>
+
+          {/* Tab đổi cả màn hình (chỉ Admin): đặt ngay cạnh tên họ, trên mọi nút khác.
+              Điện thoại: xuống dòng riêng. */}
+          {store.role === 'admin' && (
+            <div
+              role="tablist"
+              aria-label="Màn hình làm việc"
+              className="order-last sm:order-none flex items-center gap-1 p-0.5 rounded-xl bg-black/25 border border-white/10 text-xs"
+            >
+              {(
+                [
+                  { tab: 'ORG_CHART', icon: FolderTree, short: 'Sơ đồ', long: 'Sơ đồ gia phả', badge: 0 },
+                  { tab: 'ADMIN_EDITOR', icon: Wrench, short: 'Sửa & Nối', long: 'Sửa & Nối nhánh', badge: warnings.length },
+                ] as const
+              ).map(({ tab, icon: TabIcon, short, long, badge }) => (
+                <button
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === tab}
+                  onClick={() => {
+                    setActiveTab(tab);
+                    setHomeOpen(false);
+                  }}
+                  className={`px-2.5 py-1 pointer-coarse:min-h-9 rounded-lg font-bold inline-flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+                    activeTab === tab
+                      ? 'bg-amber-400 text-amber-950'
+                      : 'text-amber-100 hover:bg-white/15'
+                  }`}
+                  title={tab === 'ADMIN_EDITOR' && badge > 0 ? `${badge} cảnh báo dữ liệu cần xem` : undefined}
+                >
+                  <TabIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                  {/* Tên dài chỉ khi màn thật rộng, kẻo hàng trên rớt dòng. */}
+                  <span className="min-[1700px]:hidden">{short}</span>
+                  <span className="hidden min-[1700px]:inline">{long}</span>
+                  <CountBadge count={badge} />
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Màn rộng: cách xem cây (Mở hết / Thu gọn / Tùy chọn) + Ký hiệu.
+              Điện thoại: nằm trong nút "Hướng dẫn hiển thị" phía dưới. */}
+          {activeTab === 'ORG_CHART' && (
+            <div className="hidden lg:flex items-center px-2 py-1 rounded-xl bg-black/25 border border-amber-300/25">
+              <TreeDisplayControls actions={treeActions} variant="header" />
+            </div>
+          )}
+
+          {/* Ô tìm kiếm: màn rộng luôn hiện (kể cả khi thu gọn công cụ); điện
+              thoại nằm ngoài header, cạnh nút "Hướng dẫn hiển thị".
+              Màn 1024–1279px: không đủ chỗ thì cả ô xuống hàng hai, kéo rộng
+              ra, thay vì kẹt lại một ô bé xíu trên hàng trên. */}
+          {renderSearchBox('header', 'relative hidden lg:block flex-1 min-w-[260px] xl:min-w-[140px] max-w-md')}
+
+          {/* Điện thoại: xuống hàng dưới, cạnh tab Sơ đồ / Sửa. */}
+          <div className="order-last sm:order-none ml-auto flex flex-wrap items-center justify-end gap-1.5">
+            {/* Lệnh 016: "Xác nhận X / tổng" luôn hiện. Laptop: chỉ còn
+                biểu tượng + số (chữ vẫn đọc được bằng trình đọc màn hình). */}
+            <ToolButton
+              icon={ShieldCheck}
+              iconClass="text-emerald-300"
+              label={
+                <>
+                  <span className="lg:sr-only 2xl:not-sr-only">Xác nhận </span>
+                  {confirmedCount}/{store.members.length}
+                </>
+              }
+              onClick={() => setConfirmationListOpen(true)}
+              title={`Đã xác nhận ${confirmedCount}/${store.members.length} người — bấm xem danh sách đã / chưa xác nhận`}
+            />
+            {/* Đang thu gọn công cụ mà có việc chờ (đề xuất, người xin vào):
+                hiện nút Quản trị ngay để người duyệt mở trang là thấy. */}
+            {headerCollapsed && adminPendingCount > 0 && (
+              <DropdownMenu
+                icon={Settings}
+                label="Quản trị"
+                labelClassName="lg:sr-only 2xl:not-sr-only"
+                items={adminMenuItems}
+                title={`Quản trị: có ${adminPendingCount} việc đang chờ bạn xem`}
+              />
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {/* Trang đầu đơn giản: ô to cho các cụ (components/TrangDau.tsx). */}
+            {store.members.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('ORG_CHART');
+                  setHomeOpen((v) => !v);
+                }}
+                aria-pressed={homeOpen}
+                className={headerButtonClass(homeOpen ? 'active' : 'tool')}
+                title={homeOpen ? 'Đóng trang đầu, xem cây gia phả' : 'Trang đầu: ô to cho việc hay dùng (tìm người, lịch giỗ, văn khấn…)'}
+              >
+                <Home className="w-4 h-4" aria-hidden="true" />
+                <span>Trang đầu</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleHeaderCollapsed}
-              className="shrink-0 p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-amber-100 border border-white/15 transition cursor-pointer inline-flex items-center gap-1"
               aria-expanded={!headerCollapsed}
+              className={headerButtonClass(headerCollapsed ? 'tool' : 'active')}
               title={
                 headerCollapsed
-                  ? 'Mở các công cụ: tìm kiếm, lọc, lịch giỗ, thống kê, in ấn…'
-                  : 'Thu gọn phần đầu để xem cây rộng hơn'
+                  ? 'Mở các công cụ: lịch giỗ, văn khấn, xưng hô, thống kê, in ấn…'
+                  : 'Ẩn hàng công cụ để xem cây rộng hơn'
               }
             >
+              <span>Công cụ</span>
               {headerCollapsed ? (
-                <>
-                  <span className="text-xs font-bold pl-0.5">Công cụ</span>
-                  <ChevronDown className="w-4 h-4" />
-                </>
+                <ChevronDown className="w-4 h-4" aria-hidden="true" />
               ) : (
-                <ChevronUp className="w-4 h-4" />
+                <ChevronUp className="w-4 h-4" aria-hidden="true" />
               )}
             </button>
-            {/* Chữ to: luôn hiện, kể cả khi thu gọn phần đầu */}
+            {/* Chữ to: luôn hiện, kể cả khi thu gọn công cụ */}
             <button
               type="button"
               onClick={() => setChuTo((v) => !v)}
               aria-pressed={chuTo}
-              className={`shrink-0 px-2 py-1.5 rounded-lg border transition cursor-pointer inline-flex items-center gap-1 text-xs font-bold ${
-                chuTo
-                  ? 'bg-amber-400 text-amber-950 border-amber-300'
-                  : 'bg-white/10 hover:bg-white/20 text-amber-100 border-white/15'
-              }`}
+              className={headerButtonClass(chuTo ? 'active' : 'tool')}
               title={chuTo ? 'Đang bật chữ to — bấm để trở về cỡ chữ thường' : 'Phóng to chữ cho dễ đọc'}
             >
               <span aria-hidden="true" className="font-serif leading-none">
                 A<span className="text-[0.7em]">A</span>
               </span>
               <span>Chữ to</span>
-              {chuTo && <span aria-hidden="true">✓</span>}
-            </button>
-          </div>
-
-          {/* Màn rộng (tablet ngang/PC): chú giải màu + Đời 1–4/Mở hết/Thu gọn
-              nằm trên vùng đỏ trống của header, cạnh tiêu đề — không nổi che cây. */}
-          {activeTab === 'ORG_CHART' && (
-            <div className="hidden lg:flex items-center order-2 px-3 py-1.5 rounded-xl bg-black/25 border border-amber-300/25">
-              <TreeDisplayControls actions={treeActions} variant="header" />
-            </div>
-          )}
-
-          {/* Tab switcher gọn khi phần đầu đã thu gọn (chỉ Admin) */}
-          {headerCollapsed && store.role === 'admin' && (
-            <div className="flex items-center gap-1.5 text-xs order-2">
-              <button
-                type="button"
-                onClick={() => setActiveTab('ORG_CHART')}
-                className={`px-2.5 py-1 rounded-lg font-bold inline-flex items-center gap-1 transition cursor-pointer ${
-                  activeTab === 'ORG_CHART'
-                    ? 'bg-amber-400 text-amber-950'
-                    : 'bg-white/10 text-amber-100 hover:bg-white/20'
-                }`}
-              >
-                <FolderTree className="w-3.5 h-3.5" />
-                Sơ đồ
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('ADMIN_EDITOR')}
-                className={`px-2.5 py-1 rounded-lg font-bold inline-flex items-center gap-1 transition cursor-pointer ${
-                  activeTab === 'ADMIN_EDITOR'
-                    ? 'bg-amber-400 text-amber-950'
-                    : 'bg-white/10 text-amber-100 hover:bg-white/20'
-                }`}
-              >
-                <Wrench className="w-3.5 h-3.5" />
-                Sửa &amp; Nối nhánh
-              </button>
-            </div>
-          )}
-
-          {/* Lệnh 016: "Xác nhận X / tổng" vẫn hiện khi phần đầu thu gọn */}
-          {headerCollapsed && (
-            <button
-              type="button"
-              onClick={() => setConfirmationListOpen(true)}
-              className="order-2 px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
-              title="Danh sách đã xác nhận / chưa xác nhận"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              Xác nhận: {store.members.filter((m) => m.xac_nhan === 'da_xac_nhan').length} / {store.members.length}
-            </button>
-          )}
-
-          {/* Có đề xuất đang chờ thì nút Duyệt luôn hiện, kể cả khi phần đầu
-              thu gọn: người duyệt mở trang là thấy ngay có việc cần xem. */}
-          {headerCollapsed && store.canReviewRequests && pendingReviewCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setApprovalModalOpen(true)}
-              className="order-2 px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-amber-950 text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
-              title="Có đề xuất đang chờ bạn xem và duyệt"
-            >
-              <Bell className="w-3.5 h-3.5" />
-              Duyệt
-              <span className="px-1.5 rounded-full bg-red-900 text-white text-[10px]">
-                {pendingReviewCount}
-              </span>
-            </button>
-          )}
-
-          {/* Search: màn rộng trong header; điện thoại chuyển ra ngoài
-              header, cạnh nút "Hướng dẫn hiển thị" (không trùng hai ô). */}
-          {renderSearchBox(
-            'header',
-            `relative flex-1 max-w-md min-w-[180px] order-3 w-full lg:w-auto ${
-              headerCollapsed ? 'hidden' : 'hidden lg:block'
-            }`,
-          )}
-
-          {/* Action Buttons & 3-Tier Role Controls */}
-          <div
-            className={`flex flex-wrap items-center gap-1.5 order-2 lg:order-4 ${
-              headerCollapsed ? 'hidden' : ''
-            }`}
-          >
-            {/* Filter Toggle */}
-            <button
-              type="button"
-              onClick={() => setShowFilterBar((v) => !v)}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1 border transition cursor-pointer ${
-                isAnyFilterActive || showFilterBar
-                  ? 'bg-amber-400 text-amber-950 border-amber-300 font-bold'
-                  : 'bg-white/10 hover:bg-white/20 text-amber-50 border-white/15'
-              }`}
-              title="Lọc theo đời, còn sống hay đã mất, học vị, cần kiểm tra lại"
-            >
-              <Filter className="w-3.5 h-3.5" />
-              <span>Lọc</span>
-              {isAnyFilterActive && (
-                <span className="px-1.5 rounded-full bg-red-900 text-white text-[10px]">
-                  {filteredMembers.length}
-                </span>
-              )}
-            </button>
-
-            {/* Lunar Death Anniversary Calendar */}
-            <button
-              type="button"
-              onClick={() => {
-                setLunarTab('gio');
-                setLunarModalOpen(true);
-              }}
-              className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
-              title="Lịch giỗ theo âm lịch và các ngày cúng trong năm"
-            >
-              <Calendar className="w-3.5 h-3.5 text-amber-300" />
-              <span>Lịch giỗ</span>
-            </button>
-
-            {/* Văn khấn tự điền */}
-            <button
-              type="button"
-              onClick={() => setVanKhanRequest({})}
-              className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
-              title="Văn khấn tự điền ngày âm lịch, tên cụ"
-            >
-              <BookOpen className="w-3.5 h-3.5 text-amber-300" />
-              <span>Văn khấn</span>
-            </button>
-
-            {/* Lịch sử dòng họ (bảng family_history): Admin viết, mọi người đọc */}
-            <button
-              type="button"
-              onClick={() => setHistoryOpen(true)}
-              className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
-              title="Lịch sử dòng họ: nguồn gốc, quê gốc, nhà thờ họ, lệ họ"
-            >
-              <ScrollText className="w-3.5 h-3.5 text-amber-300" />
-              <span>Lịch sử họ</span>
-            </button>
-
-            {/* Mộ phần: danh sách đi tảo mộ (bảng member_graves) */}
-            {store.isSupabaseConfigured && (
-              <button
-                type="button"
-                onClick={() => setGraveListOpen(true)}
-                className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
-                title="Mộ phần: nơi an táng, bản đồ, danh sách đi tảo mộ"
-              >
-                <MapPin className="w-3.5 h-3.5 text-amber-300" />
-                <span>Mộ phần</span>
-              </button>
-            )}
-
-            {/* Clan Statistics */}
-            <button
-              type="button"
-              onClick={() => setStatsModalOpen(true)}
-              className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
-              title="Thống kê dòng họ và Bảng vàng khuyến học"
-            >
-              <BarChart3 className="w-3.5 h-3.5 text-amber-300" />
-              <span>Thống kê</span>
-            </button>
-
-            {/* Print family tree as image (nhóm B) */}
-            <button
-              type="button"
-              onClick={() => setPrintModalOpen(true)}
-              className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
-              title="In gia phả: xuất ảnh, lịch sử các bản in, tra cứu phạm húy"
-            >
-              <Printer className="w-3.5 h-3.5 text-amber-300" />
-              <span>In ấn</span>
-            </button>
-
-            {/* Sổ quỹ họ (migration 101): ai đã được duyệt cũng xem; Admin, trưởng chi ghi thu */}
-            {store.isSupabaseConfigured && (
-              <button
-                type="button"
-                onClick={() => setQuyHoOpen(true)}
-                className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
-                title="Quỹ họ — thu đóng góp giỗ họ theo từng chi"
-              >
-                <Wallet className="w-3.5 h-3.5 text-amber-300" />
-                <span>Quỹ họ</span>
-              </button>
-            )}
-
-            {/* Automatic Kinship Calculator */}
-            <button
-              type="button"
-              onClick={() => {
-                setKinshipInitialMember(selectedMember);
-                setKinshipModalOpen(true);
-              }}
-              className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer"
-              title="Tra cách xưng hô giữa hai người trong họ"
-            >
-              <Users className="w-3.5 h-3.5 text-amber-300" />
-              <span>Xưng hô</span>
-            </button>
-
-            {/* Lệnh 016: Xác nhận X / tổng — mọi người đã đăng nhập */}
-            <button
-              type="button"
-              onClick={() => setConfirmationListOpen(true)}
-              className="px-2.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
-              title="Danh sách đã xác nhận / chưa xác nhận"
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>
-                Xác nhận: {store.members.filter((m) => m.xac_nhan === 'da_xac_nhan').length} / {store.members.length}
-              </span>
-            </button>
-
-            {/* Member Quick Proposal Button (visible when role === 'member') */}
-            {store.role === 'member' && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (selectedMember) {
-                    setProposalState({ open: true, member: selectedMember, mode: 'edit' });
-                  } else {
-                    store.showToast(
-                      'Hãy bấm vào tên một người trên cây trước, rồi chọn "Đề xuất sửa", "Thêm con" hoặc "Thêm vợ".',
-                      'info',
-                    );
-                  }
-                }}
-                title="Gửi đề xuất bổ sung, sửa thông tin một người"
-                className="px-2.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-amber-950 text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>Đề xuất</span>
-              </button>
-            )}
-
-            {/* Hàng chờ duyệt: Admin (mọi đề xuất) và trưởng chi (đề xuất trong chi) */}
-            {store.canReviewRequests && (
-              <button
-                type="button"
-                onClick={() => setApprovalModalOpen(true)}
-                className="relative px-2.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-amber-950 text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
-                title={store.role === 'admin' ? 'Duyệt đề xuất và cài đặt' : 'Duyệt đề xuất trong chi của bạn'}
-              >
-                <Bell className="w-3.5 h-3.5" />
-                <span>Duyệt</span>
-                <span className="px-1.5 py-0.2 rounded-full bg-red-900 text-white text-[10px]">
-                  {pendingReviewCount}
-                </span>
-              </button>
-            )}
-
-            {/* Quản lý tài khoản: Admin và trưởng chi */}
-            {store.canManageAccounts && (
-              <button
-                type="button"
-                onClick={() => {
-                  void store.fetchAccounts();
-                  setAccountsModalOpen(true);
-                }}
-                className="relative px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
-                title="Duyệt người xin vào, giao trưởng chi, khóa tài khoản"
-              >
-                <Users className="w-3.5 h-3.5 text-amber-300" />
-                <span>Tài khoản</span>
-                {store.pendingAccountCount > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full bg-red-700 text-white text-[10px]">
-                    {store.pendingAccountCount}
-                  </span>
-                )}
-              </button>
-            )}
-
-            {/* ADMIN EXCLUSIVE CONTROLS (Strictly hidden from Guest & Member!) */}
-            {store.role === 'admin' && (
-              <>
-
-                {/* Nhật ký sửa tổng (kể cả Admin) */}
-                <button
-                  type="button"
-                  onClick={() => setChangeHistoryModalOpen(true)}
-                  className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15 text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
-                  title="Lịch sử thay đổi: ai sửa gì, lúc nào"
-                >
-                  <History className="w-3.5 h-3.5 text-amber-300" />
-                  <span>Lịch sử thay đổi</span>
-                </button>
-
-                {/* Exclusive CSV / JSON Export & Import */}
-                <button
-                  type="button"
-                  onClick={() => setBackupModalOpen(true)}
-                  className="px-2.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
-                  title="Sao lưu và nhập dữ liệu (tệp CSV, JSON)"
-                >
-                  <Database className="w-3.5 h-3.5" />
-                  <span>Sao lưu</span>
-                </button>
-              </>
-            )}
-
-            {/* PWA Install Guide / Native Install Button */}
-            <button
-              type="button"
-              onClick={() => setPwaModalOpen(true)}
-              className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-amber-200 border border-white/15 transition cursor-pointer"
-              title="Cài app ra màn hình chính của điện thoại hoặc máy tính"
-              aria-label="Cài app ra màn hình chính"
-            >
-              <Smartphone className="w-4 h-4" />
-            </button>
-
-            {/* Role Badge / Login Switcher */}
-            <button
-              type="button"
-              onClick={() => setLoginModalOpen(true)}
-              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1 border transition cursor-pointer ${
-                store.role === 'admin'
-                  ? 'bg-emerald-400 text-emerald-950 border-emerald-200'
-                  : store.role === 'member'
-                    ? 'bg-sky-300 text-sky-950 border-sky-200'
-                    : 'bg-black/30 hover:bg-black/45 text-amber-100 border-amber-300/30'
-              }`}
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              <span>
-                {store.role === 'admin'
-                  ? 'Admin'
-                  : store.isTruongChi
-                    ? 'Trưởng chi'
-                    : store.isSharedAccount
-                      ? 'Dùng chung'
-                      : store.role === 'member'
-                        ? 'Thành viên'
-                        : 'Khách'}
-              </span>
-              <ChevronDown className="w-3 h-3" />
             </button>
           </div>
         </div>
 
-        {/* Admin Exclusive Workspace Tab Bar (Only rendered when logged in as Admin!) */}
-        {store.role === 'admin' && !headerCollapsed && (
-          <div className="mt-1.5 pt-1.5 border-t border-white/15 flex items-center gap-2 text-xs">
-            <button
-              type="button"
-              onClick={() => setActiveTab('ORG_CHART')}
-              className={`px-3 py-1 rounded-lg font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
-                activeTab === 'ORG_CHART'
-                  ? 'bg-amber-400 text-amber-950 shadow-2xs'
-                  : 'bg-white/10 text-amber-100 hover:bg-white/20'
-              }`}
-            >
-              <FolderTree className="w-3.5 h-3.5" /> Sơ đồ gia phả
-            </button>
+        {/* Hàng công cụ, chia nhóm theo việc. */}
+        {!headerCollapsed && (
+          <nav
+            aria-label="Công cụ"
+            className="mt-2 pt-2 border-t border-white/15 flex flex-wrap items-center gap-x-1.5 gap-y-2.5"
+          >
+            <ToolGroup label="Tra cứu" divider={false}>
+              <ToolButton
+                icon={Filter}
+                label="Lọc"
+                active={isAnyFilterActive || showFilterBar}
+                ariaPressed={showFilterBar}
+                badge={isAnyFilterActive ? filteredMembers.length : 0}
+                badgeTone="info"
+                onClick={() => setShowFilterBar((v) => !v)}
+                title="Lọc theo đời, còn sống hay đã mất, học vị, cần kiểm tra lại"
+              />
+              <ToolButton
+                icon={Users}
+                label="Xưng hô"
+                onClick={() => {
+                  setKinshipInitialMember(selectedMember);
+                  setKinshipModalOpen(true);
+                }}
+                title="Tra cách xưng hô giữa hai người trong họ"
+              />
+              <ToolButton
+                icon={Heart}
+                label="Trước khi cưới"
+                onClick={() => {
+                  setHonNhanMember(
+                    selectedMember ?? (store.myMemberId ? store.members.find((m) => m.id === store.myMemberId) ?? null : null),
+                  );
+                  setHonNhanOpen(true);
+                }}
+                title="Kiểm tra hai người có họ gần không (luật cấm trong ba đời, lệ họ), kể cả người ngoài gia phả"
+              />
+            </ToolGroup>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('ADMIN_EDITOR')}
-              className={`px-3 py-1 rounded-lg font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
-                activeTab === 'ADMIN_EDITOR'
-                  ? 'bg-amber-400 text-amber-950 shadow-2xs'
-                  : 'bg-white/10 text-amber-100 hover:bg-white/20'
-              }`}
-            >
-              <Wrench className="w-3.5 h-3.5" /> Sửa &amp; Nối nhánh
-              {warnings.length > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full bg-red-800 text-amber-200 text-[10px]">
-                  {warnings.length}
-                </span>
+            <ToolGroup label="Thờ cúng">
+              <ToolButton
+                icon={Calendar}
+                label="Lịch giỗ"
+                onClick={() => {
+                  setLunarTab('gio');
+                  setLunarModalOpen(true);
+                }}
+                title="Lịch giỗ theo âm lịch và các ngày cúng trong năm"
+              />
+              <ToolButton
+                icon={BookOpen}
+                label="Văn khấn"
+                onClick={() => setVanKhanRequest({})}
+                title="Văn khấn tự điền ngày âm lịch, tên cụ"
+              />
+              {/* Mộ phần: danh sách đi tảo mộ (bảng member_graves) */}
+              {store.isSupabaseConfigured && (
+                <ToolButton
+                  icon={MapPin}
+                  label="Mộ phần"
+                  onClick={() => setGraveListOpen(true)}
+                  title="Mộ phần: nơi an táng, bản đồ, danh sách đi tảo mộ"
+                />
               )}
-            </button>
-          </div>
+            </ToolGroup>
+
+            <ToolGroup label="Dòng họ">
+              {/* Tin hiếu hỷ (bảng family_news): ai đã duyệt cũng đọc; Thành viên gửi chờ duyệt */}
+              {store.isSupabaseConfigured && (
+                <ToolButton
+                  icon={Megaphone}
+                  label="Tin họ"
+                  badge={newsUnseenCount + newsReviewCount}
+                  onClick={openTinHo}
+                  title="Tin hiếu hỷ của họ: tin buồn, đám cưới, thêm cháu, đỗ đạt"
+                />
+              )}
+              {/* Lịch sử dòng họ và Tộc ước (bảng family_history, clan_rules): Admin viết, mọi người đọc */}
+              <ToolButton
+                icon={ScrollText}
+                label="Lịch sử, tộc ước"
+                onClick={() => setHistoryOpen(true)}
+                title="Lịch sử dòng họ (nguồn gốc, quê gốc, nhà thờ họ) và Tộc ước (lệ họ từng điều)"
+              />
+              {/* Sự kiện & Album (bảng family_events, event_photos) */}
+              {store.isSupabaseConfigured && (
+                <ToolButton
+                  icon={Images}
+                  label="Sự kiện & Album"
+                  badge={albumReviewCount}
+                  onClick={() => setAlbumStart({ kind: 'list' })}
+                  title="Ảnh các sự kiện của họ (giỗ Tổ, họp họ, Tết…) và tư liệu dòng họ"
+                />
+              )}
+              <ToolButton
+                icon={HeartHandshake}
+                label="Mừng thọ"
+                onClick={() => setCacCuTab('mung_tho')}
+                title="Các cụ cao tuổi: danh sách mừng thọ theo năm, ghi lời các cụ trước khi quá muộn"
+              />
+              <ToolButton
+                icon={BarChart3}
+                label="Thống kê"
+                onClick={() => setStatsModalOpen(true)}
+                title="Thống kê dòng họ và Bảng vàng khuyến học"
+              />
+              {/* Sổ quỹ họ (migration 101): ai đã được duyệt cũng xem; Admin, trưởng chi ghi thu */}
+              {store.isSupabaseConfigured && (
+                <ToolButton
+                  icon={Wallet}
+                  label="Quỹ họ"
+                  onClick={() => setQuyHoOpen(true)}
+                  title="Quỹ họ — thu đóng góp giỗ họ theo từng chi"
+                />
+              )}
+              <ToolButton
+                icon={Printer}
+                label="In ấn"
+                onClick={() => setPrintModalOpen(true)}
+                title="In gia phả: xuất ảnh, lịch sử các bản in, tra cứu phạm húy"
+              />
+            </ToolGroup>
+
+            {/* Thành viên: gửi đề xuất bổ sung / sửa thông tin */}
+            {store.role === 'member' && (
+              <ToolGroup label="Đóng góp">
+                <ToolButton
+                  icon={Send}
+                  label="Đề xuất"
+                  primary
+                  onClick={() => {
+                    if (selectedMember) {
+                      setProposalState({ open: true, member: selectedMember, mode: 'edit' });
+                    } else {
+                      store.showToast(
+                        'Hãy bấm vào tên một người trên cây trước, rồi chọn "Đề xuất sửa", "Thêm con" hoặc "Thêm vợ".',
+                        'info',
+                      );
+                    }
+                  }}
+                  title="Gửi đề xuất bổ sung, sửa thông tin một người"
+                />
+              </ToolGroup>
+            )}
+
+            {/* Quản trị + tài khoản của tôi: dồn về bên phải. */}
+            {/* Điện thoại: hàng riêng dưới cùng, ngăn bằng vạch ngang. */}
+            <div
+              role="group"
+              aria-label="Tài khoản"
+              className="w-full md:w-auto md:ml-auto flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-white/10 md:pt-0 md:border-t-0 md:pl-2 md:border-l md:border-white/15"
+            >
+              <DropdownMenu
+                icon={Settings}
+                label="Quản trị"
+                items={adminMenuItems}
+                title={store.role === 'admin' ? 'Duyệt, tài khoản, lịch sử thay đổi, sao lưu' : 'Duyệt đề xuất và tài khoản trong chi của bạn'}
+              />
+              {/* Cài app ra màn hình chính (PWA) */}
+              <ToolButton
+                icon={Smartphone}
+                label="Cài app"
+                onClick={() => setPwaModalOpen(true)}
+                title="Cài app ra màn hình chính của điện thoại hoặc máy tính"
+              />
+              {/* Vai trò đang đăng nhập: chấm màu cho biết đang ở quyền nào */}
+              <button
+                type="button"
+                onClick={() => setLoginModalOpen(true)}
+                className={headerButtonClass('tool')}
+                title="Đăng nhập, đổi vai trò hoặc đăng xuất"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`w-2.5 h-2.5 rounded-full ${
+                    store.role === 'admin'
+                      ? 'bg-emerald-400'
+                      : store.role === 'member'
+                        ? 'bg-sky-300'
+                        : 'bg-stone-400'
+                  }`}
+                />
+                <KeyRound className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                <span>
+                  {store.role === 'admin'
+                    ? 'Admin'
+                    : store.isTruongChi
+                      ? 'Trưởng chi'
+                      : store.isSharedAccount
+                        ? 'Dùng chung'
+                        : store.role === 'member'
+                          ? 'Thành viên'
+                          : 'Khách'}
+                </span>
+                <ChevronDown className="w-3 h-3" aria-hidden="true" />
+              </button>
+            </div>
+          </nav>
         )}
       </header>
 
@@ -1316,11 +1439,11 @@ export function App() {
         </div>
       )}
 
-      {/* Điện thoại (<lg): chú giải màu + Đời 1–4/Mở hết/Thu gọn gom vào
-          nút xổ xuống "Hướng dẫn hiển thị" phía trên cây — cây rộng tối đa.
-          z-30: danh sách kết quả tìm kiếm và bảng hướng dẫn xổ xuống phải nằm
-          trên banner "Giỗ gần nhất" (z-20, đứng sau trong DOM). */}
-      <div className="lg:hidden relative px-3 py-1.5 bg-amber-50 border-b border-amber-200 shrink-0 z-30">
+      {/* Điện thoại (<lg): chú giải màu + Mở hết/Thu gọn/Tùy chọn gom
+          vào nút xổ xuống "Hướng dẫn hiển thị" phía trên cây — cây rộng tối đa.
+          z-[25] (trên dải nhắc giỗ z-20 ngay bên dưới): cùng z-20 thì dải giỗ
+          vẽ sau đè lên nửa trên khung xổ xuống, che mất các nút chọn đời. */}
+      <div className={`lg:hidden relative px-3 py-1.5 bg-amber-50 border-b border-amber-200 shrink-0 z-[25] ${showHome ? 'hidden' : ''}`}>
         <div className="flex items-center gap-2">
           {activeTab === 'ORG_CHART' && (
             <button
@@ -1355,8 +1478,8 @@ export function App() {
 
       {/* Nhắc giỗ sắp tới (30 ngày) — hiện sau đăng nhập, bấm tên để tới thẻ.
           Điện thoại: hàng gọn xổ xuống thành danh sách; màn rộng: chip ngang. */}
-      {upcomingGio.length > 0 && !gioBannerDismissed && (
-        <div className="px-3 sm:px-4 py-2 bg-amber-100 border-b border-amber-300 shrink-0 z-20">
+      {upcomingGio.length > 0 && !gioBannerDismissed && !showHome && (
+        <div className="px-3 sm:px-4 py-2 sm:py-1.5 bg-amber-100 border-b border-amber-300 shrink-0 z-20">
           {/* Điện thoại */}
           <div className="sm:hidden">
             <div className="flex items-center gap-2 text-xs">
@@ -1430,49 +1553,87 @@ export function App() {
               </div>
             )}
           </div>
-          {/* Màn rộng: chip xuống hàng, hiện trọn vẹn, không cuộn ngang/cắt chữ */}
-          <div className="hidden sm:flex items-center gap-3 text-xs min-w-0">
-            <GioCountdown
-              item={upcomingGio[0]}
-              onVanKhan={() => setVanKhanRequest({ memberId: upcomingGio[0].member.id })}
-              onView={() => jumpAndFocusMember(upcomingGio[0].member, true)}
-            />
-            <div className="flex flex-1 min-w-0 flex-wrap items-center gap-1.5 py-0.5">
-              {upcomingGio.length > 1 && (
-                <span className="font-bold text-amber-950 flex items-center gap-1 shrink-0">
-                  <Bell className="w-3.5 h-3.5" /> Sắp tới{store.gioSelectedIds.length > 0 ? ' (đã chọn)' : ''}:
-                </span>
-              )}
-              {upcomingGio.length === 1 && store.gioSelectedIds.length > 0 && (
-                <span className="text-amber-900">(Giỗ bạn đã chọn nhắc)</span>
-              )}
-              {nextNgayCung && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLunarTab('ngay-cung');
-                    setLunarModalOpen(true);
-                  }}
-                  className="shrink-0 order-last px-2 py-0.5 lg:text-[11px] rounded-lg bg-amber-50 border border-dashed border-amber-500 hover:bg-white font-semibold text-amber-950 whitespace-nowrap cursor-pointer"
-                  title="Xem các ngày cúng trong năm và văn khấn"
-                >
-                  <Calendar className="w-3 h-3 inline -mt-0.5 mr-1" />
-                  {nextNgayCung.name} • {daysLeftLabel(nextNgayCung.daysLeft)}
-                </button>
-              )}
-              {upcomingGio.slice(1).map((item) => (
-                <button
-                  key={item.member.id}
-                  type="button"
-                  onClick={() => jumpAndFocusMember(item.member, true)}
-                  className="shrink-0 px-2 py-0.5 lg:text-[11px] rounded-lg bg-white border border-amber-300 hover:bg-amber-50 font-semibold text-amber-950 whitespace-nowrap cursor-pointer"
-                  title={`Giỗ ${item.lunarText} Âm lịch (${item.solarDate.getDate()}/${item.solarDate.getMonth() + 1}/${item.solarDate.getFullYear()} Dương lịch)`}
-                >
-                  {item.member.ho_ten} • Giỗ {item.lunarText} ÂL (
-                  {item.solarDate.getDate()}/{item.solarDate.getMonth() + 1} DL) •{' '}
-                  {daysLeftLabel(item.daysLeft)}
-                </button>
-              ))}
+          {/* Màn rộng: một dải mỏng — giỗ gần nhất, vạch ngăn, rồi các giỗ sắp
+              tới và ngày cúng nối tiếp (chip xuống hàng, không cuộn ngang/cắt chữ). */}
+          <div className="hidden sm:flex items-center gap-2 text-xs min-w-0">
+            <div className="flex flex-1 min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+              <GioCountdown
+                item={upcomingGio[0]}
+                onVanKhan={() => setVanKhanRequest({ memberId: upcomingGio[0].member.id })}
+                onView={() => jumpAndFocusMember(upcomingGio[0].member, true)}
+              />
+              {/* basis-64: còn dưới 256px bên cạnh thì cả cụm xuống hàng dưới. */}
+              <div
+                className={`flex flex-1 basis-64 min-w-0 flex-wrap items-center gap-1.5 py-0.5 ${
+                  upcomingGio.length > 1 || nextNgayCung || store.gioSelectedIds.length > 0
+                    ? 'pl-3 border-l border-amber-300'
+                    : ''
+                }`}
+              >
+                {upcomingGio.length > 1 && (
+                  <span className="font-bold text-amber-950 flex items-center gap-1 shrink-0">
+                    <Bell className="w-3.5 h-3.5" /> Sắp tới{store.gioSelectedIds.length > 0 ? ' (đã chọn)' : ''}:
+                  </span>
+                )}
+                {upcomingGio.length === 1 && store.gioSelectedIds.length > 0 && (
+                  <span className="text-amber-900">(Giỗ bạn đã chọn nhắc)</span>
+                )}
+                {/* Gọn một hàng: dưới 1536px hiện 1 giỗ kế tiếp, màn rất rộng hiện 2;
+                    còn lại gom vào nút "+N giỗ nữa" (dịp Tết có thể hơn chục giỗ
+                    trong 30 ngày, trải hết ra thì dải cao gấp mấy lần). */}
+                {upcomingGio.slice(1).map((item, i) => (
+                  <button
+                    key={item.member.id}
+                    type="button"
+                    onClick={() => jumpAndFocusMember(item.member, true)}
+                    className={`max-w-full px-2 py-0.5 lg:text-[11px] rounded-lg bg-white border border-amber-300 hover:bg-amber-50 font-semibold text-amber-950 text-left cursor-pointer ${
+                      gioListOpen || i === 0 ? '' : i === 1 ? 'hidden 2xl:inline-block' : 'hidden'
+                    }`}
+                    title={`Giỗ ${item.lunarText} Âm lịch (${item.solarDate.getDate()}/${item.solarDate.getMonth() + 1}/${item.solarDate.getFullYear()} Dương lịch)`}
+                  >
+                    {item.member.ho_ten} • Giỗ {item.lunarText} ÂL (
+                    {item.solarDate.getDate()}/{item.solarDate.getMonth() + 1} DL) •{' '}
+                    {daysLeftLabel(item.daysLeft)}
+                  </button>
+                ))}
+                {upcomingGio.length > 2 && (
+                  <button
+                    type="button"
+                    onClick={() => setGioListOpen((v) => !v)}
+                    aria-expanded={gioListOpen}
+                    className={`px-2 py-0.5 lg:text-[11px] rounded-lg bg-amber-200/70 hover:bg-amber-200 font-bold text-amber-950 inline-flex items-center gap-0.5 whitespace-nowrap cursor-pointer ${
+                      upcomingGio.length === 3 && !gioListOpen ? '2xl:hidden' : ''
+                    }`}
+                    title={gioListOpen ? 'Thu lại cho gọn' : `Xem cả ${upcomingGio.length - 1} giỗ sắp tới`}
+                  >
+                    {gioListOpen ? (
+                      <>
+                        Thu lại <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                      </>
+                    ) : (
+                      <>
+                        <span className="2xl:hidden">+{upcomingGio.length - 2} giỗ nữa</span>
+                        <span className="hidden 2xl:inline">+{upcomingGio.length - 3} giỗ nữa</span>
+                        <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
+                )}
+                {nextNgayCung && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLunarTab('ngay-cung');
+                      setLunarModalOpen(true);
+                    }}
+                    className="max-w-full px-2 py-0.5 lg:text-[11px] rounded-lg bg-amber-50 border border-dashed border-amber-500 hover:bg-white font-semibold text-amber-950 text-left cursor-pointer"
+                    title="Xem các ngày cúng trong năm và văn khấn"
+                  >
+                    <Calendar className="w-3 h-3 inline -mt-0.5 mr-1" />
+                    {nextNgayCung.name} • {daysLeftLabel(nextNgayCung.daysLeft)}
+                  </button>
+                )}
+              </div>
             </div>
             <button
               type="button"
@@ -1508,6 +1669,44 @@ export function App() {
 
       {/* Main Content Area */}
       {/* Main workspace: error boundary so a crash in one tab never blanks the whole app */}
+      {/* relative: trang đầu (TrangDau) phủ đúng vùng này, cây vẫn giữ chỗ đang xem. */}
+      <div className="flex-1 min-h-0 relative flex flex-col">
+      {showHome && (
+        <TrangDau
+          members={store.members}
+          today={new Date()}
+          tenHo={store.settings.ten_ho?.trim() || ''}
+          upcomingGio={upcomingGio}
+          tinHoBadge={newsUnseenCount + newsReviewCount}
+          online={store.isSupabaseConfigured}
+          autoOpen={moTrangDauKhiVao(homeAuto, albumViewer.role)}
+          onAutoOpenChange={setHomeAutoSaved}
+          onOpenTree={() => setHomeOpen(false)}
+          onSelectMember={(m) => jumpAndFocusMember(m, true)}
+          onLichGio={() => {
+            setLunarTab('gio');
+            setLunarModalOpen(true);
+          }}
+          onTinHo={openTinHo}
+          onVanKhan={() => setVanKhanRequest({})}
+          onMoPhan={() => setGraveListOpen(true)}
+          onXungHo={() => {
+            setKinshipInitialMember(
+              store.myMemberId ? store.members.find((m) => m.id === store.myMemberId) ?? null : null,
+            );
+            setKinshipModalOpen(true);
+          }}
+          onMoreTools={() => {
+            setHomeOpen(false);
+            setHeaderCollapsed(false);
+            try {
+              localStorage.setItem('gia_pha_header_collapsed_v2', '0');
+            } catch {
+              /* ignore storage errors */
+            }
+          }}
+        />
+      )}
       <ErrorBoundary resetKeys={[activeTab]} onReset={() => setActiveTab('ORG_CHART')}>
       {activeTab === 'ORG_CHART' && store.members.length === 0 ? (
         <div className="flex-1 flex items-center justify-center p-6 text-center">
@@ -1518,7 +1717,7 @@ export function App() {
               <h2 className="font-bold text-lg text-red-900">Gia phả chưa có người nào</h2>
               <p className="mt-2 text-sm text-stone-700 leading-relaxed">
                 {store.role === 'admin'
-                  ? 'Bấm "Sao lưu" ở phía trên để nhập tệp CSV có sẵn, hoặc mở thẻ "Sửa & Nối nhánh" để thêm người đầu tiên.'
+                  ? 'Bấm "Quản trị" → "Sao lưu và nhập dữ liệu" ở phía trên để nhập tệp CSV có sẵn, hoặc mở thẻ "Sửa & Nối" để thêm người đầu tiên.'
                   : 'Trưởng họ đang chuẩn bị dữ liệu. Mời bạn quay lại sau.'}
               </p>
               <button
@@ -1578,6 +1777,7 @@ export function App() {
         />
       )}
       </ErrorBoundary>
+      </div>
 
       {/* Side Drawer / Bottom Sheet for Member Details */}
       <MemberDetailDrawer
@@ -1589,7 +1789,14 @@ export function App() {
         canDirectEdit={selectedMember ? store.canEditMember(selectedMember.id) : false}
         grave={selectedMember ? graves.graves.get(selectedMember.id) : undefined}
         graveAvailable={graves.available}
+        incenseSource={store.isSupabaseConfigured ? 'may_chu' : 'may_nay'}
         onSaveGrave={graves.save}
+        onAddGravePhotos={graves.photosAvailable ? graves.addPhotos : undefined}
+        onRemoveGravePhoto={graves.photosAvailable ? graves.removePhoto : undefined}
+        eventPhotoCount={
+          selectedMember && album.available ? photosOfMember(album.photos, selectedMember.id).length : 0
+        }
+        onOpenEventPhotos={(m) => setAlbumStart({ kind: 'member', memberId: m.id })}
         media={selectedMember ? store.media.filter((x) => x.member_id === selectedMember.id) : []}
         stories={selectedMember ? store.stories.filter((x) => x.member_id === selectedMember.id) : []}
         mediaAvailable={store.mediaAvailable}
@@ -1751,6 +1958,97 @@ export function App() {
         onEditorNameChange={store.setEditorName}
         onLogFinalExport={logFinalExport}
         defaultBranchRootId={store.isTruongChi ? store.account?.branch_roots[0] : undefined}
+        onOpenBook={(rootId) => {
+          setPrintModalOpen(false);
+          setBookRootId(rootId ?? '');
+        }}
+      />
+
+      {bookRootId !== null && (
+        <SachGiaPhaView
+          members={store.members}
+          settings={store.settings}
+          graves={graves.graves}
+          siteTitle={SITE_TITLE}
+          defaultRootId={bookRootId || undefined}
+          onClose={() => setBookRootId(null)}
+        />
+      )}
+
+      <EventAlbumModal
+        open={albumStart !== null}
+        start={albumStart ?? { kind: 'list' }}
+        album={album}
+        viewer={albumViewer}
+        members={store.members}
+        onOpenMember={(member) => {
+          setAlbumStart(null);
+          jumpAndFocusMember(member, true);
+        }}
+        showToast={store.showToast}
+        onClose={() => setAlbumStart(null)}
+        tenHo={store.settings.ten_ho?.trim() || ''}
+      />
+
+      <TinHoModal
+        open={tinHoOpen}
+        news={news}
+        viewer={albumViewer}
+        members={store.members}
+        tenHo={store.settings.ten_ho?.trim() || ''}
+        seenBefore={newsSeenAtOpen}
+        canEditMember={store.canEditMember}
+        onOpenMember={(member) => {
+          setTinHoOpen(false);
+          jumpAndFocusMember(member, true);
+        }}
+        onRecordDeath={
+          store.canReviewRequests
+            ? (member, ngayMat, ngayGioAm, source) => {
+                setTinHoOpen(false);
+                setDirectEditState({
+                  open: true,
+                  member: {
+                    ...member,
+                    trang_thai: 'da_mat',
+                    ngay_mat: member.ngay_mat.trim() || ngayMat,
+                    ngay_gio_am: member.ngay_gio_am.trim() || ngayGioAm,
+                  },
+                  isNew: false,
+                  source,
+                });
+              }
+            : undefined
+        }
+        showToast={store.showToast}
+        onClose={() => setTinHoOpen(false)}
+      />
+
+      <CacCuModal
+        open={cacCuTab !== null}
+        initialTab={cacCuTab ?? 'mung_tho'}
+        onClose={() => setCacCuTab(null)}
+        members={store.members}
+        stories={store.stories}
+        media={store.media}
+        storiesAvailable={store.storiesAvailable}
+        tenHo={store.settings.ten_ho?.trim() || ''}
+        branchIds={store.branchIds}
+        canRecord={(store.role === 'admin' || store.isTruongChi) && !store.isSharedAccount && store.storiesAvailable}
+        isTruongChi={store.isTruongChi}
+        onCreateEvent={
+          album.available && (store.role === 'admin' || store.isTruongChi) && !store.isSharedAccount
+            ? (preset) => {
+                setCacCuTab(null);
+                setAlbumStart({ kind: 'new', preset });
+              }
+            : null
+        }
+        onOpenMember={(id) => {
+          const m = store.members.find((x) => x.id === id);
+          if (m) jumpAndFocusMember(m, true);
+        }}
+        showToast={store.showToast}
       />
 
       <ConfirmationListModal
@@ -1761,6 +2059,19 @@ export function App() {
           jumpAndFocusMember(member, true);
         }}
         onClose={() => setConfirmationListOpen(false)}
+      />
+
+      <HonNhanModal
+        open={honNhanOpen}
+        members={store.members}
+        initialMember={honNhanMember}
+        leHoDoi={store.settings.le_ho_doi ?? 0}
+        onSaveLeHo={store.role === 'admin' ? store.saveLeHo : undefined}
+        onOpenMember={(member) => {
+          setHonNhanOpen(false);
+          jumpAndFocusMember(member, true);
+        }}
+        onClose={() => setHonNhanOpen(false)}
       />
 
       <KinshipModal
@@ -1820,6 +2131,7 @@ export function App() {
               store.adminUpdateMembers([updated], label, false, ctx)
             }
             onDelete={store.role === 'admin' ? store.adminDeleteMember : undefined}
+            initialSource={directEditState.source}
             onClose={() => setDirectEditState({ open: false, member: null, isNew: false })}
           />
         </>
@@ -1835,6 +2147,21 @@ export function App() {
           myName={store.account?.ho_ten?.trim() || store.editorName}
           tenHo={store.settings.ten_ho?.trim() || ''}
           showToast={store.showToast}
+        />
+      )}
+
+      {store.role === 'admin' && store.isSupabaseConfigured && (
+        <SystemStatusModal
+          open={systemStatusOpen}
+          onClose={() => setSystemStatusOpen(false)}
+          appVersion={SCHEMA_VERSION}
+          siteTitle={SITE_TITLE}
+          tenHo={store.settings.ten_ho?.trim() || ''}
+          onOpenAccounts={() => {
+            setSystemStatusOpen(false);
+            void store.fetchAccounts();
+            setAccountsModalOpen(true);
+          }}
         />
       )}
 

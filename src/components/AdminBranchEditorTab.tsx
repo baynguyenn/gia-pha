@@ -34,6 +34,8 @@ import { ChangeContextFields } from './ChangeContextFields';
 import { DataHealthPanel } from './DataHealthPanel';
 import { canSaveWithChangeContext, changeContextLockReason } from '../utils/changeLog';
 import { matchesQuery } from '../utils/search';
+import { coBoDe, LOAI_CON_INFO, LOAI_CON_LIST } from '../utils/loaiCon';
+import { LOAI_VO_INFO, LOAI_VO_LIST } from '../utils/nhieuVo';
 
 interface AdminBranchEditorTabProps {
   /** Thông báo nhanh của app (thay hộp alert của trình duyệt). */
@@ -69,6 +71,9 @@ const EXCEL_EDIT_COLUMNS: CsvColumnKey[] = [
   'id_bo',
   'id_chong',
   'id_me',
+  'loai_con',
+  'id_bo_de',
+  'loai_vo',
   'thu_tu',
   'trang_thai',
   'nam_sinh',
@@ -106,6 +111,7 @@ const PersonPickCell = React.memo(function PersonPickCell({
   disabled,
   title,
   ariaLabel,
+  excludeId,
   onCell,
 }: {
   memberId: string;
@@ -118,6 +124,8 @@ const PersonPickCell = React.memo(function PersonPickCell({
   disabled?: boolean;
   title?: string;
   ariaLabel: string;
+  /** Bỏ người này khỏi danh sách chọn (ví dụ chính người đang sửa). */
+  excludeId?: string;
   onCell: (memberId: string, col: CsvColumnKey, rawValue: string | boolean) => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -157,7 +165,8 @@ const PersonPickCell = React.memo(function PersonPickCell({
     >
       <option value="">{emptyLabel}</option>
       {orphan && <option value={orphan.id}>{orphan.ho_ten} — hiện tại</option>}
-      {candidates.map((c) => (
+      {value && !selected && <option value={value}>{value} — không còn trên cây</option>}
+      {(excludeId ? candidates.filter((c) => c.id !== excludeId) : candidates).map((c) => (
         <option key={c.id} value={c.id}>
           {withGeneration ? `[Đời ${c.doi}] ${c.ho_ten}` : c.ho_ten}
         </option>
@@ -307,6 +316,68 @@ const ExcelRow = React.memo(function ExcelRow({
                 ariaLabel={`${FIELD_LABELS[col]} của ${row.ho_ten || row.id}`}
                 onCell={onCell}
               />
+            </td>
+          );
+        }
+
+        if (col === 'loai_con') {
+          return (
+            <td key={col} className="p-0.5 border-r border-stone-200">
+              <select
+                value={String(val ?? '')}
+                disabled={merged.vai_tro === 'vo_dau'}
+                onChange={(e) => onCell(row.id, col, e.target.value)}
+                className="w-36 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700 disabled:text-stone-400"
+                title="Con đẻ, con thừa tự, con nuôi hay con riêng của vợ"
+              >
+                {LOAI_CON_LIST.map((l) => (
+                  <option key={l} value={l}>
+                    {LOAI_CON_INFO[l].label}
+                  </option>
+                ))}
+              </select>
+            </td>
+          );
+        }
+
+        if (col === 'id_bo_de') {
+          const v = String(val ?? '');
+          return (
+            <td key={col} className="p-0.5 border-r border-stone-200">
+              <PersonPickCell
+                memberId={row.id}
+                col={col}
+                value={v}
+                selected={v ? byId.get(v) : undefined}
+                candidates={boList}
+                excludeId={row.id}
+                emptyLabel="-- Không có trên cây --"
+                withGeneration
+                disabled={!coBoDe(merged.loai_con)}
+                title="Bố (mẹ) đẻ của con nuôi, con thừa tự"
+                ariaLabel={`${FIELD_LABELS[col]} của ${row.ho_ten || row.id}`}
+                onCell={onCell}
+              />
+            </td>
+          );
+        }
+
+        if (col === 'loai_vo') {
+          return (
+            <td key={col} className="p-0.5 border-r border-stone-200">
+              <select
+                value={String(val ?? '')}
+                disabled={merged.vai_tro !== 'vo_dau'}
+                onChange={(e) => onCell(row.id, col, e.target.value)}
+                className="w-32 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700 disabled:text-stone-400"
+                title="Vợ cả, vợ kế hay vợ lẽ (chỉ vợ / con dâu)"
+              >
+                {LOAI_VO_LIST.map((l) => (
+                  <option key={l} value={l}>
+                    {LOAI_VO_INFO[l].label}
+                  </option>
+                ))}
+              </select>
             </td>
           );
         }
@@ -680,6 +751,11 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       id_chong: member.vai_tro === 'vo_dau' ? '' : member.id_chong,
       // Ngắt khỏi bố thì gỡ luôn gán mẹ để tránh mẹ của nhà cũ còn dính lại.
       id_me: member.vai_tro === 'vo_dau' ? member.id_me : '',
+      // Con nuôi / thừa tự / con riêng là quan hệ với nhà vừa ngắt: bỏ luôn.
+      loai_con: member.vai_tro === 'vo_dau' ? member.loai_con : '',
+      id_bo_de: member.vai_tro === 'vo_dau' ? member.id_bo_de : '',
+      // Ngắt vợ khỏi chồng: vợ kế / vợ lẽ là so với nhà chồng cũ, bỏ luôn.
+      loai_vo: '',
     };
     await requestCompare([updated], `Ngắt nhánh ${member.ho_ten}`);
   };
@@ -700,6 +776,9 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
         id_chong: targetRed.id,
         id_bo: '',
         id_me: '',
+        loai_con: '',
+        id_bo_de: '',
+        loai_vo: '',
         doi: targetRed.doi,
         thu_tu: nextOrder,
       };
@@ -741,6 +820,8 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
             : targetWives.some((w) => w.id === source.id_me)
               ? source.id_me
               : '',
+        // Nối về đúng bố đẻ đã ghi: thành con đẻ, bỏ ghi con nuôi / thừa tự.
+        ...(source.id_bo_de === targetRed.id ? { loai_con: '' as const, id_bo_de: '' } : {}),
         doi: targetRed.doi + 1,
         thu_tu: nextOrder,
       };
@@ -990,6 +1071,9 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                   ghi_chu: '',
                   chua_xac_minh: false,
                   id_me: '',
+                  loai_con: '',
+                  id_bo_de: '',
+                  loai_vo: '',
                   xac_nhan: 'chua',
                   xac_nhan_boi: '',
                   xac_nhan_luc: null,
@@ -1256,6 +1340,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
               focusRequest={focusRequest}
               avatarUrls={avatarUrls}
               editableMode={true}
+              viewStorageScope="sua"
               connectingSource={connectingSource}
               onStartConnect={(m) =>
                 setConnectingSource((prev) => (prev?.id === m.id ? null : m))
