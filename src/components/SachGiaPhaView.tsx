@@ -435,7 +435,7 @@ function TrangBia({
 
 function MucPhaKy({ m }: { m: MucNguoi }) {
   const cha = m.cha
-    ? `${m.thuTu || 'Con'} của ${m.chaLaMe ? 'bà' : 'ông'} ${thamChieu(m.cha)}${m.me ? ` và bà ${ten(m.me)}` : ''}.`
+    ? `${m.thuTu || 'Con'} của ${m.chaLaMe ? 'bà' : 'ông'} ${thamChieu(m.cha)}${m.me ? ` và bà ${ten(m.me)}${m.meBa ? ` (${m.meBa})` : ''}` : ''}.`
     : '';
   return (
     <div className="giu-lien mb-3 text-[11.5pt] leading-snug">
@@ -456,7 +456,7 @@ function MucPhaKy({ m }: { m: MucNguoi }) {
         {m.voChong.map((v, i) => (
           <p key={i}>
             {m.nhanVoChong}
-            {m.voChong.length > 1 ? ` ${i + 1}` : ''}: <b>{ten(v.ten)}</b>.
+            {m.voChong.length > 1 ? ` ${v.so ?? i + 1}` : ''}: <b>{ten(v.ten)}</b>.
             {[v.doiSong, v.mo ? `Mộ: ${v.mo}.` : '', v.ghiChu].filter(Boolean).map((t) => ` ${t}`)}
           </p>
         ))}

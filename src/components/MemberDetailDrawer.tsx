@@ -7,7 +7,8 @@ import { confirmerLabel, isCreateRequest, untickNote } from '../utils/confirmati
 import { canRemindGio } from '../utils/gioReminder';
 import { confirmationStatusBadgeClass } from './ConfirmationPage';
 import { computeEldestSonIds, getFamilyRelations, getPersonSymbols } from '../utils/genealogyRules';
-import { SymbolBadges } from './SymbolBadges';
+import { soNhieuVo, tenBa } from '../utils/nhieuVo';
+import { SoTron, SymbolBadges } from './SymbolBadges';
 import { useDialog } from '../hooks/useDialog';
 import { QrCodeModal } from './QrCodeModal';
 import { qrFileName } from '../utils/qrImage';
@@ -198,6 +199,10 @@ export function MemberDetailDrawer({
   // Ký hiệu gia phả của người này (M / hoa / sao / ?).
   const { eldestSonIds, directGrandsonIds } = computeEldestSonIds(allMembers);
   const symbols = getPersonSymbols(member, eldestSonIds, directGrandsonIds);
+  // Ông nhiều vợ: số ①②③ của các bà và của mẹ từng người con (như trên cây).
+  const { soVo, soMe } = soNhieuVo(allMembers);
+  const soTronCon = (c: Member) =>
+    soMe.has(c.id) ? <SoTron so={soMe.get(c.id)!} title={`Con ${tenBa(soMe.get(c.id)!)}`} size="md" /> : null;
   const symbolNotes: string[] = [];
   if (symbols.isDeceased) symbolNotes.push('M — Đã mất');
   if (symbols.flower === 'red') symbolNotes.push('Hoa đỏ — Con dâu');
@@ -417,12 +422,16 @@ export function MemberDetailDrawer({
             {mother && (
               <div className="flex items-center gap-2 py-1">
                 <span className="text-stone-500 w-14 shrink-0">Mẹ:</span>
+                {soMe.has(member.id) && (
+                  <SoTron so={soMe.get(member.id)!} title={`Vợ thứ ${soMe.get(member.id)} của bố`} size="md" />
+                )}
                 <button
                   type="button"
                   className="text-red-800 hover:underline font-semibold cursor-pointer text-left"
                   onClick={() => onNavigateToMember(mother)}
                 >
                   {mother.ho_ten}
+                  {soMe.has(member.id) ? ` (${tenBa(soMe.get(member.id)!)})` : ''}
                 </button>
                 {isMotherLink && <span className="text-base text-stone-500">(nối theo mẹ)</span>}
               </div>
@@ -461,6 +470,7 @@ export function MemberDetailDrawer({
               wives.map((w) => (
                 <div key={w.id} className="flex items-center gap-2 py-1">
                   <span className="text-stone-500 w-14 shrink-0">Vợ:</span>
+                  {soVo.has(w.id) && <SoTron so={soVo.get(w.id)!} title={`Vợ thứ ${soVo.get(w.id)}`} size="md" />}
                   <button
                     type="button"
                     className="text-red-800 hover:underline font-semibold cursor-pointer text-left"
@@ -492,11 +502,12 @@ export function MemberDetailDrawer({
                     <button
                       key={c.id}
                       type="button"
-                      className="px-2 py-1 rounded-lg border border-stone-300 bg-stone-50 hover:bg-amber-50 text-base font-semibold cursor-pointer"
+                      className="px-2 py-1 rounded-lg border border-stone-300 bg-stone-50 hover:bg-amber-50 text-base font-semibold cursor-pointer inline-flex items-center gap-1.5"
                       onClick={() => onNavigateToMember(c)}
                     >
                       {c.ho_ten}
                       {c.thu_tu ? ` (thứ ${c.thu_tu})` : ''}
+                      {soTronCon(c)}
                     </button>
                   ))}
                 </div>
@@ -512,11 +523,12 @@ export function MemberDetailDrawer({
                     <button
                       key={s.id}
                       type="button"
-                      className="px-2 py-1 rounded-lg border border-stone-300 bg-stone-50 hover:bg-amber-50 text-base font-semibold cursor-pointer"
+                      className="px-2 py-1 rounded-lg border border-stone-300 bg-stone-50 hover:bg-amber-50 text-base font-semibold cursor-pointer inline-flex items-center gap-1.5"
                       onClick={() => onNavigateToMember(s)}
                     >
                       {s.ho_ten}
                       {s.thu_tu ? ` (thứ ${s.thu_tu})` : ''}
+                      {soTronCon(s)}
                     </button>
                   ))}
                 </div>

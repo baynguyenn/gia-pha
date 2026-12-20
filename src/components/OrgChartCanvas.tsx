@@ -22,7 +22,8 @@ import {
   hasOcrWarningText,
   lifeTextYearsOnly,
 } from '../utils/genealogyRules';
-import { SymbolBadges } from './SymbolBadges';
+import { SoTron, SymbolBadges } from './SymbolBadges';
+import { soNhieuVo, tenBa } from '../utils/nhieuVo';
 import { SITE_TITLE_SENTENCE } from '../siteTitle';
 import { TreeControlActions, TreeDisplayControls, TreeDisplayMode } from './TreeDisplayControls';
 import {
@@ -134,6 +135,8 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
     () => computeEldestSonIds(members),
     [members]
   );
+  // Ông nhiều vợ: số ①②③ của các bà và của mẹ từng người con.
+  const { soVo, soMe } = useMemo(() => soNhieuVo(members), [members]);
 
   // Đời của gốc đang xem (Cụ Tổ = 1, hoặc đời của gốc nhánh đang xem riêng).
   const baseDoi = focusedRootMember ? focusedRootMember.doi : 1;
@@ -1045,6 +1048,8 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
               avatarUrls={avatarUrls}
               eldestSonIds={eldestSonIds}
               directGrandsonIds={directGrandsonIds}
+              soVo={soVo}
+              soMe={soMe}
               selectedMemberId={selectedMemberId}
               highlightedMemberId={highlightedMemberId}
               editableMode={editableMode}
@@ -1203,6 +1208,9 @@ interface OrgMemberCardProps {
   /** Ký hiệu gia phả: tập ID con trưởng + đích tôn (tính 1 lần ở component cha). */
   eldestSonIds: Set<string>;
   directGrandsonIds: Set<string>;
+  /** Ông nhiều vợ (utils/nhieuVo.ts): id bà → số; id người con → số của mẹ. */
+  soVo: Map<string, number>;
+  soMe: Map<string, number>;
   selectedMemberId: string | null;
   highlightedMemberId: string | null;
   editableMode: boolean;
@@ -1232,6 +1240,8 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
     avatarUrls,
     eldestSonIds,
     directGrandsonIds,
+    soVo,
+    soMe,
     selectedMemberId,
     highlightedMemberId,
     editableMode,
@@ -1399,15 +1409,24 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
         <div
           className={`flex items-center justify-between px-2 py-1 ${card.isFounder ? '' : 'rounded-t-[10px]'} text-[10px] font-semibold ${roleTheme.topBar}`}
         >
-          <span className="truncate">
-            Đời {member.doi} •{' '}
-            {card.isFounder
-              ? 'CỤ TỔ'
-              : member.vai_tro === 'vo_dau'
-                ? roleTheme.roleTag
-                : card.mergedDaughters?.length
-                  ? `Thứ ${member.thu_tu}–${card.mergedDaughters[card.mergedDaughters.length - 1].thu_tu}`
-                  : `Thứ ${member.thu_tu}`}
+          <span className="flex items-center gap-1 min-w-0">
+            <span className="truncate">
+              Đời {member.doi} •{' '}
+              {card.isFounder
+                ? 'CỤ TỔ'
+                : member.vai_tro === 'vo_dau'
+                  ? roleTheme.roleTag
+                  : card.mergedDaughters?.length
+                    ? `Thứ ${member.thu_tu}–${card.mergedDaughters[card.mergedDaughters.length - 1].thu_tu}`
+                    : `Thứ ${member.thu_tu}`}
+            </span>
+            {/* Bố nhiều vợ: con của bà nào (số khớp số trước tên bà ở thẻ bố). */}
+            {soMe.has(member.id) && (
+              <span className="inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap">
+                <SoTron so={soMe.get(member.id)!} title={`Con ${tenBa(soMe.get(member.id)!)}`} tone="onDark" />
+                con {tenBa(soMe.get(member.id)!)}
+              </span>
+            )}
           </span>
           <div className="flex items-center gap-1 shrink-0">
             {/* Ngày giỗ KHÔNG hiện trên thanh tiêu đề nữa — chuẩn hóa như dòng vợ
@@ -1548,6 +1567,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
             const wifeWarning =
               warningMemberIds.has(wife.id) || hasOcrWarningText(wife.ghi_chu);
             const compactWife = editableMode && card.wives.length >= 3;
+            const wifeSo = soVo.get(wife.id);
             return (
               <div
                 key={wife.id}
@@ -1578,6 +1598,10 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                 )}
                 <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1">
+                  {/* Ông nhiều vợ: số thứ tự vợ trước tên (con mang cùng số). */}
+                  {wifeSo !== undefined && (
+                    <SoTron so={wifeSo} title={`Vợ thứ ${wifeSo} (${tenBa(wifeSo)})`} />
+                  )}
                   <div
                     className="font-display font-bold leading-[1.45] whitespace-nowrap pt-px overflow-x-clip text-ellipsis text-stone-900 flex-1 min-w-0"
                     style={{
@@ -1585,6 +1609,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                         wife.ho_ten,
                         CARD_WIDTH -
                           24 -
+                          (wifeSo !== undefined ? 20 : 0) -
                           (avatarUrls?.get(wife.id) ? AVATAR_WIFE_PX + 6 : 0) -
                           (wife.trang_thai === 'da_mat' && wife.ngay_gio_am ? 58 : 0),
                         11,

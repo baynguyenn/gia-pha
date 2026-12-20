@@ -67,6 +67,38 @@ export function SymbolBadges({ symbols }: { symbols: PersonSymbols }) {
   );
 }
 
+/**
+ * Số tròn ①②③ của một ông nhiều vợ (utils/nhieuVo.ts): ở dòng tên vợ là thứ
+ * tự vợ; ở thanh trên thẻ người con là số của mẹ. `tone="onDark"` cho thanh
+ * màu sẫm (chữ trắng).
+ */
+export function SoTron({
+  so,
+  title,
+  tone = 'light',
+  size = 'sm',
+}: {
+  so: number;
+  title: string;
+  tone?: 'light' | 'onDark';
+  /** sm: trên thẻ cây; md: trong bảng chi tiết (chữ to hơn). */
+  size?: 'sm' | 'md';
+}) {
+  const cls =
+    size === 'md' ? `h-6 text-sm ${so > 9 ? 'min-w-6 px-1' : 'w-6'}` : `h-4 text-[10px] ${so > 9 ? 'min-w-4 px-0.5' : 'w-4'}`;
+  return (
+    <span
+      title={title}
+      aria-label={title}
+      className={`inline-flex items-center justify-center shrink-0 rounded-full border font-bold leading-none tabular-nums ${cls} ${
+        tone === 'onDark' ? 'border-white/80 text-white' : 'border-stone-600 text-stone-800 bg-white'
+      }`}
+    >
+      {so}
+    </span>
+  );
+}
+
 /** Bảng chú giải ký hiệu — đặt ở đầu cây (khi mở rộng phần đầu) và đầu bản in. */
 // Màu ký hiệu trên nền sáng (bảng "Hướng dẫn hiển thị" trên điện thoại):
 // màu gốc dành cho nền đỏ sẫm của đầu trang, đặt lên nền trắng thì quá nhạt.
@@ -88,7 +120,7 @@ export function SymbolLegend({ tone = 'dark' }: { tone?: 'dark' | 'light' }) {
       {SYMBOL_LEGEND.map((item) => (
         <span key={item.label} className="inline-flex items-center gap-1">
           <span
-            className={`inline-flex items-center justify-center w-4 h-4 rounded border font-bold text-[10px] ${
+            className={`inline-flex items-center justify-center w-4 h-4 ${item.round ? 'rounded-full' : 'rounded'} border font-bold text-[10px] ${
               light ? 'border-amber-300 bg-amber-50' : 'border-amber-300/60 bg-white/10'
             } ${(light && item.cls ? LIGHT_SYMBOL_CLS[item.cls] : undefined) ?? item.cls ?? ''}`}
           >

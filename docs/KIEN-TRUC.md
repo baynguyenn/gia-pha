@@ -203,6 +203,16 @@ tình trạng, ngày mất, ngày giỗ và ô nguồn; người sửa vẫn b�
 dòng "Chương …" in đậm. Không có Supabase (bản chạy thử) thì lưu ở
 `localStorage`.
 
+**Ông nhiều vợ** (`src/utils/nhieuVo.ts`): `soNhieuVo(members)` trả số ①②③
+của từng bà (chỉ khi chồng có từ 2 vợ; dùng `thu_tu` nếu mọi bà có thứ tự > 0
+không trùng, không thì đếm 1, 2… theo thứ tự xếp trên cây) và số của mẹ từng
+người con (bố từ 2 vợ, `id_me` là một trong các bà). Cây (`OrgChartCanvas`:
+số trước tên bà, "② con bà hai" trên thanh thẻ con), bảng chi tiết và Sách
+gia phả dùng chung. Bản in poster 120×240 cm chưa ghi số. Con trưởng
+(`computeEldestSonIds`) xếp con trai theo hạng mẹ (`hangMe`: vợ cả 0, bà hai
+1…; chưa ghi mẹ hoặc mẹ không phải vợ của bố thì 0) rồi `thu_tu`; đích tôn
+tính theo con trưởng đó.
+
 **Kiểm tra trước khi cưới** (`src/utils/honNhan.ts`,
 `src/components/HonNhanModal.tsx`, nút **Trước khi cưới** nhóm "Tra cứu"):
 tính hết ở trình duyệt từ danh sách người đã tải, không gọi máy chủ.
