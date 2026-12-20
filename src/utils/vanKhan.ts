@@ -475,11 +475,35 @@ function yearOf(text: string): number | null {
 }
 
 /**
+ * Năm âm lịch của ngày mất. Ghi đủ ngày (d/m/yyyy hoặc yyyy-mm-dd) thì đổi
+ * sang âm lịch: mất từ 1/1 dương đến trước Tết là năm âm trước. Chỉ ghi năm
+ * thì dùng năm đó.
+ */
+function lunarDeathYear(text: string): number | null {
+  const raw = String(text ?? '').trim();
+  let d: number | undefined;
+  let m: number | undefined;
+  let y: number | undefined;
+  const dmy = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(raw);
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(raw);
+  if (dmy) [d, m, y] = [Number(dmy[1]), Number(dmy[2]), Number(dmy[3])];
+  else if (iso) [y, m, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+  if (d && m && y && m <= 12 && d <= 31) {
+    const date = new Date(y, m - 1, d);
+    if (date.getDate() === d && date.getMonth() === m - 1) {
+      const am = solarToLunar(d, m, y);
+      if (am.year > 0) return am.year;
+    }
+  }
+  return yearOf(raw);
+}
+
+/**
  * Gợi ý bài khấn theo năm mất: giỗ năm âm thứ nhất → giỗ đầu, thứ hai →
  * giỗ hết, còn lại → giỗ thường. Không rõ năm mất thì giỗ thường.
  */
 export function goiYMauGio(member: Pick<Member, 'ngay_mat'>, gioDate: Date): VanKhanId {
-  const deathYear = yearOf(member.ngay_mat);
+  const deathYear = lunarDeathYear(member.ngay_mat);
   if (!deathYear) return 'gio-thuong';
   const diff = lunarOf(gioDate).year - deathYear;
   if (diff === 1) return 'gio-dau';

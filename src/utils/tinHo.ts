@@ -154,8 +154,10 @@ const reviewerOf = (n: Pick<FamilyNews, 'member_id' | 'dang_boi_member'>, v: New
     ((n.member_id !== '' && v.branchIds.has(n.member_id)) ||
       (n.dang_boi_member !== '' && v.branchIds.has(n.dang_boi_member))));
 
+// Không tự duyệt tin mình gửi (trừ Admin) — giống approve_family_news.
 export const canReviewNews = (n: FamilyNews, v: NewsViewer): boolean =>
-  !v.isShared && n.trang_thai === 'cho_duyet' && reviewerOf(n, v);
+  !v.isShared && n.trang_thai === 'cho_duyet' && reviewerOf(n, v)
+  && (v.role === 'admin' || v.uid === '' || n.dang_boi_uid !== v.uid);
 
 export const canManageNews = (n: FamilyNews, v: NewsViewer): boolean => {
   if (v.isShared || v.role === 'guest') return false;
@@ -307,6 +309,7 @@ export function newsErrorMessage(raw: string): string {
     [/khong thuoc chi/i, 'Người này không thuộc chi của bạn.'],
     [/da duoc duyet/i, 'Tin này đã được duyệt rồi.'],
     [/khong duoc duyet tin/i, 'Bạn không được duyệt tin này.'],
+    [/Khong tu duyet tin minh gui/i, 'Bạn không tự duyệt tin mình gửi. Tin chờ trưởng chi của người đó hoặc Admin duyệt.'],
     [/Khong co tin nay/i, 'Tin này không còn (có thể đã bị xóa).'],
     [/khong duoc xoa tin/i, 'Bạn không được xóa tin này.'],
   ];

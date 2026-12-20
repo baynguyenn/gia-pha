@@ -481,15 +481,25 @@ function StoryForm({
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
-  const previewUrl = audioBlob ? URL.createObjectURL(audioBlob) : '';
+  // Một đường dẫn nghe thử cho mỗi bản ghi (tạo trong effect, thu hồi khi đổi
+  // bản ghi hay đóng hộp). Trước đây tạo lại mỗi lần vẽ nên gõ chữ là bản
+  // nghe thử chạy lại từ đầu và rò bộ nhớ.
+  const [previewUrl, setPreviewUrl] = useState('');
+  useEffect(() => {
+    if (!audioBlob) {
+      setPreviewUrl('');
+      return;
+    }
+    const url = URL.createObjectURL(audioBlob);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [audioBlob]);
 
   useEffect(
     () => () => {
       if (timerRef.current) window.clearInterval(timerRef.current);
       recorderRef.current?.stream.getTracks().forEach((t) => t.stop());
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
 

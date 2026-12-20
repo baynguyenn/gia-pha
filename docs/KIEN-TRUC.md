@@ -33,7 +33,7 @@ thử**: dữ liệu chỉ lưu trong trình duyệt, không có Quỹ họ.
 | `member_graves` | Mộ phần: nơi an táng, vị trí (tọa độ hoặc đường dẫn Google Maps), ghi chú, mảng `anh` (tối đa 6 đường dẫn `<mã người>/mo-…` trong kho). Mọi người đã duyệt đọc; ghi chữ qua `save_member_grave()`, ghi ảnh qua `set_grave_photos()` (Admin, trưởng chi trong chi), mỗi ô đổi ghi một dòng `member_changes` (`mo_noi_an_tang`, `mo_vi_tri`, `mo_ghi_chu`, `mo_anh` dạng "N ảnh"). Mộ chỉ xóa dòng khi cả ba ô chữ trống và không còn ảnh |
 | `family_history` | Bài "Lịch sử dòng họ": mỗi lần lưu thêm một dòng (dòng mới nhất là bản đang dùng, giữ 30 bản). Không cấp quyền bảng: đọc qua `family_history()` (mọi người đã duyệt), Admin ghi qua `save_family_history()` (tối đa 30.000 ký tự) và xem bản cũ qua `family_history_versions()` |
 | `family_events`, `event_photos` | Sự kiện & Album: sự kiện (loại, tên, ngày hoặc năm, nơi, mô tả, `nguoi_moi_mam` 2–20 người một mâm, mặc định 6; loại `tu_lieu` là album Tư liệu dòng họ, không cần năm) và ảnh của sự kiện (đường dẫn ảnh lớn, ảnh nhỏ, chú thích, mảng `nguoi_trong_anh` là mã người trên cây, `trang_thai` `da_duyet` hoặc `cho_duyet`). Chỉ cấp quyền đọc; ghi qua các hàm ở mục 6 |
-| `family_news` | Tin hiếu hỷ: loại (`hieu`, `cuoi`, `sinh`, `do_dat`, `khac`), tiêu đề, nội dung, người trên cây, ngày, thời gian, địa điểm, `trang_thai` `da_duyet` hoặc `cho_duyet`, người đăng (tên, mã tài khoản, mã người trên cây), người duyệt. Chỉ cấp quyền đọc (RLS `fn_read`: tin đã duyệt cho mọi người đã duyệt; tin chờ cho Admin, người gửi, trưởng chi khi người được nói tới hoặc người gửi thuộc chi); ghi qua `save_family_news()`, `approve_family_news()`, `delete_family_news()` |
+| `family_news` | Tin hiếu hỷ: loại (`hieu`, `cuoi`, `sinh`, `do_dat`, `khac`), tiêu đề, nội dung, người trên cây, ngày, thời gian, địa điểm, `trang_thai` `da_duyet` hoặc `cho_duyet`, người đăng (tên, mã tài khoản, mã người trên cây), người duyệt. Chỉ cấp quyền đọc (RLS `fn_read`: tin đã duyệt cho mọi người đã duyệt; tin chờ cho Admin, người gửi, trưởng chi khi người được nói tới hoặc người gửi thuộc chi); ghi qua `save_family_news()`, `approve_family_news()` (trưởng chi không tự duyệt tin mình gửi), `delete_family_news()` |
 | `event_rsvp`, `event_tasks` | Chuẩn bị sự kiện: mỗi dòng báo số người (tên nhà, người lớn, trẻ em 0–500, ghi chú; `user_id` có giá trị khi tự báo, mỗi tài khoản một dòng mỗi sự kiện; `null` khi Admin, trưởng chi ghi hộ) và việc cần làm (thứ tự, việc, người phụ trách, ghi chú, đã xong). Mọi người đã duyệt đọc; ghi qua các hàm mục 5.14 |
 | `clan_rules` | Tộc ước: mỗi lần lưu thêm một dòng (nội dung tối đa 20.000 ký tự, dòng "thông qua" 300 ký tự, giữ 30 bản). Bật RLS, không cấp quyền bảng: đọc qua `clan_rules()` (mọi người đã duyệt), Admin ghi qua `save_clan_rules()`, xem bản cũ qua `clan_rules_versions()` |
 | `memorial_incense` | Thắp hương tưởng niệm: mỗi nén một dòng (người đã mất, ngày theo giờ Việt Nam, lời tưởng nhớ tối đa 200 ký tự, người thắp), khóa `(member_id, boi_uid, ngay)` = mỗi tài khoản một nén cho mỗi người mỗi ngày. Bật RLS, không cấp quyền bảng: đọc qua `memorial_incense()` (mọi người đã duyệt: tổng số nén, số nén hôm nay, 30 lời mới nhất, cờ xóa được), ghi qua `light_incense()`, `clear_incense_message()` |
@@ -58,7 +58,9 @@ thử**: dữ liệu chỉ lưu trong trình duyệt, không có Quỹ họ.
   Thành viên và chỉ khóa được Thành viên trong chi. Luôn phải còn ít nhất một
   Admin đang hoạt động.
 - Họ tên chỉ tự sửa được khi đang chờ duyệt (`update_my_intro`); đã duyệt rồi
-  thì không tự đổi, để tránh mạo danh trong nhật ký.
+  thì không tự đổi, để tránh mạo danh trong nhật ký. Tên ghi vào nhật ký, tin,
+  sự kiện lấy theo tài khoản (`my_display_name()`); tài khoản chưa có họ tên
+  thì ghi "Admin", "Trưởng chi" hoặc "Thành viên", không ghi email.
 - `bootstrap_admin(email)` chỉ chạy được từ SQL Editor hoặc bằng khóa service,
   dùng để tạo Admin đầu tiên.
 
@@ -82,16 +84,30 @@ trò thì giao diện đổi theo ngay, không cần tải lại trang.
   `confirm_member`, `set_child_mother` và ghi thẳng bảng.
   - Admin: tự do.
   - Trưởng chi: chỉ người trong chi; quan hệ mới phải trỏ vào người trong chi;
-    không xóa người, không tách người khỏi cây (bỏ trống ô bố).
-  - Thành viên: không ghi thẳng, mọi thay đổi phải gửi đề xuất; riêng các cột
-    xác nhận thông tin thì được ghi.
-- `members_delete_guard` chặn xóa người khi còn người khác trỏ tới.
+    không xóa người, không tách người khỏi cây (bỏ trống ô bố). Sửa trực tiếp
+    thì cột xác nhận chỉ được giữ nguyên hoặc bỏ tích; chữ "ai xác nhận" do
+    máy chủ ghi; người mới trưởng chi thêm luôn bắt đầu "chưa xác nhận".
+  - Thành viên: không ghi thẳng, mọi thay đổi phải gửi đề xuất.
+  - Bấm "Thông tin đúng" (Thành viên, trưởng chi, với bất kỳ ai trên cây) chỉ
+    đi qua `confirm_member()`: hàm đặt cờ `gia_pha.xac_nhan_rpc` cho đúng lệnh
+    ghi của nó, cổng chỉ cho lối tắt "chỉ đổi cột xác nhận" khi có cờ này.
+    Không có cờ thì `save_members` cho người ngoài chi bị chặn như mọi lần sửa
+    khác (trước đây gửi kèm số điện thoại đoán thử là dò được số thật).
+- `members_delete_guard` chặn xóa người khi còn người khác trỏ tới. Xóa được
+  thì dọn ảnh, bài kể, mộ phần, lượt xác nhận của người đó và bỏ gắn tin họ,
+  vì app cấp lại mã còn trống cho người thêm sau.
+- **Lượt xác nhận** (`member_confirmations`): trigger
+  `member_confirmations_guard` đặt tài khoản ghi (`created_by`) và giờ ghi,
+  giới hạn độ dài, chỉ nhận người có trên cây, mỗi tài khoản tối đa 200 lượt
+  một ngày.
 - **Nhật ký**: trigger `members_log_change` ghi từng ô đổi vào
   `member_changes`, kèm tài khoản thật (`actor_user_id`) bên cạnh tên hiển
   thị. Admin khôi phục từng giá trị từ màn Lịch sử thay đổi.
 - **Đề xuất**: trigger `pending_requests_guard` ép người gửi là tài khoản đang
   đăng nhập, trạng thái ban đầu `PENDING` và chỉ cho đổi sang `APPROVED` hoặc
-  `REJECTED`; mỗi tài khoản tối đa 300 đề xuất đang chờ.
+  `REJECTED`; mỗi tài khoản (trừ Admin) tối đa 300 đề xuất đang chờ. Thời
+  điểm `ts` lấy theo giờ máy chủ, tăng dần theo từng người được đề xuất
+  (`approve_request` xử lý đề xuất sửa cùng một người theo `ts`).
 - **Duyệt**: `approve_request(id, rows)` ghi người và đổi trạng thái đề xuất
   trong cùng một giao dịch. Ô nào trên hồ sơ đã đổi sau lúc gửi đề xuất thì
   màn duyệt bắt chọn giữ giá trị hiện tại hay dùng giá trị đề xuất.
@@ -113,7 +129,8 @@ trò thì giao diện đổi theo ngay, không cần tải lại trang.
 
 Kho `gia-pha-media` riêng tư, mỗi tệp tối đa 25 MB, nhận ảnh, âm thanh, video
 `webm` và `mp4`. Tài khoản đã duyệt được đọc; Admin tải lên mọi nơi; Thành
-viên (trừ tài khoản dùng chung) chỉ tải vào thư mục `avatars/`. Ảnh được nén ở
+viên (trừ tài khoản dùng chung) chỉ tải ảnh đại diện vào
+`avatars/<mã người có trên cây>/<tên tệp>` (`member_id_exists()`). Ảnh được nén ở
 trình duyệt trước khi tải lên: ảnh đại diện 512 px, ảnh tư liệu 1600 px
 (`src/utils/media.ts`).
 
@@ -380,8 +397,10 @@ nhập Admin giữa chừng thì trang đầu tự đóng.
 `101_quy_ho.sql`) trả một số dạng năm tháng ngày; ai cũng gọi được, kể cả
 chưa đăng nhập. `src/schemaVersion.ts` ghi số mà bản code cần. Khi Admin mở
 app, `AdminSystemBanner` so hai bên và hiện dải đỏ nếu database cũ hơn (hoặc
-`quy_schema_version()` mất quyền gọi vì chạy lại `schema.sql` mà chưa chạy
-tiếp 101). `scripts/trien-khai.mjs` cũng so trước khi đưa code lên. Sửa một
+không gọi được `quy_schema_version()`, như khi chưa chạy 101). `schema.sql`
+thu quyền gọi mọi hàm rồi cấp lại từng hàm nhưng chừa các hàm `quy_*`, nên
+chạy lại riêng `schema.sql` không làm Quỹ họ mất quyền gọi.
+`scripts/trien-khai.mjs` cũng so trước khi đưa code lên. Sửa một
 trong hai tệp SQL thì tăng số ở tệp đó và ở `src/schemaVersion.ts`; test
 `test-mo-phan-va-phien-ban-db.mjs` kiểm hai nơi khớp nhau.
 
