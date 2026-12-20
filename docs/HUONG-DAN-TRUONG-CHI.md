@@ -43,10 +43,10 @@ Nếu chưa được cấp sẵn:
 
 ## 3. Duyệt người xin vào
 
-Khi con cháu đăng nhập lần đầu, nút **Tài khoản** trên thanh đỏ hiện số người
-đang chờ.
+Khi con cháu đăng nhập lần đầu, nút **Quản trị** trên thanh đỏ hiện số đỏ:
+số người đang chờ.
 
-1. Bấm **Tài khoản** → thẻ **Chờ duyệt**.
+1. Bấm **Quản trị** → **Tài khoản** → thẻ **Chờ duyệt**.
 2. Đọc lời giới thiệu. Chưa chắc thì gọi số điện thoại người đó để lại.
 3. Ô **Gắn với người trên cây**: gõ tên (không cần dấu), chọn đúng người. Mỗi
    dòng ghi đời và tên bố để phân biệt người trùng tên. Bạn chỉ chọn được
@@ -62,10 +62,10 @@ Muốn chặn một con cháu trong chi (ví dụ máy bị mất): thẻ **Đan
 
 ## 4. Duyệt đề xuất
 
-Con cháu sửa thông tin bằng cách gửi đề xuất. Nút **Duyệt** trên thanh đỏ hiện
-số đề xuất đang chờ trong chi của bạn.
+Con cháu sửa thông tin bằng cách gửi đề xuất. Nút **Quản trị** trên thanh đỏ
+hiện số đỏ khi có đề xuất đang chờ trong chi của bạn.
 
-1. Bấm **Duyệt**. Mỗi đề xuất ghi người gửi, ghi chú nguồn tin, và từng ô
+1. Bấm **Quản trị** → **Duyệt đề xuất**. Mỗi đề xuất ghi người gửi, ghi chú nguồn tin, và từng ô
    thay đổi: lúc gửi đang ghi gì → đề xuất đổi thành gì. Đề xuất gửi từ
    **tài khoản dùng chung** thì họ tên do người gửi tự gõ, nên hỏi lại khi
    thông tin quan trọng.

@@ -131,4 +131,4 @@ Mỗi khi `supabase/schema.sql` hoặc `supabase/migrations/101_quy_ho.sql` có
 thay đổi, dán lại toàn bộ tệp đó vào SQL Editor và bấm Run (đổi `schema.sql`
 thì chạy lại cả 101 sau nó). Làm việc này **trước** khi đưa code mới lên
 Vercel. Hai tệp chạy lại bao nhiêu lần cũng được và không xóa dữ liệu, kể cả
-sổ quỹ. Nên xuất một bản sao lưu trước (**Sao lưu** trong app) cho yên tâm.
+sổ quỹ. Nên xuất một bản sao lưu trước (**Quản trị → Sao lưu và nhập dữ liệu** trong app) cho yên tâm.

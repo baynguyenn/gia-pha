@@ -11,9 +11,12 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
 
 **Xem và tra cứu**
 
-- Cây gia phả theo đời. Mặc định mở Đời 1–4; có nút Mở hết, Thu gọn, thu từng
-  nhánh, xem riêng một nhánh, phóng to, thu nhỏ, về Cụ Tổ. Nút **Chữ to** cho
-  người lớn tuổi.
+- Cây gia phả theo đời. Mặc định hiện đủ mọi đời; có nút Mở hết, Thu gọn, thu
+  từng nhánh, xem riêng một nhánh, phóng to, thu nhỏ, về Cụ Tổ. Nút **Chữ to**
+  cho người lớn tuổi.
+- Nút **Tùy chọn** cạnh "Mở hết / Thu gọn": tự chọn hiện từ đời nào đến đời nào
+  (ẩn các đời phía trên, mỗi nhóm có nhãn "Con của …"), chọn nhánh nào mở nhánh
+  nào thu. Cách mở/thu cây được nhớ trên máy, lần sau mở lại vẫn giữ nguyên.
 - Tìm người không cần gõ dấu, tìm được cả theo tên khác (tên húy, tên tự, tên
   thường gọi). Bộ **Lọc** theo đời, còn sống hay đã mất, học vị, danh hiệu và
   "cần kiểm tra lại".
@@ -47,9 +50,9 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
 **Đóng góp và duyệt**
 
 - Thành viên gửi **Đề xuất** sửa thông tin, thêm con, thêm vợ. Admin hoặc
-  trưởng chi xem ở mục **Duyệt**.
+  trưởng chi xem ở **Quản trị → Duyệt đề xuất**.
 - Admin và trưởng chi (trong chi mình) sửa trực tiếp. Admin có tab **Sửa &
-  Nối nhánh** để sửa nhiều dòng một lượt, có hoàn tác và **Kiểm tra dữ liệu**
+  Nối** để sửa nhiều dòng một lượt, có hoàn tác và **Kiểm tra dữ liệu**
   tự động.
 - **Lịch sử thay đổi** ghi ai sửa, lúc nào, giá trị cũ và mới; Admin khôi phục
   được từng giá trị.
@@ -283,7 +286,7 @@ Lịch chạy tự động khai báo trong `vercel.json`:
 | Đường dẫn | Giờ | Việc |
 |---|---|---|
 | `/api/keep-alive` | 07:00 giờ Việt Nam | Đọc một dòng để Supabase gói Free không tự tạm dừng sau 7 ngày không có truy cập |
-| `/api/remind-gio` | 08:00 giờ Việt Nam | Gửi email nhắc giỗ (cần `RESEND_API_KEY`, `CRON_SECRET` và địa chỉ nhận do Admin đặt trong **Duyệt → Cài đặt**) |
+| `/api/remind-gio` | 08:00 giờ Việt Nam | Gửi email nhắc giỗ (cần `RESEND_API_KEY`, `CRON_SECRET` và địa chỉ nhận do Admin đặt trong **Quản trị → Duyệt đề xuất → Cài đặt**) |
 
 `vercel.json` cũng đặt các header bảo mật (Content-Security-Policy…) và chuyển
 mọi đường dẫn không thuộc `/api/` về `index.html`.
@@ -305,7 +308,8 @@ mọi đường dẫn không thuộc `/api/` về `index.html`.
     ảnh (`--khoi-phuc`) ở [docs/TRIEN-KHAI.md](docs/TRIEN-KHAI.md), mục G.
 - Admin nên tải hai bản sao lưu về Drive hoặc OneDrive mỗi tháng, vì GitHub
   tự xóa sau 90 ngày (database) và 14 ngày (ảnh).
-- Trong app, Admin vào **Sao lưu** để xuất JSON hoặc CSV bất cứ lúc nào
+- Trong app, Admin vào **Quản trị → Sao lưu và nhập dữ liệu** để xuất JSON
+  hoặc CSV bất cứ lúc nào
   (không gồm ảnh).
 
 ## Dữ liệu CSV
@@ -321,10 +325,11 @@ id_me, ten_khac
 
 - `ten_khac` ghi tên húy, tên tự, tên thường gọi (ví dụ `húy Tý; tự Bình`), bỏ
   trống được. Tệp 23 cột chưa có cột này vẫn nhập được.
-- Kiểm tra bằng `npm run validate -- <tệp.csv>`, rồi nhập ở **Sao lưu → Nhập
-  từ tệp CSV**; app hiện màn so sánh để chọn từng thay đổi trước khi lưu.
+- Kiểm tra bằng `npm run validate -- <tệp.csv>`, rồi nhập ở **Quản trị → Sao lưu
+  và nhập dữ liệu → Nhập từ tệp CSV**; app hiện màn so sánh để chọn từng thay đổi trước khi lưu.
 - `data/gia-pha-mau.csv` là họ giả "Mẫu" (44 người, 9 đời) dùng cho kiểm thử
-  và chạy thử. Admin nạp được ở **Sao lưu → Nạp dữ liệu mẫu để xem thử**;
+  và chạy thử. Admin nạp được ở **Quản trị → Sao lưu và nhập dữ liệu → Nạp dữ
+  liệu mẫu để xem thử**;
   không nạp khi đã có dữ liệu thật.
 - Git bỏ qua mọi tệp khác trong `data/`, nên có thể để tệp dữ liệu thật ở đó
   trên máy mà không lo bị commit.
