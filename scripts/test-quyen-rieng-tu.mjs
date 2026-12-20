@@ -152,6 +152,21 @@ x = await as(SH, `select * from public.confirm_member('A1', 'da_xac_nhan', 'Thà
 ok(x.e && /dung chung/.test(x.e), 'dung chung: khong bam xac nhan duoc');
 x = await as(SH, `insert into public.member_confirmations (member_id, by_name, verdict) values ('A1', 'X', 'dung')`);
 ok(!!x.e, 'dung chung: khong ghi luot xac nhan');
+// Lượt xác nhận: máy chủ đặt người ghi, giờ ghi; giới hạn độ dài, người phải có trên cây.
+x = await as(MEM, `insert into public.member_confirmations (member_id, by_name, relation, verdict, note, created_at)
+  values ('A1', '  Bác   Hai ', 'Chú', 'dung', '', '2000-01-01') returning by_name, created_by, created_at`);
+ok(!x.e && x.rows[0].by_name === 'Bác Hai' && x.rows[0].created_by === U.MEM
+  && new Date(x.rows[0].created_at).getFullYear() > 2020, 'luot xac nhan: may chu dat nguoi ghi, gio ghi ' + (x.e || JSON.stringify(x.rows)));
+x = await as(MEM, `insert into public.member_confirmations (member_id, by_name, verdict) values ('KHONG_CO', 'X', 'dung')`);
+ok(x.e && /Khong co nguoi nay/.test(x.e), 'luot xac nhan: nguoi khong co tren cay bi chan');
+x = await as(MEM, `insert into public.member_confirmations (member_id, by_name, verdict, note) values ('A1', 'X', 'dung', repeat('x', 1001))`);
+ok(x.e && /qua dai/.test(x.e), 'luot xac nhan: ghi chu qua dai bi chan');
+x = await as(MEM, `insert into public.member_confirmations (member_id, by_name, verdict) values ('A1', '   ', 'dung')`);
+ok(x.e && /Thieu ten/.test(x.e), 'luot xac nhan: thieu ten bi chan');
+x = await as(MEM, `insert into public.member_confirmations (member_id, by_name, verdict)
+  select 'A1', 'Người ' || g, 'dung' from generate_series(1, 200) g`);
+ok(x.e && /qua nhieu luot/.test(x.e), 'luot xac nhan: moi tai khoan toi da 200 luot / ngay ' + (x.e || 'lot'));
+await sys(`delete from public.member_confirmations`);
 x = await save(SH, rowOf('A1', { ho_ten: 'PHÁ' }));
 ok(x.e && /Chi Admin/.test(x.e), 'dung chung: khong goi duoc save_members');
 x = await as(SH, `update public.members set ho_ten = 'PHÁ' where id = 'A1' returning id`);
@@ -179,7 +194,20 @@ x = await as(MEM, `insert into public.pending_requests (req_id, ts, target_id, t
   values ('BIG', 1, 'A1', 'CAP_NHAT_MOI', repeat('x', 2001), '', '{}')`);
 ok(x.e && /qua dai/.test(x.e), 'de xuat qua dai bi chan');
 
+// Thành viên thường cũng tối đa 300 đề xuất đang chờ; ts do máy gửi đặt bị thay.
+x = await as(OTH, `insert into public.pending_requests (req_id, ts, target_id, type, changes)
+  select 'NHOI' || g, -g, 'A1', 'CAP_NHAT_MOI', '{}'::jsonb from generate_series(1, 301) g`);
+ok(x.e && /Hang cho de xuat da day/.test(x.e), 'thanh vien thuong: toi da 300 de xuat dang cho ' + (x.e || 'lot'));
+x = await as(OTH, `insert into public.pending_requests (req_id, ts, target_id, type, changes) values ('AM', -1, 'A_V', 'CAP_NHAT_MOI', '{}')`);
+ok(!x.e && (await sys(`select ts from public.pending_requests where req_id = 'AM'`)).rows[0].ts > 1e12,
+  'ts am do may gui dat bi thay bang gio may chu ' + (x.e || ''));
+await sys(`delete from public.pending_requests where req_id = 'AM'`);
+
 // Tắt: khóa hẳn, mất quyền ngay; bật lại thì dùng tiếp.
+x = await as(ADM, `select public.set_account_shared($1, false)`, [U.TCA]);
+acc = (await sys(`select status from public.accounts where user_id = $1`, [U.TCA])).rows[0];
+ok(x.e && /khong phai tai khoan dung chung/.test(x.e) && acc.status === 'hoat_dong',
+  'tat dung chung voi tai khoan thuong: bao loi, khong khoa nham ' + (x.e || acc.status));
 x = await as(ADM, `select public.set_account_shared($1, false)`, [U.SH]);
 acc = (await sys(`select dung_chung, status from public.accounts where user_id = $1`, [U.SH])).rows[0];
 ok(!x.e && !acc.dung_chung && acc.status === 'khoa', 'tat tai khoan dung chung -> khoa');
@@ -207,6 +235,9 @@ await as(MEM, `insert into public.pending_requests (req_id, ts, target_id, type,
   ('R12', 12, 'A1', 'CAP_NHAT_MOI', '', '', '{"hoc_ham":{"old":"","new":"PGS"}}')`);
 await as(OTH, `insert into public.pending_requests (req_id, ts, target_id, type, note, by, changes) values
   ('R13', 13, 'B1', 'CAP_NHAT_MOI', '', '', '{"hoc_vi":{"old":"","new":"Cử nhân"}}')`);
+// ts do máy chủ đặt (máy gửi ghi 11, 12): vẫn tăng theo thứ tự gửi, kể cả gửi một lệnh.
+x = await sys(`select req_id, ts from public.pending_requests where req_id in ('R11', 'R12') order by req_id`);
+ok(x.rows[0].ts > 1e12 && x.rows[1].ts > x.rows[0].ts, 'ts de xuat theo gio may chu, tang dan: ' + JSON.stringify(x.rows));
 x = await approve(ADM, 'R12', [rowOf('A1', { hoc_ham: 'PGS' })]);
 ok(x.v?.ok === false && x.v.reason === 'earlier_pending', 'con de xuat gui truoc cho cung nguoi -> chua duyet cai sau');
 // Một dòng lệch version: không dòng nào được ghi, đề xuất vẫn chờ.
@@ -305,8 +336,22 @@ await sys(`delete from public.members where id = 'MOCOI'`);
 x = await as(ADM, `delete from public.members where id = 'A' returning id`);
 ok(x.e && /Con nguoi tro toi A/.test(x.e) && (await member('A')), 'khong xoa nguoi con con/vo tro toi');
 await as(ADM, `select public.set_account_role($1, 'truong_chi', '{A,B}')`, [U.TCA]);
+await db.exec(`reset role; select set_config('request.jwt.claims', '', false);
+  insert into public.member_media (member_id, kind, url) values ('B1', 'avatar', 'avatars/B1/a.jpg');
+  insert into public.member_stories (member_id, title) values ('B1', 'Chuyện cũ');
+  insert into public.member_graves (member_id, noi_an_tang) values ('B1', 'Nghĩa trang làng');
+  insert into public.member_confirmations (member_id, by_name, verdict) values ('B1', 'Bác Hai', 'dung');
+  insert into public.family_news (loai, tieu_de, member_id, trang_thai) values ('khac', 'Tin về B1', 'B1', 'da_duyet')`);
 x = await as(ADM, `delete from public.members where id in ('B', 'B1') returning id`);
 ok(!x.e && x.rows.length === 2, 'xoa ca nhanh trong mot lenh van duoc ' + (x.e || ''));
+x = await sys(`select (select count(*) from public.member_media where member_id = 'B1')
+     + (select count(*) from public.member_stories where member_id = 'B1')
+     + (select count(*) from public.member_graves where member_id = 'B1')
+     + (select count(*) from public.member_confirmations where member_id = 'B1') as n,
+  (select member_id from public.family_news where tieu_de = 'Tin về B1') as tin`);
+ok(Number(x.rows[0].n) === 0 && x.rows[0].tin === '',
+  'xoa nguoi -> don anh, bai ke, mo phan, luot xac nhan; tin bo gan nguoi (ma cap lai khong thua huong) ' + JSON.stringify(x.rows[0]));
+await sys(`delete from public.family_news where tieu_de = 'Tin về B1'`);
 acc = (await sys(`select member_id from public.accounts where user_id = $1`, [U.OTH])).rows[0];
 const roots = (await sys(`select branch_roots from public.accounts where user_id = $1`, [U.TCA])).rows[0].branch_roots;
 ok(acc.member_id === '' && JSON.stringify(roots) === '["A"]',
@@ -319,6 +364,10 @@ x = await as(MEM, `insert into storage.objects (bucket_id, name) values ('gia-ph
 ok(!!x.e, 'Thanh vien chi tai vao thu muc avatars/');
 x = await as(MEM, `insert into storage.objects (bucket_id, name) values ('gia-pha-media', 'avatars/A1/avatar-1.jpg')`);
 ok(!x.e, 'Thanh vien tai anh vao avatars/ ' + (x.e || ''));
+x = await as(MEM, `insert into storage.objects (bucket_id, name) values ('gia-pha-media', 'avatars/rac/1/x.mp4')`);
+ok(!!x.e, 'avatars/: khong tai vao thu muc long nhau');
+x = await as(MEM, `insert into storage.objects (bucket_id, name) values ('gia-pha-media', 'avatars/KHONG_CO/x.jpg')`);
+ok(!!x.e, 'avatars/: chi tai vao thu muc cua nguoi co tren cay');
 x = await as(MEM, `select public.set_member_avatar('A_V', 'avatars/A1/avatar-1.jpg', '')`);
 ok(x.e && /cua nguoi nay/.test(x.e), 'khong dung anh trong thu muc nguoi khac');
 x = await as(MEM, `select public.set_member_avatar('A1', 'avatars/A1/chua-tai.jpg', '')`);
@@ -373,6 +422,48 @@ ok(okRows === 1200, `luu 1.200 nguoi mot dot (${Date.now() - t0} ms): ${okRows} 
 x = await one(ADM, `select public.save_members($1::jsonb)`,
   [JSON.stringify([{ id: 'Z1', ho_ten: 'A', doi: 2, id_bo: 'T' }, { id: 'Z1', ho_ten: 'B', doi: 2, id_bo: 'T' }])]);
 ok(x.v?.every((r) => r.rule === 'R1'), 'trung ma trong cung dot ghi bi chan ca hai dong');
+
+// ---- 10b. Lối tắt "chỉ đổi cột xác nhận" chỉ mở qua confirm_member ----
+// Trước đây trưởng chi gọi save_members cho người ngoài chi, gửi kèm SĐT /
+// địa chỉ đoán thử: đoán trúng thì "chỉ đổi cột xác nhận" nên lọt qua, đoán
+// sai thì báo ngoài chi — dò được dữ liệu cá nhân, ghi được "Admin xác nhận" giả.
+// B, B1 đã xóa ở mục 5: dựng một chi khác (C) ngoài phạm vi trưởng chi A.
+await sys(`insert into public.members (id, ho_ten, vai_tro, gioi_tinh, doi, id_bo, so_dien_thoai, dia_chi) values
+  ('C', 'GỐC C', 'xuat_dinh', 'Nam', 2, 'T', '', ''), ('C1', 'C1', 'xuat_dinh', 'Nam', 3, 'C', '0903', 'Huế')`);
+{
+  const c1 = await member('C1');
+  const gia = { xac_nhan: 'da_xac_nhan', xac_nhan_boi: 'Admin xác nhận – Giả' };
+  const trung = await save(TCA, rowOf('C1', gia));
+  const sai = await save(TCA, rowOf('C1', { ...gia, so_dien_thoai: c1.so_dien_thoai + '9' }));
+  ok(trung.e && /Ngoai pham vi chi/.test(trung.e) && sai.e && /Ngoai pham vi chi/.test(sai.e),
+    'truong chi: doan trung hay sai SDT nguoi ngoai chi deu bi chan nhu nhau: ' + (trung.e || JSON.stringify(trung.v)));
+  ok((await member('C1')).xac_nhan_boi === c1.xac_nhan_boi, 'truong chi khong ghi duoc xac nhan gia cho nguoi ngoai chi');
+  x = await save(TCA, rowOf('A1', gia));
+  ok(x.e && /qua nut Thong tin dung/.test(x.e), 'truong chi khong tu ghi "Admin xac nhan" trong chi: ' + (x.e || ''));
+  x = await save(TCA, { id: 'A1x', ho_ten: 'A1X', vai_tro: 'xuat_dinh', gioi_tinh: 'Nam', doi: 4, id_bo: 'A1', ...gia });
+  ok(x.v?.[0]?.ok === true && (await member('A1x')).xac_nhan === 'chua' && (await member('A1x')).xac_nhan_boi === '',
+    'truong chi them nguoi moi: luon bat dau chua xac nhan ' + (x.e || JSON.stringify(x.v)));
+  await sys(`delete from public.members where id = 'A1x'`);
+  x = await save(TCA, rowOf('A1', { xac_nhan_boi: 'Admin xác nhận – Giả' }));
+  ok(!x.e && (await member('A1')).xac_nhan_boi !== 'Admin xác nhận – Giả',
+    'truong chi sua trong chi: chu "ai xac nhan" giu nguyen ' + (x.e || ''));
+  let v = (await member('C1')).version;
+  x = await as(TCA, `select * from public.confirm_member('C1', 'da_xac_nhan', '', ${v}, '', '')`);
+  ok(!x.e && x.rows.length === 1 && (await member('C1')).xac_nhan_boi === 'Thành viên xác nhận – Trưởng chi A',
+    'truong chi van bam "Thong tin dung" cho nguoi ngoai chi ' + (x.e || JSON.stringify((await member('C1')).xac_nhan_boi)));
+  v = (await member('A_V')).version;
+  x = await as(MEM, `select * from public.confirm_member('A_V', 'da_xac_nhan', '', ${v}, '', '')`);
+  ok(!x.e && x.rows.length === 1, 'Thanh vien van bam "Thong tin dung" ' + (x.e || ''));
+  // Cờ của confirm_member không dùng lại được, kể cả trong cùng giao dịch.
+  v = (await member('C1')).version;
+  const row = JSON.stringify([await rowOf('C1', { expected_version: v + 1, xac_nhan_boi: 'Admin xác nhận – Giả' })]);
+  x = await as(TCA, `do $$ begin
+    perform * from public.confirm_member('C1', 'da_xac_nhan', '', ${v}, '', '');
+    perform public.save_members('${row.replace(/'/g, "''")}'::jsonb);
+  end $$`);
+  ok(x.e && /Ngoai pham vi chi/.test(x.e) && (await member('C1')).xac_nhan_boi !== 'Admin xác nhận – Giả',
+    'co xac nhan khong dung lai duoc sau confirm_member: ' + (x.e || 'lot'));
+}
 
 // ---- 11. Chạy lại schema.sql trên database đang có dữ liệu ----
 await sys(`update public.members set id_me = '' where id = 'A1'`);

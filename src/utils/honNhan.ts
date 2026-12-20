@@ -217,7 +217,18 @@ interface ToChung {
   dB: number;
 }
 
-/** Tổ chung gần nhất: phạm vi đời nhỏ nhất, rồi tổng số bậc nhỏ nhất. */
+/** So hai khóa số theo thứ tự từng phần tử (âm: x đứng trước). */
+function soKhoa(x: number[], y: number[]): number {
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return 0;
+}
+
+/**
+ * Tổ chung gần nhất: trực hệ (một người là tổ tiên của người kia) luôn đứng
+ * trước, vì luật cấm trực hệ ở mọi khoảng cách, kể cả khi hai người còn có
+ * một đường họ gần hơn qua bên kia; rồi phạm vi đời nhỏ nhất, rồi tổng số bậc
+ * nhỏ nhất.
+ */
 function timToChung(ancA: Map<string, Buoc>, ancB: Map<string, Buoc>, ctx: NguCanh): ToChung | null {
   let best: ToChung | null = null;
   let bestKey: number[] = [];
@@ -225,8 +236,13 @@ function timToChung(ancA: Map<string, Buoc>, ancB: Map<string, Buoc>, ctx: NguCa
     const b = ancB.get(id);
     const m = ctx.byId.get(id);
     if (!b || !m) continue;
-    const key = [Math.max(a.depth, b.depth), a.depth + b.depth, m.vai_tro === 'vo_dau' ? 1 : 0];
-    if (!best || key[0] < bestKey[0] || (key[0] === bestKey[0] && (key[1] < bestKey[1] || (key[1] === bestKey[1] && key[2] < bestKey[2])))) {
+    const key = [
+      Math.min(a.depth, b.depth) === 0 ? 0 : 1,
+      Math.max(a.depth, b.depth),
+      a.depth + b.depth,
+      m.vai_tro === 'vo_dau' ? 1 : 0,
+    ];
+    if (!best || soKhoa(key, bestKey) < 0) {
       best = { tong: m, dA: a.depth, dB: b.depth };
       bestKey = key;
     }

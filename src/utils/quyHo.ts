@@ -982,7 +982,7 @@ export function htmlInDanhSach(
 </style>
 </head>
 <body>
-<div class="tools"><button type="button" onclick="window.print()">In trang này</button></div>
+<div class="tools"><button type="button" data-in-trang>In trang này</button></div>
 <h1>Họ ${e(opts.tenHo)} — ${e(dot.ten)}</h1>
 <h2>${e(tenChi)}${dot.ngay_le ? ` · Ngày lễ: ${e(dot.ngay_le)}` : ''}</h2>
 <div class="meta">
@@ -1116,7 +1116,7 @@ ${bc.bang_vang
 <style>${CSS_BAO_CAO}</style>
 </head>
 <body>
-<div class="tools"><button type="button" onclick="window.print()">In trang này</button></div>
+<div class="tools"><button type="button" data-in-trang>In trang này</button></div>
 <h1>Họ ${e(opts.tenHo)} — Báo cáo thu chi</h1>
 <h2>${e(dotLabel(dot))}${dot.trang_thai === 'da_chot' ? ' · Đã chốt sổ' : ` · Số liệu đến ${e(formatThoiDiem(inLuc.toISOString()))}`}</h2>
 <h3>Tổng hợp</h3>
@@ -1197,7 +1197,7 @@ export function htmlBangVang(
 </style>
 </head>
 <body>
-<div class="tools"><button type="button" onclick="window.print()">In trang này</button></div>
+<div class="tools"><button type="button" data-in-trang>In trang này</button></div>
 <h1>Bảng vàng công đức</h1>
 <h2>Họ ${e(opts.tenHo)} — ${e(dotLabel(dot))}</h2>
 <table>

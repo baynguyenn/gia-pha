@@ -76,7 +76,7 @@ function extForBlob(blob: Blob, fallback: string): string {
  * Tải 1 file (ảnh đã nén / audio) lên bucket riêng tư, trả về đường dẫn file.
  * Ảnh đại diện: `avatars/<memberId>/avatar-<timestamp>-<ngẫu nhiên>.<ext>`
  * — policy Storage chỉ cho Thành viên tải vào thư mục `avatars/`
- * ((storage.foldername(name))[1] = 'avatars'), nên avatar bắt buộc nằm
+ * (avatars/<mã người có trên cây>/<tên file>), nên avatar bắt buộc nằm
  * dưới tiền tố này. Ảnh tư liệu/audio (chỉ Admin tải):
  * `<memberId>/<kind>-<timestamp>-<ngẫu nhiên>.<ext>`.
  * Tên file kèm thời gian + ngẫu nhiên để không ghi đè file cũ.

@@ -381,6 +381,8 @@ git worktree add --detach ../gia-pha-deploy main
 cd ../gia-pha-deploy
 npx vercel link --yes --project gia-pha --scope baynguyenn
 rm -f .env.local && git checkout .gitignore   # vercel link tự tạo/sửa hai tệp này
+# Ghi commit đang đưa lên, để lần sau npm run trien-khai biết trang chạy bản nào
+printf '{"commit":"%s","ref":"thu-cong","luc":"%s"}\n' "$(git rev-parse HEAD)" "$(date -u +%FT%TZ)" > public/phien-ban.json
 npx vercel deploy --prod --scope baynguyenn
 cd -
 git worktree remove ../gia-pha-deploy
