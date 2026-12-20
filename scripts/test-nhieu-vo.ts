@@ -8,6 +8,8 @@
 import type { Member } from '../src/types/genealogy';
 import { computeEldestSonIds } from '../src/utils/genealogyRules';
 import { hangMe, soNhieuVo, tenBa, voTheoChong } from '../src/utils/nhieuVo';
+import { choCanChoSo, drawPosterSoTron, soTronCuaDong } from '../src/utils/posterDraw';
+import type { PosterTextLine } from '../src/utils/posterLayout';
 
 let pass = 0;
 let fail = 0;
@@ -139,6 +141,75 @@ const G = mk('G', 'con_gai', { doi: 2 });
 const G_c1 = mk('G_c1', 'xuat_dinh', { doi: 3, id_bo: 'G', id_me: 'G', thu_tu: 2 });
 const G_c2 = mk('G_c2', 'xuat_dinh', { doi: 3, id_bo: 'G', id_me: 'G', thu_tu: 1 });
 check('nối theo mẹ: theo thứ tự con', computeEldestSonIds([G, G_c1, G_c2]).eldestSonIds.has('G_c2'), true);
+
+// --- Bản in poster 120×240 cm: số tròn chỉ vẽ, không đổi bố cục ---
+const dong = (memberId: string, kind: PosterTextLine['kind'], text = 'X'): PosterTextLine => ({
+  text, fontMm: 6, kind, memberId, gapBeforeMm: 0,
+});
+const soIn = {
+  soVo: new Map([['V1', 1], ['V2', 2]]),
+  soMe: new Map([['C1', 2]]),
+};
+check(
+  'poster: số ở dòng tên đầu của bà và của con, dòng khác không',
+  soTronCuaDong(
+    [dong('C1', 'main'), dong('C1', 'main'), dong('C1', 'life'), dong('V1', 'wife'), dong('V1', 'wife'), dong('V1', 'life'), dong('V2', 'wife'), dong('X', 'main')],
+    soIn,
+  ),
+  [2, undefined, undefined, 1, undefined, undefined, 2, undefined],
+);
+
+{
+  // Tên chữ to xuống dòng: dòng đầu kín ô thì số sang dòng tên còn chỗ,
+  // không dòng nào đủ chỗ thì dòng rộng chỗ nhất.
+  const cho: Record<string, number> = { NGUYEN: 1, 'THI BA': 9, 'VAN HAI': 2, HAI2: 3 };
+  const dongs = [
+    dong('C1', 'main', 'NGUYEN'), dong('C1', 'main', 'THI BA'), dong('C1', 'life'),
+    dong('V2', 'wife', 'NGUYEN'), dong('V2', 'wife', 'HAI2'), dong('V2', 'wife', 'VAN HAI'),
+  ];
+  check(
+    'poster: số sang dòng tên còn chỗ',
+    soTronCuaDong(dongs, soIn, (l) => cho[l.text] ?? 0),
+    [undefined, 2, undefined, undefined, 2, undefined],
+  );
+  check('poster: chỗ cần cho số chữ 6 mm', +choCanChoSo(6).toFixed(2), 5.92);
+}
+
+// ctx giả: chữ rộng 3 mm mỗi ký tự; ghi lại vòng tròn đã vẽ.
+function ctxGia() {
+  const arcs: { x: number; r: number }[] = [];
+  const ctx = {
+    measureText: (t: string) => ({ width: t.length * 3 }),
+    arc: (x: number, _y: number, r: number) => arcs.push({ x, r }),
+    save() {}, restore() {}, beginPath() {}, fill() {}, stroke() {}, fillText() {},
+  };
+  return { ctx, arcs };
+}
+const datFont = () => {};
+{
+  // Ô rộng 40 mm, chữ 12 mm: số nằm trong ô, trước chữ; chữ vẫn căn giữa.
+  const { ctx, arcs } = ctxGia();
+  const x = drawPosterSoTron(ctx, 1, 'ABCD', 6, 0.7, 100, 40, 50, '#000', datFont);
+  const textTrai = 100 + (40 - 12) / 2;
+  check('poster: còn chỗ thì chữ giữ nguyên giữa ô', x, 120);
+  check('poster: số nằm trong ô', arcs[0].x - arcs[0].r >= 100, true);
+  check('poster: số không đè chữ', arcs[0].x + arcs[0].r <= textTrai, true);
+}
+{
+  // Ô 28 mm, chữ 24 mm (gần kín): tâm số trên viền trái, chữ dịch phải
+  // trong phần đệm, không tràn viền phải.
+  const { ctx, arcs } = ctxGia();
+  const x = drawPosterSoTron(ctx, 3, 'ABCDEFGH', 6, 0.7, 100, 28, 50, '#000', datFont);
+  check('poster: dòng kín thì tâm số trên viền trái', arcs[0].x, 100);
+  check('poster: số thò ra khe nhỏ hơn khe 3 mm', arcs[0].r < 3, true);
+  check('poster: chữ dịch phải nhưng không tràn viền phải', x > 114 && x + 12 <= 128, true);
+}
+{
+  // Tên đời 1–2 chữ 15 mm: số tối đa 5 mm, thò ra khe ≤ 2,5 mm.
+  const { ctx, arcs } = ctxGia();
+  drawPosterSoTron(ctx, 2, 'ABCDEFGH', 15, 0.7, 100, 26, 50, '#000', datFont);
+  check('poster: chữ to thì số vẫn vừa khe 3 mm', arcs[0].r <= 2.5 && arcs[0].x - arcs[0].r > 97, true);
+}
 
 console.log(`test-nhieu-vo: ${pass} đạt, ${fail} lỗi`);
 if (fail) process.exit(1);

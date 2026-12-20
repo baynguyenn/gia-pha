@@ -208,7 +208,11 @@ của từng bà (chỉ khi chồng có từ 2 vợ; dùng `thu_tu` nếu mọi 
 không trùng, không thì đếm 1, 2… theo thứ tự xếp trên cây) và số của mẹ từng
 người con (bố từ 2 vợ, `id_me` là một trong các bà). Cây (`OrgChartCanvas`:
 số trước tên bà, "② con bà hai" trên thanh thẻ con), bảng chi tiết và Sách
-gia phả dùng chung. Bản in poster 120×240 cm chưa ghi số. Con trưởng
+gia phả dùng chung. Hai bản in poster 120×240 cm (`drawPoster`,
+`drawRowPoster`) vẽ số tròn trước tên bà và tên con (`soTronCuaDong`,
+`drawPosterSoTron` trong `posterDraw.ts`): chỉ vẽ thêm, bố cục đã canh vừa
+khổ giữ nguyên; số đặt ở dòng tên đầu còn đủ chỗ trong ô, đường kính tối đa
+5 mm, không dòng nào đủ chỗ thì tâm số nằm trên viền trái ô. Con trưởng
 (`computeEldestSonIds`) xếp con trai theo hạng mẹ (`hangMe`: vợ cả 0, bà hai
 1…; chưa ghi mẹ hoặc mẹ không phải vợ của bố thì 0) rồi `thu_tu`; đích tôn
 tính theo con trưởng đó.

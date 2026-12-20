@@ -31,6 +31,7 @@ import {
   isStandaloneDaughterInLaw,
   normalizeHoTen,
 } from './genealogyRules';
+import { soNhieuVo } from './nhieuVo';
 
 // ---------------------------------------------------------------------------
 // In ấn gia phả (nhóm B, chốt 11/12/2026; anh dặn 11/12 13:51: bản in phải
@@ -1393,7 +1394,8 @@ export async function renderPosterCanvas(members: Member[], opts?: PosterOptions
   const layout = layoutPoster(members, choosePosterOptions(members));
   await ensurePosterFonts(layout.font);
   const { canvas, ctx, frameImg } = await preparePosterCanvas(opts);
-  const qr = drawPoster(ctx, layout, members, frameImg, new Date().toLocaleDateString('vi-VN'), opts, opts?.qrUrl);
+  // Ông nhiều vợ: số ①②③ trước tên các bà và tên con (chỉ vẽ, bố cục giữ nguyên).
+  const qr = drawPoster(ctx, layout, members, frameImg, new Date().toLocaleDateString('vi-VN'), opts, opts?.qrUrl, soNhieuVo(members));
   assertCanvasPainted(canvas, ctx);
   return {
     canvas,
@@ -1444,7 +1446,7 @@ export async function renderHardPrintCanvas(members: Member[], opts?: PosterOpti
   // Font chưa tải được thì báo lỗi, không vẽ font dự phòng (lệnh 012 bước 6).
   await ensurePosterFonts(layout.font);
   const { canvas, ctx, frameImg } = await preparePosterCanvas(opts);
-  const qr = drawRowPoster(ctx, layout, members, frameImg, new Date().toLocaleDateString('vi-VN'), opts, opts?.qrUrl);
+  const qr = drawRowPoster(ctx, layout, members, frameImg, new Date().toLocaleDateString('vi-VN'), opts, opts?.qrUrl, soNhieuVo(members));
   assertCanvasPainted(canvas, ctx);
   return {
     canvas,
