@@ -1390,6 +1390,32 @@ export function App() {
 
       {store.role === 'admin' && store.isSupabaseConfigured && <AdminSystemBanner />}
 
+      {/* Gia phả trên máy chủ chưa có ai: Admin đang xem bộ dữ liệu MẪU (họ
+          Mẫu, 44 người) mà thành viên, tài khoản dùng chung thì thấy cây trống.
+          Báo ngay trên màn chính (trước đây chỉ báo trong hộp Sao lưu nên dễ
+          tưởng đã có dữ liệu thật). Không cho ẩn; tự mất khi có người đầu
+          tiên lên máy chủ (nhập CSV, thêm người). */}
+      {store.role === 'admin' && store.isSupabaseConfigured && store.supabaseNeedsSeed && (
+        <div
+          role="alert"
+          className="shrink-0 bg-amber-100 border-b-2 border-amber-500 text-amber-950 px-3 sm:px-5 py-2 text-sm sm:text-base flex flex-wrap items-center gap-x-3 gap-y-2 z-20"
+        >
+          <Database className="w-5 h-5 shrink-0 text-amber-700" aria-hidden="true" />
+          <p className="flex-1 min-w-[16rem] leading-snug">
+            <strong>Đang xem dữ liệu MẪU.</strong> Gia phả trên máy chủ chưa có ai: thành viên và tài
+            khoản dùng chung đang thấy cây trống. Nhập tệp CSV gia phả thật để mọi người cùng xem.
+            <span className="text-amber-800"> (Chỉ Admin thấy dòng này.)</span>
+          </p>
+          <button
+            type="button"
+            onClick={() => setBackupModalOpen(true)}
+            className="shrink-0 min-h-10 px-3.5 py-1.5 rounded-xl bg-red-800 hover:bg-red-900 text-white font-bold cursor-pointer"
+          >
+            Nhập dữ liệu thật
+          </button>
+        </div>
+      )}
+
       {/* Điện thoại (<lg): chú giải màu + Mở hết/Thu gọn/Tùy chọn gom
           vào nút xổ xuống "Cách xem" phía trên cây — cây rộng tối đa; bên
           phải là tìm người (ô tìm + Lọc) như trên máy tính.
