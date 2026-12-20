@@ -81,7 +81,7 @@ interface OrgChartCanvasProps {
   hideLegendBar?: boolean;
   /** Đăng ký các thao tác Mở hết/Thu gọn/Tùy chọn để App gọi từ header. */
   onRegisterTreeControls?: (actions: TreeControlActions | null) => void;
-  // Interactive Admin Edit Mode props (used in tab Sửa & Nối nhánh)
+  // Interactive Admin Edit Mode props (used in tab Sửa & Nối)
   editableMode?: boolean;
   connectingSource?: Member | null;
   onStartConnect?: (member: Member) => void;
@@ -840,7 +840,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
           {showUnlinkedTray && (
             <div className="mt-1.5 bg-white/95 backdrop-blur border border-amber-300 rounded-xl shadow-xl p-2.5 max-h-52 overflow-y-auto space-y-1.5">
               <div className="text-[11px] text-stone-500 font-medium">
-                Những người chưa nối vào cây (Admin sẽ nối lại trong tab “Sửa & Nối nhánh”).{' '}
+                Những người chưa nối vào cây (Admin sẽ nối lại trong tab “Sửa & Nối”).{' '}
                 {layout.unlinkedArea
                   ? 'Họ cùng vợ và con cháu được xếp ở khu “Chưa nối vào cây” phía dưới cây chính — bấm một tên để tới đó.'
                   : 'Đang xem riêng một nhánh nên họ không hiện trên cây; bấm “Xem toàn họ” để thấy khu “Chưa nối vào cây”.'}

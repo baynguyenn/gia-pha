@@ -211,7 +211,7 @@ nhắc bù mốc vừa lỡ; bảng `gio_reminder_log` ghi lại mốc đã gử
    thực tên miền trên Resend rồi đặt, ví dụ
    `Gia phả Đại tộc Nguyễn Văn <nhac@nguyenvandaitoc.com>`.
 4. Triển khai lại (mục A1, ghi chú cuối).
-5. Đăng nhập Admin trong app, vào **Duyệt → thẻ Cài đặt**: nhập email
+5. Đăng nhập Admin trong app, vào **Quản trị → Duyệt đề xuất → thẻ Cài đặt**: nhập email
    nhận và số ngày nhắc lần đầu.
 6. Thử: Vercel → **Settings → Cron Jobs** → bấm **Run** ở `/api/remind-gio`,
    hoặc xem **Logs**.
@@ -382,7 +382,7 @@ database Postgres trống (không phải Supabase).
 
 ### G2. Lớp thứ hai: nút xuất trong app
 
-Admin đăng nhập, bấm **Sao lưu**, dùng nút xuất tệp CSV 24 cột (mở được
+Admin đăng nhập, bấm **Quản trị → Sao lưu và nhập dữ liệu**, dùng nút xuất tệp CSV 24 cột (mở được
 bằng Excel) hoặc xuất tệp JSON sao lưu (bản đầy đủ, nhập lại được). Nên xuất
 một lần mỗi quý và trước mỗi lần chỉnh sửa lớn, cất vào ổ cá nhân. File này dễ đọc cho người không chuyên kỹ thuật, nhưng
 không gồm ảnh (ảnh nằm trong bản sao lưu ở G1).
@@ -404,7 +404,7 @@ Thử trên https://nguyenvandaitoc.com:
 6. Admin duyệt tài khoản đó, người ấy vào được với vai trò Thành viên.
 7. Thành viên đề xuất sửa, Admin/Trưởng chi thấy ở hàng chờ duyệt.
    Nếu dùng tài khoản dùng chung: đăng nhập bằng mật khẩu dùng chung trên
-   điện thoại, gửi thử một đề xuất, Admin thấy nút **Duyệt** có số đỏ.
+   điện thoại, gửi thử một đề xuất, Admin thấy nút **Quản trị** có số đỏ.
 8. Tải lại một đường dẫn sâu (F5) vẫn vào được app (không lỗi 404).
 9. Vercel → Settings → Cron Jobs: `/api/keep-alive` chạy được (Run → ok).
 10. Actions → chạy tay **Sao lưu database hằng tuần**, thấy xanh, tải được file.

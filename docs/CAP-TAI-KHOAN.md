@@ -26,7 +26,8 @@ email rồi chờ Admin, trưởng chi duyệt; hoặc vào bằng mật khẩu 
 ## 2. Cấp tài khoản
 
 1. Đăng nhập bằng tài khoản Admin.
-2. Bấm **Tài khoản** trên thanh đỏ → thẻ **Cấp tài khoản**.
+2. Trên thanh đỏ bấm **Quản trị** → **Tài khoản** → thẻ **Cấp tài khoản**.
+   Chưa thấy nút **Quản trị** thì bấm **Công cụ** trước.
 3. Chọn **Cách đăng nhập**.
 4. (Không bắt buộc) **Gắn với người trên cây**: gõ tên không dấu để tìm. Ô họ
    tên đang trống thì app điền sẵn theo tên trên cây.
@@ -64,7 +65,7 @@ thì lần sau mở sẵn thẻ đó.
 
 ## 4. Quên mật khẩu, khóa tài khoản
 
-- **Quên mật khẩu** (tài khoản tên đăng nhập): Admin vào **Tài khoản** → thẻ
+- **Quên mật khẩu** (tài khoản tên đăng nhập): Admin vào **Quản trị → Tài khoản** → thẻ
   **Đang hoạt động**, tìm người đó, bấm **Đặt lại mật khẩu**, gõ hoặc tạo
   ngẫu nhiên mật khẩu mới, bấm **Lưu mật khẩu mới**, rồi báo riêng cho người
   đó. Tài khoản tên đăng nhập không tự lấy lại mật khẩu qua email được.
