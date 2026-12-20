@@ -15,6 +15,8 @@ và cả Admin để biết trưởng chi làm được gì.
 | Duyệt người xin vào chi mình | có (ở vai trò Thành viên) | không | mọi người, mọi vai trò |
 | Khóa tài khoản Thành viên trong chi | có | không | mọi tài khoản |
 | Ghi mộ phần (nơi an táng, vị trí bản đồ) | người trong chi | không (xem) | mọi người |
+| Tạo sự kiện, tải ảnh sự kiện | có, hiện ngay | tải ảnh vào sự kiện có sẵn, chờ duyệt | có |
+| Duyệt ảnh sự kiện | ảnh do người trong chi gửi | không | mọi ảnh |
 | Ghi thu tiền giỗ họ (Quỹ họ) | người trong chi | không (xem nhà mình, báo đã đóng) | mọi người |
 | Xác nhận thành viên báo đã đóng | người trong chi | không | mọi người |
 | Xóa người khỏi cây, tách người khỏi cây | không | không | có |
@@ -130,6 +132,29 @@ gửi một thư tới email bạn đăng nhập, chỉ gồm các ngày giỗ t
 lý, khi còn 7, 3, 1 ngày và sáng ngày giỗ (theo số ngày Admin đặt). Bỏ tích
 là tắt. Tài khoản đăng nhập bằng tên không có email nhận thư, ô này bị khóa:
 nhờ Admin đổi sang đăng nhập bằng email.
+
+## 6d. Sự kiện & Album
+
+Nút **Sự kiện & Album** (nhóm "Dòng họ" trên thanh đỏ) mở các sự kiện của họ
+xếp theo năm:
+
+- **Thêm sự kiện**: chọn loại (giỗ Tổ, họp họ, Tết, khánh thành, tảo mộ,
+  mừng thọ, cưới hỏi…), ghi tên, ngày (app tự hiện ngày âm lịch; không nhớ
+  ngày thì chỉ ghi năm), nơi tổ chức, mô tả. Sự kiện bạn tạo thì bạn sửa
+  được; sự kiện người khác tạo thì nhờ Admin sửa.
+- Mở sự kiện, kéo xuống mục **Thêm ảnh vào sự kiện này** → **Chọn ảnh**
+  (chọn nhiều ảnh một lượt). Có thể ghi chú thích chung và chọn tên người
+  có trong ảnh trước khi chọn ảnh; sửa riêng từng ảnh sau được. Ảnh bạn tải
+  hiện ngay cho cả họ.
+- Tab **Tư liệu dòng họ**: album cho gia phả gốc, sắc phong, văn bia, ảnh cũ
+  nhà thờ họ, không cần ngày.
+- **Duyệt ảnh**: con cháu tải ảnh lên thì ảnh chờ duyệt. Ảnh do người trong
+  chi bạn gửi hiện ở **Quản trị → Duyệt ảnh sự kiện** (hoặc tab **Chờ duyệt**
+  trong Sự kiện & Album). Bấm vào ảnh để xem to, rồi **Duyệt** hoặc **Từ
+  chối** (xóa ảnh). Ảnh của người chưa gắn với ai trên cây chỉ Admin duyệt.
+
+Kho ảnh miễn phí của Supabase khoảng 1 GB cho cả họ. Nên chọn ảnh rõ, bỏ ảnh
+trùng; app tự thu nhỏ ảnh trước khi tải.
 
 ## 7. Thu tiền giỗ họ (Quỹ họ)
 

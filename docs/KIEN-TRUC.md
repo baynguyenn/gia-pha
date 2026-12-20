@@ -32,6 +32,7 @@ thử**: dữ liệu chỉ lưu trong trình duyệt, không có Quỹ họ.
 | `gio_reminder_log_chi` | Các mốc nhắc giỗ đã gửi email cho từng trưởng chi, khóa `(user_id, member_id, gio_date, moc)` (chỉ khóa service đọc, ghi) |
 | `member_graves` | Mộ phần: nơi an táng, vị trí (tọa độ hoặc đường dẫn Google Maps), ghi chú. Mọi người đã duyệt đọc; ghi qua `save_member_grave()` (Admin, trưởng chi trong chi), mỗi ô đổi ghi một dòng `member_changes` (`mo_noi_an_tang`, `mo_vi_tri`, `mo_ghi_chu`) |
 | `family_history` | Bài "Lịch sử dòng họ": mỗi lần lưu thêm một dòng (dòng mới nhất là bản đang dùng, giữ 30 bản). Không cấp quyền bảng: đọc qua `family_history()` (mọi người đã duyệt), Admin ghi qua `save_family_history()` (tối đa 30.000 ký tự) và xem bản cũ qua `family_history_versions()` |
+| `family_events`, `event_photos` | Sự kiện & Album: sự kiện (loại, tên, ngày hoặc năm, nơi, mô tả; loại `tu_lieu` là album Tư liệu dòng họ, không cần năm) và ảnh của sự kiện (đường dẫn ảnh lớn, ảnh nhỏ, chú thích, mảng `nguoi_trong_anh` là mã người trên cây, `trang_thai` `da_duyet` hoặc `cho_duyet`). Chỉ cấp quyền đọc; ghi qua các hàm ở mục 6 |
 | `client_errors` | Lỗi giao diện trên máy người dùng: ghi qua `log_client_error()` (đã đăng nhập, tối đa 30 dòng/người/ngày, 5000 dòng cả bảng, tự xóa sau 90 ngày, bỏ phần `?…#…` của địa chỉ); chỉ Admin đọc, xóa |
 | `quy_*` | Sổ quỹ họ (tệp 101), xem [QUY-HO.md](QUY-HO.md) |
 
@@ -110,6 +111,38 @@ Kho `gia-pha-media` riêng tư, mỗi tệp tối đa 25 MB, nhận ảnh, âm t
 viên (trừ tài khoản dùng chung) chỉ tải vào thư mục `avatars/`. Ảnh được nén ở
 trình duyệt trước khi tải lên: ảnh đại diện 512 px, ảnh tư liệu 1600 px
 (`src/utils/media.ts`).
+
+**Sự kiện & Album** (`src/lib/suKien.ts`, `src/utils/suKien.ts`,
+`src/components/EventAlbumModal.tsx`):
+
+- Ảnh nằm ở `su-kien/<mã sự kiện>/anh-<thời điểm>-<ngẫu nhiên>.jpg`, kèm bản
+  nhỏ `…-nho.jpg` (cạnh dài 1600 px và 480 px, nén ở trình duyệt).
+- Admin và trưởng chi tạo, sửa sự kiện qua `save_family_event()`; trưởng chi
+  chỉ sửa sự kiện mình tạo. `delete_family_event()`: Admin xóa mọi sự kiện,
+  trưởng chi chỉ xóa sự kiện mình tạo khi chưa có ảnh. Hàm trả danh sách tệp
+  để trình duyệt xóa khỏi kho.
+- Tải ảnh: tệp lên kho trước (quy tắc "gia-pha-media su-kien insert": đã
+  duyệt, không phải tài khoản dùng chung, đúng thư mục của sự kiện có thật),
+  rồi gọi `add_event_photo()`; hàm kiểm tệp có trong kho, không trùng, chú
+  thích tối đa 500 ký tự, tối đa 100 người trong ảnh (chỉ giữ mã có trên
+  cây), Thành viên có tối đa 200 ảnh đang chờ. Admin và trưởng chi tải là
+  duyệt luôn; Thành viên tải thì `cho_duyet`.
+- Ai thấy ảnh nào (RLS `ep_read`): ảnh đã duyệt thì mọi người đã duyệt; ảnh
+  chờ duyệt thì Admin, người gửi, và trưởng chi khi người gửi gắn với người
+  trên cây thuộc chi mình. Ảnh của tài khoản chưa gắn với ai trên cây chỉ
+  Admin duyệt.
+- `update_event_photo()` sửa chú thích và người trong ảnh,
+  `approve_event_photo()` duyệt, `delete_event_photo()` xóa (trả đường dẫn
+  tệp). Quyền chung ở `can_manage_event_photo()`: Admin; trưởng chi với ảnh
+  mình tải; người gửi và người duyệt được khi ảnh còn chờ.
+- Trình duyệt xóa tệp khỏi kho **trước** rồi mới gọi hàm xóa dòng, vì quy tắc
+  "gia-pha-media su-kien delete" (`can_delete_event_file()`) cần dòng ảnh còn
+  đó để biết ai có quyền. Tệp mồ côi (tải lên mà chưa ghi được dòng) do chính
+  người tải hoặc Admin xóa.
+- Tệp chờ duyệt vẫn nằm trong kho chung, nên tài khoản đã duyệt nào biết đúng
+  đường dẫn (có phần ngẫu nhiên) thì tải được; danh sách ảnh chờ thì không lộ.
+- `media_storage_usage()` (chỉ Admin): số tệp và tổng dung lượng kho, để app
+  cảnh báo khi gần 1 GB của gói miễn phí.
 
 ## 7. Hàm máy chủ trên Vercel
 

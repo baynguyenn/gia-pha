@@ -47,6 +47,24 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
   dòng `-` là gạch đầu dòng), có sẵn dàn ý gợi ý; mỗi lần lưu giữ lại một bản,
   lấy lại được 30 bản gần nhất. Mọi người đã duyệt đọc được.
 
+**Sự kiện và ảnh của họ**
+
+- **Sự kiện & Album** (nhóm "Dòng họ" trên thanh công cụ): mỗi sự kiện (giỗ
+  Tổ, họp họ, Tết, khánh thành, tảo mộ, mừng thọ, cưới hỏi…) có ngày (tự hiện
+  ngày âm lịch), nơi tổ chức, mô tả và một album ảnh. Danh sách xếp theo năm,
+  tìm được theo tên, nơi, năm.
+- Tab **Tư liệu dòng họ**: album không gắn ngày cho gia phả gốc, sắc phong,
+  văn bia, ảnh cũ nhà thờ họ.
+- Mỗi ảnh có chú thích và gắn tên người có trong ảnh. Bảng chi tiết của một
+  người có dòng "Có mặt trong N ảnh sự kiện", bấm để xem các ảnh đó.
+- Admin và trưởng chi tạo sự kiện, tải ảnh lên là hiện ngay. Thành viên tải
+  ảnh vào sự kiện có sẵn; ảnh chờ Admin hoặc trưởng chi duyệt (ở **Quản trị →
+  Duyệt ảnh sự kiện**), trong lúc chờ chỉ người gửi thấy. Tài khoản dùng chung
+  chỉ xem.
+- Ảnh được thu nhỏ trước khi tải (cạnh dài 1600 px, kèm ảnh nhỏ 480 px để
+  xem nhanh). Admin thấy dung lượng kho ảnh đã dùng trên khoảng 1 GB của gói
+  miễn phí Supabase, có cảnh báo khi gần đầy.
+
 **Đóng góp và duyệt**
 
 - Thành viên gửi **Đề xuất** sửa thông tin, thêm con, thêm vợ. Admin hoặc
@@ -104,9 +122,9 @@ nút trên giao diện.
 | Vai trò | Được làm |
 |---|---|
 | Chờ duyệt | Đăng nhập được nhưng chỉ thấy màn chờ duyệt |
-| Thành viên | Xem cây, gửi đề xuất, xác nhận thông tin, đổi ảnh đại diện. Chỉ thấy số điện thoại và địa chỉ của chính mình |
+| Thành viên | Xem cây, gửi đề xuất, xác nhận thông tin, đổi ảnh đại diện, gửi ảnh sự kiện (chờ duyệt). Chỉ thấy số điện thoại và địa chỉ của chính mình |
 | Tài khoản dùng chung | Như Thành viên, nhưng không xác nhận, không tải ảnh, không thấy số điện thoại và địa chỉ của ai. Cả họ chỉ có một |
-| Trưởng chi | Trong chi mình: sửa trực tiếp, duyệt đề xuất, duyệt người xin vào (ở mức Thành viên), khóa tài khoản; thấy số điện thoại và địa chỉ trong chi. Không xóa người |
+| Trưởng chi | Trong chi mình: sửa trực tiếp, duyệt đề xuất, duyệt người xin vào (ở mức Thành viên), khóa tài khoản, duyệt ảnh sự kiện do người trong chi gửi; thấy số điện thoại và địa chỉ trong chi. Tạo sự kiện, tải ảnh sự kiện không cần duyệt. Không xóa người |
 | Admin | Toàn quyền: phân vai trò, cấp tài khoản, bật tài khoản dùng chung, xem lịch sử thay đổi, sao lưu, cài đặt nhắc giỗ, cài đặt quỹ |
 
 Thủ quỹ không phải vai trò đăng nhập: Admin chọn người làm thủ quỹ trong

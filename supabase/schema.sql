@@ -376,6 +376,56 @@ create table if not exists public.family_history (
   luu_luc timestamptz not null default now()
 );
 
+-- 1.15 family_events: sự kiện của họ (giỗ Tổ, họp họ, Tết, khánh thành,
+-- tảo mộ, mừng thọ, cưới hỏi…) và album "Tư liệu dòng họ" (loai 'tu_lieu':
+-- gia phả gốc, sắc phong, văn bia, ảnh nhà thờ họ). Mọi người đã duyệt đọc
+-- thẳng bảng; ghi qua save_family_event(), delete_family_event().
+-- ngay: ngày dương lịch nếu biết. nam: năm diễn ra (sự kiện bắt buộc có,
+-- tư liệu để trống được); có ngay thì nam lấy theo ngay.
+-- tao_boi_uid: tài khoản tạo (trưởng chi chỉ sửa, xóa sự kiện mình tạo).
+create table if not exists public.family_events (
+  id uuid primary key default gen_random_uuid(),
+  loai text not null default 'khac',
+  ten text not null default '',
+  ngay date,
+  nam integer,
+  dia_diem text not null default '',
+  mo_ta text not null default '',
+  tao_boi text not null default '',
+  tao_boi_uid uuid,
+  tao_luc timestamptz not null default now(),
+  sua_boi text not null default '',
+  sua_luc timestamptz not null default now()
+);
+create index if not exists family_events_nam_idx on public.family_events (nam desc, ngay desc);
+
+-- 1.16 event_photos: ảnh trong một sự kiện hoặc album tư liệu. url, url_nho:
+-- đường dẫn trong kho gia-pha-media (su-kien/<mã sự kiện>/<tên tệp>); url_nho
+-- là bản nhỏ để xem dạng lưới. nguoi_trong_anh: mã những người có trong ảnh.
+-- trang_thai 'cho_duyet': Thành viên gửi, chờ Admin hoặc trưởng chi của người
+-- gửi (tai_boi_member) duyệt; Admin, trưởng chi tải lên là 'da_duyet' ngay.
+-- Ghi qua add_event_photo(), update_event_photo(), approve_event_photo(),
+-- delete_event_photo().
+create table if not exists public.event_photos (
+  id uuid primary key default gen_random_uuid(),
+  event_id uuid not null references public.family_events (id) on delete cascade,
+  url text not null,
+  url_nho text not null default '',
+  chu_thich text not null default '',
+  nguoi_trong_anh text[] not null default '{}',
+  trang_thai text not null default 'da_duyet' check (trang_thai in ('da_duyet', 'cho_duyet')),
+  tai_boi text not null default '',
+  tai_boi_uid uuid,
+  tai_boi_member text not null default '',
+  tai_luc timestamptz not null default now(),
+  duyet_boi text not null default '',
+  duyet_luc timestamptz
+);
+create index if not exists event_photos_event_idx on public.event_photos (event_id, tai_luc);
+create unique index if not exists event_photos_url_idx on public.event_photos (url);
+create index if not exists event_photos_cho_duyet_idx on public.event_photos (tai_boi_member)
+  where trang_thai = 'cho_duyet';
+
 -- ---------------------------------------------------------------------
 -- 2. HÀM VAI TRÒ VÀ PHẠM VI CHI
 -- ---------------------------------------------------------------------
@@ -2306,12 +2356,384 @@ begin
 end;
 $$;
 
+-- 5.11 Sự kiện & Album (bảng family_events, event_photos).
+-- Quyền:
+--   tạo sự kiện      : Admin, trưởng chi.
+--   sửa, xóa sự kiện : Admin; trưởng chi với sự kiện mình tạo (xóa khi đã
+--                      hết ảnh, vì ảnh của người khác chỉ Admin xóa).
+--   tải ảnh          : Admin, trưởng chi (hiện ngay); Thành viên (chờ duyệt);
+--                      tài khoản dùng chung không tải.
+--   duyệt ảnh chờ    : Admin; trưởng chi khi người gửi thuộc chi mình.
+--   sửa, xóa một ảnh : Admin; người tải (Thành viên chỉ khi ảnh còn chờ
+--                      duyệt); người được duyệt (khi ảnh còn chờ duyệt).
+create or replace function public.event_types() returns text[]
+language sql immutable as $$
+  select array['gio_to', 'hop_ho', 'tet', 'khanh_thanh', 'tao_mo', 'mung_tho',
+               'cuoi_hoi', 'khac', 'tu_lieu']
+$$;
+
+-- Có sự kiện mang mã này (dùng trong policy kho ảnh: chỉ tải vào thư mục
+-- của sự kiện có thật).
+create or replace function public.family_event_exists(p_id text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.family_events e where e.id::text = coalesce(p_id, ''))
+$$;
+
+-- Được duyệt ảnh do người này gửi (p_member_id = người trên cây gắn với tài
+-- khoản gửi): Admin mọi ảnh; trưởng chi khi người gửi thuộc chi mình.
+create or replace function public.can_review_event_photo(p_member_id text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_role text := public.my_role();
+begin
+  if v_role = 'admin' then
+    return true;
+  end if;
+  return v_role = 'truong_chi'
+     and coalesce(p_member_id, '') <> ''
+     and public.in_my_branch(p_member_id);
+end;
+$$;
+
+-- Được sửa chú thích, gắn tên, xóa ảnh này (xem bảng quyền ở trên).
+create or replace function public.can_manage_event_photo(p_id uuid) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_role text := public.my_role();
+  v_photo public.event_photos%rowtype;
+begin
+  if v_role = '' or public.is_shared_account() then
+    return false;
+  end if;
+  select * into v_photo from public.event_photos p where p.id = p_id;
+  if not found then
+    return false;
+  end if;
+  if v_role = 'admin' then
+    return true;
+  end if;
+  if v_photo.tai_boi_uid = auth.uid()
+     and (v_role = 'truong_chi' or v_photo.trang_thai = 'cho_duyet') then
+    return true;
+  end if;
+  return v_photo.trang_thai = 'cho_duyet'
+     and public.can_review_event_photo(v_photo.tai_boi_member);
+end;
+$$;
+
+-- Được xóa tệp này trong thư mục su-kien/ của kho ảnh (policy kho ảnh). Tệp
+-- đang gắn với một ảnh: theo can_manage_event_photo. Tệp chưa gắn với ảnh
+-- nào (tải lên rồi lưu hỏng): chỉ người đã tải nó.
+create or replace function public.can_delete_event_file(p_name text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_id uuid;
+  v_obj jsonb;
+begin
+  if public.current_role_name() not in ('admin', 'member') or public.is_shared_account() then
+    return false;
+  end if;
+  if public.my_role() = 'admin' then
+    return true;
+  end if;
+  select p.id into v_id from public.event_photos p
+   where p.url = p_name or (p.url_nho <> '' and p.url_nho = p_name)
+   limit 1;
+  if found then
+    return public.can_manage_event_photo(v_id);
+  end if;
+  -- Đọc qua to_jsonb: bản Storage mới có cột owner_id, bản cũ chỉ có owner.
+  select to_jsonb(o) into v_obj from storage.objects o
+   where o.bucket_id = 'gia-pha-media' and o.name = p_name;
+  return v_obj is not null
+     and auth.uid() is not null
+     and coalesce(v_obj ->> 'owner_id', v_obj ->> 'owner', '') = auth.uid()::text;
+end;
+$$;
+
+-- Tạo (p_id null) hoặc sửa một sự kiện. Trả về dòng đã lưu.
+create or replace function public.save_family_event(
+  p_id uuid, p_loai text, p_ten text, p_ngay date, p_nam integer,
+  p_dia_diem text, p_mo_ta text)
+returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_role text := public.my_role();
+  v_loai text := coalesce(p_loai, '');
+  v_ten text := trim(coalesce(p_ten, ''));
+  v_dia_diem text := trim(coalesce(p_dia_diem, ''));
+  v_mo_ta text := regexp_replace(replace(coalesce(p_mo_ta, ''), E'\r\n', E'\n'), '\s+$', '');
+  v_nam integer := p_nam;
+  v_name text;
+  v_row public.family_events%rowtype;
+begin
+  if v_role not in ('admin', 'truong_chi') or public.is_shared_account() then
+    raise exception 'Chi Admin hoac truong chi duoc tao, sua su kien';
+  end if;
+  if not (v_loai = any (public.event_types())) then
+    raise exception 'Loai su kien khong hop le';
+  end if;
+  if v_ten = '' then
+    raise exception 'Phai dat ten su kien';
+  end if;
+  if char_length(v_ten) > 200 then
+    raise exception 'Ten su kien dai qua 200 ky tu';
+  end if;
+  if char_length(v_dia_diem) > 300 then
+    raise exception 'Dia diem dai qua 300 ky tu';
+  end if;
+  if char_length(v_mo_ta) > 5000 then
+    raise exception 'Mo ta dai qua 5000 ky tu';
+  end if;
+  if p_ngay is not null then
+    v_nam := extract(year from p_ngay)::integer;
+  end if;
+  if v_nam is not null
+     and (v_nam < 1000 or v_nam > extract(year from now())::integer + 1) then
+    raise exception 'Nam su kien khong hop le';
+  end if;
+  if v_nam is null and v_loai <> 'tu_lieu' then
+    raise exception 'Phai ghi nam dien ra su kien';
+  end if;
+  v_name := coalesce(nullif(public.my_display_name(), ''),
+                     case v_role when 'admin' then 'Admin' else 'Trưởng chi' end);
+
+  if p_id is null then
+    insert into public.family_events as e
+      (loai, ten, ngay, nam, dia_diem, mo_ta, tao_boi, tao_boi_uid, sua_boi)
+    values (v_loai, v_ten, p_ngay, v_nam, v_dia_diem, v_mo_ta, v_name, auth.uid(), v_name)
+    returning * into v_row;
+  else
+    select * into v_row from public.family_events e where e.id = p_id for update;
+    if not found then
+      raise exception 'Khong co su kien nay';
+    end if;
+    if v_role <> 'admin' and v_row.tao_boi_uid is distinct from auth.uid() then
+      raise exception 'Chi Admin hoac nguoi tao duoc sua su kien nay';
+    end if;
+    update public.family_events e
+       set loai = v_loai, ten = v_ten, ngay = p_ngay, nam = v_nam,
+           dia_diem = v_dia_diem, mo_ta = v_mo_ta, sua_boi = v_name, sua_luc = now()
+     where e.id = p_id
+    returning * into v_row;
+  end if;
+  return to_jsonb(v_row);
+end;
+$$;
+
+-- Xóa một sự kiện và mọi ảnh của nó. Trả về các đường dẫn tệp để máy Admin
+-- xóa tiếp trong kho ảnh. Trưởng chi chỉ xóa sự kiện mình tạo, khi đã hết ảnh.
+create or replace function public.delete_family_event(p_id uuid) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_role text := public.my_role();
+  v_row public.family_events%rowtype;
+  v_files jsonb;
+begin
+  if v_role not in ('admin', 'truong_chi') or public.is_shared_account() then
+    raise exception 'Chi Admin hoac truong chi duoc xoa su kien';
+  end if;
+  select * into v_row from public.family_events e where e.id = p_id for update;
+  if not found then
+    raise exception 'Khong co su kien nay';
+  end if;
+  if v_role <> 'admin' then
+    if v_row.tao_boi_uid is distinct from auth.uid() then
+      raise exception 'Chi Admin hoac nguoi tao duoc xoa su kien nay';
+    end if;
+    if exists (select 1 from public.event_photos p where p.event_id = p_id) then
+      raise exception 'Su kien con anh: xoa het anh truoc khi xoa su kien';
+    end if;
+  end if;
+  select coalesce(jsonb_agg(f.path), '[]'::jsonb) into v_files
+    from (select p.url as path from public.event_photos p where p.event_id = p_id
+          union all
+          select p.url_nho from public.event_photos p
+           where p.event_id = p_id and p.url_nho <> '') f;
+  delete from public.family_events e where e.id = p_id;
+  return v_files;
+end;
+$$;
+
+-- Đường dẫn tệp hợp lệ của một sự kiện: su-kien/<mã sự kiện>/<tên tệp>, và
+-- tệp đã có trong kho (không nhận link ngoài: máy mọi người xem sẽ tự gọi
+-- tới địa chỉ đó).
+create or replace function public.valid_event_file(p_event_id uuid, p_path text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(p_path, '') ~ ('^su-kien/' || p_event_id::text || '/[A-Za-z0-9._-]+$')
+     and exists (select 1 from storage.objects o
+                  where o.bucket_id = 'gia-pha-media' and o.name = p_path)
+$$;
+
+-- Bỏ mã trùng, mã không có trên cây; tối đa 100 người một ảnh.
+create or replace function public.clean_event_people(p_ids text[]) returns text[]
+language sql stable security definer set search_path = public as $$
+  select coalesce(array_agg(x.id order by x.pos), '{}'::text[])
+    from (select t.id, min(t.pos) as pos
+            from unnest(coalesce(p_ids, '{}'::text[])) with ordinality as t(id, pos)
+           where exists (select 1 from public.members m where m.id = t.id)
+           group by t.id) x
+$$;
+
+-- Thêm một ảnh (tệp đã tải lên kho). Admin, trưởng chi: hiện ngay; Thành
+-- viên: chờ duyệt (tối đa 200 ảnh đang chờ mỗi tài khoản).
+create or replace function public.add_event_photo(
+  p_event_id uuid, p_url text, p_url_nho text, p_chu_thich text, p_nguoi text[])
+returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_role text := public.my_role();
+  v_url text := trim(coalesce(p_url, ''));
+  v_nho text := trim(coalesce(p_url_nho, ''));
+  v_chu_thich text := trim(coalesce(p_chu_thich, ''));
+  v_nguoi text[] := public.clean_event_people(p_nguoi);
+  v_name text;
+  v_direct boolean := v_role in ('admin', 'truong_chi');
+  v_row public.event_photos%rowtype;
+begin
+  if v_role not in ('admin', 'truong_chi', 'member') then
+    raise exception 'Chua dang nhap';
+  end if;
+  if public.is_shared_account() then
+    raise exception 'Tai khoan dung chung khong tai anh len duoc';
+  end if;
+  if not exists (select 1 from public.family_events e where e.id = p_event_id) then
+    raise exception 'Khong co su kien nay';
+  end if;
+  if not public.valid_event_file(p_event_id, v_url)
+     or (v_nho <> '' and not public.valid_event_file(p_event_id, v_nho)) then
+    raise exception 'Anh phai la file da tai len kho anh cua su kien nay';
+  end if;
+  if exists (select 1 from public.event_photos p where p.url = v_url or p.url_nho = v_url) then
+    raise exception 'Anh nay da co trong album';
+  end if;
+  if char_length(v_chu_thich) > 500 then
+    raise exception 'Chu thich dai qua 500 ky tu';
+  end if;
+  if cardinality(v_nguoi) > 100 then
+    raise exception 'Mot anh gan toi da 100 nguoi';
+  end if;
+  if not v_direct
+     and (select count(*) from public.event_photos p
+           where p.tai_boi_uid = auth.uid() and p.trang_thai = 'cho_duyet') >= 200 then
+    raise exception 'Ban da gui 200 anh dang cho duyet, hay doi duyet bot roi gui tiep';
+  end if;
+  v_name := coalesce(nullif(public.my_display_name(), ''),
+                     case v_role when 'admin' then 'Admin'
+                                 when 'truong_chi' then 'Trưởng chi'
+                                 else 'Thành viên' end);
+  insert into public.event_photos as p
+    (event_id, url, url_nho, chu_thich, nguoi_trong_anh, trang_thai,
+     tai_boi, tai_boi_uid, tai_boi_member, duyet_boi, duyet_luc)
+  values (p_event_id, v_url, v_nho, v_chu_thich, v_nguoi,
+          case when v_direct then 'da_duyet' else 'cho_duyet' end,
+          v_name, auth.uid(), public.my_member_id(),
+          case when v_direct then v_name else '' end,
+          case when v_direct then now() end)
+  returning * into v_row;
+  return to_jsonb(v_row);
+end;
+$$;
+
+-- Sửa chú thích và những người có trong ảnh.
+create or replace function public.update_event_photo(
+  p_id uuid, p_chu_thich text, p_nguoi text[])
+returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_chu_thich text := trim(coalesce(p_chu_thich, ''));
+  v_nguoi text[] := public.clean_event_people(p_nguoi);
+  v_row public.event_photos%rowtype;
+begin
+  if not public.can_manage_event_photo(p_id) then
+    raise exception 'Ban khong duoc sua anh nay';
+  end if;
+  if char_length(v_chu_thich) > 500 then
+    raise exception 'Chu thich dai qua 500 ky tu';
+  end if;
+  if cardinality(v_nguoi) > 100 then
+    raise exception 'Mot anh gan toi da 100 nguoi';
+  end if;
+  update public.event_photos p
+     set chu_thich = v_chu_thich, nguoi_trong_anh = v_nguoi
+   where p.id = p_id
+  returning * into v_row;
+  return to_jsonb(v_row);
+end;
+$$;
+
+-- Duyệt một ảnh đang chờ.
+create or replace function public.approve_event_photo(p_id uuid) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_row public.event_photos%rowtype;
+begin
+  if public.is_shared_account() then
+    raise exception 'Tai khoan dung chung khong duyet anh';
+  end if;
+  select * into v_row from public.event_photos p where p.id = p_id for update;
+  if not found then
+    raise exception 'Khong co anh nay';
+  end if;
+  if v_row.trang_thai <> 'cho_duyet' then
+    raise exception 'Anh nay da duoc duyet';
+  end if;
+  if not public.can_review_event_photo(v_row.tai_boi_member) then
+    raise exception 'Ban khong duoc duyet anh nay';
+  end if;
+  update public.event_photos p
+     set trang_thai = 'da_duyet',
+         duyet_boi = coalesce(nullif(public.my_display_name(), ''),
+                              case public.my_role() when 'admin' then 'Admin' else 'Trưởng chi' end),
+         duyet_luc = now()
+   where p.id = p_id
+  returning * into v_row;
+  return to_jsonb(v_row);
+end;
+$$;
+
+-- Xóa một ảnh (từ chối ảnh chờ duyệt cũng là xóa). Máy người xóa phải xóa
+-- tệp trong kho TRƯỚC khi gọi hàm này: policy kho ảnh chỉ cho xóa tệp khi
+-- ảnh còn đó. Trả về đường dẫn tệp (để Admin dọn nốt nếu còn).
+create or replace function public.delete_event_photo(p_id uuid) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_row public.event_photos%rowtype;
+begin
+  if not public.can_manage_event_photo(p_id) then
+    raise exception 'Ban khong duoc xoa anh nay';
+  end if;
+  delete from public.event_photos p where p.id = p_id returning * into v_row;
+  return jsonb_build_object('url', v_row.url, 'url_nho', v_row.url_nho);
+end;
+$$;
+
+-- Dung lượng kho ảnh (mọi tệp: ảnh đại diện, tư liệu, ghi âm, ảnh sự kiện),
+-- để Admin biết khi gần hết chỗ. Đọc cỡ tệp qua to_jsonb vì bảng
+-- storage.objects mỗi bản Storage một khác.
+create or replace function public.media_storage_usage() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_files bigint;
+  v_bytes bigint;
+begin
+  if public.my_role() <> 'admin' then
+    raise exception 'Chi Admin xem duoc dung luong kho anh';
+  end if;
+  select count(*), coalesce(sum(coalesce(nullif(to_jsonb(o) -> 'metadata' ->> 'size', ''), '0')::bigint), 0)
+    into v_files, v_bytes
+    from storage.objects o
+   where o.bucket_id = 'gia-pha-media';
+  return jsonb_build_object('so_tep', v_files, 'dung_luong', v_bytes);
+end;
+$$;
+
 -- 5.10 schema_version: số phiên bản của tệp này (năm tháng ngày). App và
 -- scripts/trien-khai.mjs so với SCHEMA_VERSION trong src/schemaVersion.ts
 -- để biết database đã chạy bản SQL mới chưa. Sửa tệp này thì tăng số ở cả
 -- hai nơi (test kiểm hai số khớp nhau).
 create or replace function public.schema_version() returns integer
-language sql immutable as $$ select 20261218 $$;
+language sql immutable as $$ select 20261220 $$;
 
 -- ---------------------------------------------------------------------
 -- 6. QUYỀN BẢNG + RLS
@@ -2333,7 +2755,8 @@ begin
       and tablename in ('members', 'pending_requests', 'app_settings', 'print_editions',
                         'member_media', 'member_stories', 'member_changes', 'exports',
                         'member_confirmations', 'accounts', 'gio_reminder_log', 'gio_reminder_log_chi',
-                        'member_graves', 'client_errors', 'family_history')
+                        'member_graves', 'client_errors', 'family_history',
+                        'family_events', 'event_photos')
   loop
     execute format('drop policy if exists %I on public.%I', r.policyname, r.tablename);
   end loop;
@@ -2370,6 +2793,9 @@ grant select on public.accounts to authenticated;
 grant select on public.member_graves to authenticated;
 -- Lỗi trên máy người dùng: Admin đọc và xóa, ghi qua log_client_error().
 grant select, delete on public.client_errors to authenticated;
+-- Sự kiện & Album: đọc thẳng bảng, ghi qua các hàm ở mục 5.11.
+grant select on public.family_events to authenticated;
+grant select on public.event_photos to authenticated;
 -- gio_reminder_log và gio_reminder_log_chi: không cấp gì cho người dùng app; chỉ khóa service dùng.
 -- Khóa service (các hàm /api/* trên Vercel) cần đọc/ghi mọi bảng.
 do $$
@@ -2501,6 +2927,23 @@ create policy ce_admin_delete on public.client_errors for delete to authenticate
 -- Không policy nào: lịch sử dòng họ chỉ đọc, ghi qua hàm.
 alter table public.family_history enable row level security;
 
+-- Sự kiện: mọi người đã duyệt (kể cả tài khoản dùng chung) đọc.
+alter table public.family_events enable row level security;
+create policy fe_read on public.family_events for select to authenticated
+  using ((select public.current_role_name()) in ('admin', 'member'));
+
+-- Ảnh sự kiện: ảnh đã duyệt ai cũng xem; ảnh chờ duyệt chỉ người gửi, Admin
+-- và trưởng chi của người gửi thấy (cùng điều kiện với can_review_event_photo).
+alter table public.event_photos enable row level security;
+create policy ep_read on public.event_photos for select to authenticated
+  using ((select public.current_role_name()) in ('admin', 'member')
+         and (trang_thai = 'da_duyet'
+              or (select public.my_role()) = 'admin'
+              or (tai_boi_uid = (select auth.uid()) and not (select public.is_shared_account()))
+              or ((select public.my_role()) = 'truong_chi'
+                  and tai_boi_member <> ''
+                  and tai_boi_member in (select public.my_branch_ids()))));
+
 -- Quyền gọi hàm: chỉ những hàm app cần. Hàm trigger và hàm nội bộ không
 -- cấp cho ai (trigger vẫn chạy; hàm security definer gọi nhau bằng quyền
 -- chủ hàm).
@@ -2538,6 +2981,18 @@ grant execute on function public.log_client_error(text, text, text, text) to aut
 grant execute on function public.family_history() to authenticated;
 grant execute on function public.family_history_versions() to authenticated;
 grant execute on function public.save_family_history(text) to authenticated;
+grant execute on function public.event_types() to authenticated;
+grant execute on function public.family_event_exists(text) to authenticated;
+grant execute on function public.can_review_event_photo(text) to authenticated;
+grant execute on function public.can_manage_event_photo(uuid) to authenticated;
+grant execute on function public.can_delete_event_file(text) to authenticated;
+grant execute on function public.save_family_event(uuid, text, text, date, integer, text, text) to authenticated;
+grant execute on function public.delete_family_event(uuid) to authenticated;
+grant execute on function public.add_event_photo(uuid, text, text, text, text[]) to authenticated;
+grant execute on function public.update_event_photo(uuid, text, text[]) to authenticated;
+grant execute on function public.approve_event_photo(uuid) to authenticated;
+grant execute on function public.delete_event_photo(uuid) to authenticated;
+grant execute on function public.media_storage_usage() to authenticated;
 grant execute on function public.schema_version() to anon, authenticated;
 -- provision_account: không cấp cho ai, chỉ khóa service (khối do $$ ở trên).
 
@@ -2545,8 +3000,9 @@ grant execute on function public.schema_version() to anon, authenticated;
 -- 7. KHO FILE (STORAGE)
 -- ---------------------------------------------------------------------
 -- Bucket riêng tư gia-pha-media: ảnh và ghi âm xem bằng link ký có hạn.
--- Người đã được duyệt đọc; Thành viên (không tính tài khoản dùng chung)
--- chỉ tải file mới vào avatars/; Admin toàn quyền.
+-- Người đã được duyệt đọc; Thành viên, trưởng chi (không tính tài khoản dùng
+-- chung) tải file mới vào avatars/ và su-kien/<mã sự kiện có thật>/, xóa tệp
+-- trong su-kien/ theo can_delete_event_file(); Admin toàn quyền.
 insert into storage.buckets (id, name, public)
 values ('gia-pha-media', 'gia-pha-media', false)
 on conflict (id) do update set public = false;
@@ -2588,6 +3044,19 @@ create policy "gia-pha-media member avatar insert" on storage.objects
               and (select public.current_role_name()) in ('admin', 'member')
               and not (select public.is_shared_account())
               and (storage.foldername(name))[1] = 'avatars');
+create policy "gia-pha-media su-kien insert" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'gia-pha-media'
+              and (select public.current_role_name()) in ('admin', 'member')
+              and not (select public.is_shared_account())
+              and (storage.foldername(name))[1] = 'su-kien'
+              and cardinality(storage.foldername(name)) = 2
+              and public.family_event_exists((storage.foldername(name))[2]));
+create policy "gia-pha-media su-kien delete" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'gia-pha-media'
+         and (storage.foldername(name))[1] = 'su-kien'
+         and public.can_delete_event_file(name));
 create policy "gia-pha-media admin write" on storage.objects
   for all to authenticated
   using (bucket_id = 'gia-pha-media' and (select public.current_role_name()) = 'admin')

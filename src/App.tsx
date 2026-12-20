@@ -10,6 +10,7 @@ import {
   Filter,
   FolderTree,
   History,
+  Images,
   KeyRound,
   MapPin,
   Printer,
@@ -82,6 +83,9 @@ import { ngayCungSapToi } from './utils/ngayCung';
 import { useGraves } from './lib/graves';
 import { GraveListModal } from './components/GraveListModal';
 import { FamilyHistoryModal } from './components/FamilyHistoryModal';
+import { EventAlbumModal, type AlbumStart } from './components/EventAlbumModal';
+import { useFamilyEvents } from './lib/suKien';
+import { photosOfMember, photosToReview, type AlbumViewer } from './utils/suKien';
 import { AdminSystemBanner } from './components/AdminSystemBanner';
 
 /** Thành viên thường: không quản lý chi nào (sổ quỹ chỉ cho xem). */
@@ -169,6 +173,23 @@ export function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   // Mộ phần: tải khi đã đăng nhập vào database thật (bản chạy thử không có).
   const graves = useGraves(store.isSupabaseConfigured && store.role !== 'guest');
+  // Sự kiện & Album (bảng family_events, event_photos): như mộ phần, chỉ có
+  // trên database thật. null = đóng; có giá trị = mở ở màn đó.
+  const album = useFamilyEvents(store.isSupabaseConfigured && store.role !== 'guest');
+  const [albumStart, setAlbumStart] = useState<AlbumStart | null>(null);
+  const albumViewer = useMemo<AlbumViewer>(
+    () => ({
+      role: store.role === 'admin' ? 'admin' : store.isTruongChi ? 'truong_chi' : store.role === 'member' ? 'member' : 'guest',
+      uid: store.account?.user_id ?? '',
+      isShared: store.isSharedAccount,
+      branchIds: store.branchIds,
+    }),
+    [store.role, store.isTruongChi, store.account?.user_id, store.isSharedAccount, store.branchIds],
+  );
+  const albumReviewCount = useMemo(
+    () => (album.available ? photosToReview(album.photos, albumViewer).length : 0),
+    [album.available, album.photos, albumViewer],
+  );
   const [printModalOpen, setPrintModalOpen] = useState(false);
   const [quyHoOpen, setQuyHoOpen] = useState(false);
   const [kinshipModalOpen, setKinshipModalOpen] = useState(false);
@@ -234,7 +255,8 @@ export function App() {
         approvalModalOpen ||
         accountsModalOpen ||
         backupModalOpen ||
-        printModalOpen;
+        printModalOpen ||
+        albumStart !== null;
       if (formOpen) return;
       if (loginModalOpen) setLoginModalOpen(false);
       else if (pwaModalOpen) setPwaModalOpen(false);
@@ -250,6 +272,7 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [
     accountsModalOpen,
+    albumStart,
     approvalModalOpen,
     backupModalOpen,
     changeHistoryModalOpen,
@@ -568,6 +591,16 @@ export function App() {
       hint: store.role === 'admin' ? 'Đề xuất sửa, thêm người đang chờ duyệt' : 'Đề xuất sửa, thêm người trong chi của bạn',
       badge: pendingReviewCount,
       onSelect: () => setApprovalModalOpen(true),
+    });
+  }
+  if (album.available && (store.role === 'admin' || store.isTruongChi) && !store.isSharedAccount) {
+    adminMenuItems.push({
+      key: 'duyet-anh',
+      icon: Images,
+      label: 'Duyệt ảnh sự kiện',
+      hint: store.role === 'admin' ? 'Ảnh thành viên gửi vào album họ' : 'Ảnh người trong chi của bạn gửi',
+      badge: albumReviewCount,
+      onSelect: () => setAlbumStart({ kind: 'review' }),
     });
   }
   if (store.canManageAccounts) {
@@ -1020,6 +1053,16 @@ export function App() {
                 onClick={() => setHistoryOpen(true)}
                 title="Lịch sử dòng họ: nguồn gốc, quê gốc, nhà thờ họ, lệ họ"
               />
+              {/* Sự kiện & Album (bảng family_events, event_photos) */}
+              {store.isSupabaseConfigured && (
+                <ToolButton
+                  icon={Images}
+                  label="Sự kiện & Album"
+                  badge={albumReviewCount}
+                  onClick={() => setAlbumStart({ kind: 'list' })}
+                  title="Ảnh các sự kiện của họ (giỗ Tổ, họp họ, Tết…) và tư liệu dòng họ"
+                />
+              )}
               <ToolButton
                 icon={BarChart3}
                 label="Thống kê"
@@ -1549,6 +1592,10 @@ export function App() {
         grave={selectedMember ? graves.graves.get(selectedMember.id) : undefined}
         graveAvailable={graves.available}
         onSaveGrave={graves.save}
+        eventPhotoCount={
+          selectedMember && album.available ? photosOfMember(album.photos, selectedMember.id).length : 0
+        }
+        onOpenEventPhotos={(m) => setAlbumStart({ kind: 'member', memberId: m.id })}
         media={selectedMember ? store.media.filter((x) => x.member_id === selectedMember.id) : []}
         stories={selectedMember ? store.stories.filter((x) => x.member_id === selectedMember.id) : []}
         mediaAvailable={store.mediaAvailable}
@@ -1710,6 +1757,20 @@ export function App() {
         onEditorNameChange={store.setEditorName}
         onLogFinalExport={logFinalExport}
         defaultBranchRootId={store.isTruongChi ? store.account?.branch_roots[0] : undefined}
+      />
+
+      <EventAlbumModal
+        open={albumStart !== null}
+        start={albumStart ?? { kind: 'list' }}
+        album={album}
+        viewer={albumViewer}
+        members={store.members}
+        onOpenMember={(member) => {
+          setAlbumStart(null);
+          jumpAndFocusMember(member, true);
+        }}
+        showToast={store.showToast}
+        onClose={() => setAlbumStart(null)}
       />
 
       <ConfirmationListModal
