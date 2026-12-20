@@ -3,7 +3,7 @@
 // lựa chọn trên máy (utils/treeView.ts + buildOrgTreeLayout(…, fromDoi)).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { buildOrgTreeLayout, getDefaultCollapsedIds } from '../src/utils/treeLayout.ts';
+import { buildOrgTreeLayout } from '../src/utils/treeLayout.ts';
 import {
   cardsMatchSpec,
   computeCollapsedIds,
@@ -91,15 +91,16 @@ const tree: Member[] = [
   mk('B1111', 6, 'B111', 1),
 ];
 
-// --- 1. Luật chung: nút có sẵn giữ nguyên như trước -------------------------
+// --- 1. Luật chung: mặc định hiện hết; nút Mở hết / Thu gọn -------------------
 {
-  const def = computeCollapsedIds(tree, defaultViewState(), 1);
-  const old = getDefaultCollapsedIds(tree, 1);
-  ok([...old].every((id) => def.has(id)) && def.size === old.size, 'Đời 1–4: trùng đúng tập thu gọn cũ');
-  ok(computeCollapsedIds(tree, state(presetSpec('all')), 1).size === 0, 'Mở hết: không thu ai');
+  ok(defaultViewState().spec.mode === 'all', 'mặc định là Mở hết');
+  ok(computeCollapsedIds(tree, defaultViewState(), 1).size === 0, 'mặc định: không thu ai');
+  ok(buildOrgTreeLayout(tree, computeCollapsedIds(tree, defaultViewState(), 1)).cards.length === 13, 'mặc định: đủ 13 ô');
   const top = computeCollapsedIds(tree, state(presetSpec('collapsed')), 1);
   ok(top.has('A') && top.has('B') && !top.has('T'), 'Thu gọn: thu từ Đời 2');
-  ok(!def.has('TV'), 'vợ không bao giờ nằm trong tập thu gọn');
+  const four = computeCollapsedIds(tree, state(range({ toDoi: 4 })), 1);
+  ok([...four].every((id) => tree.find((m) => m.id === id)!.doi >= 4) && four.has('A11') && four.has('B11'), '4 đời đầu (Tùy chọn): thu từ Đời 4');
+  ok(!four.has('TV') && !top.has('TV'), 'vợ không bao giờ nằm trong tập thu gọn');
 }
 
 // --- 2. Khoảng đời "đến Đời Y" ---------------------------------------------
@@ -185,11 +186,12 @@ const tree: Member[] = [
 
 // --- 6. Chuẩn hoá: tùy chọn trùng nút có sẵn thì về nút đó --------------------
 {
-  ok(normalizeSpec(range({ toDoi: 4 }), 1).mode === 'default', 'Đời 1–4 không lọc nhánh → nút Đời 1–4');
+  const n4 = normalizeSpec(range({ toDoi: 4 }), 1);
+  ok(n4.mode === 'range' && n4.toDoi === 4, 'Đời 1–4 là một tùy chọn (không còn nút riêng)');
   ok(normalizeSpec(range({ toDoi: null }), 1).mode === 'all', 'đến hết → Mở hết');
   ok(normalizeSpec(range({ toDoi: 2 }), 1).mode === 'collapsed', 'Đời 1–2 → Thu gọn');
-  ok(normalizeSpec(range({ fromDoi: 1, toDoi: 4 }), 1).mode === 'default', 'từ Đời 1 coi như từ gốc');
-  ok(normalizeSpec(range({ toDoi: 8 }), 5).mode === 'default', 'nhánh gốc Đời 5: đến Đời 8 → Đời 5–8');
+  ok(normalizeSpec(range({ fromDoi: 1, toDoi: null }), 1).mode === 'all', 'từ Đời 1 coi như từ gốc');
+  ok(normalizeSpec(range({ toDoi: 6 }), 5).mode === 'collapsed', 'nhánh gốc Đời 5: đến Đời 6 → Thu gọn');
   const allOpen = normalizeSpec(range({ toDoi: 5, branchDoi: 2, openBranchIds: ['A', 'B'] }), 1, ['A', 'B']);
   ok(allOpen.mode === 'range' && allOpen.openBranchIds === null, 'chọn đủ mọi nhánh = không lọc nhánh');
   const outside = normalizeSpec(range({ toDoi: 3, branchDoi: 3, openBranchIds: ['A1'] }), 1);
@@ -204,11 +206,14 @@ const tree: Member[] = [
 {
   let st = defaultViewState();
   const a11 = tree.find((m) => m.id === 'A11')!;
-  st = toggleMemberCollapse(st, a11, true, 1); // A11 (Đời 4) đang thu → mở
-  ok(st.overrides.get('A11') === false, 'mở ô khác luật: ghi đè');
-  ok(!computeCollapsedIds(tree, st, 1).has('A11'), 'ô A11 mở ra');
-  st = toggleMemberCollapse(st, a11, false, 1); // thu lại → trùng luật
-  ok(st.overrides.size === 0, 'thu lại về đúng luật: bỏ ghi đè (nút lại sáng)');
+  st = toggleMemberCollapse(st, a11, false, 1); // mặc định A11 đang mở → thu
+  ok(st.overrides.get('A11') === true, 'thu ô khác luật Mở hết: ghi đè');
+  ok(computeCollapsedIds(tree, st, 1).has('A11'), 'ô A11 thu lại');
+  st = toggleMemberCollapse(st, a11, true, 1); // mở lại → trùng luật
+  ok(st.overrides.size === 0, 'mở lại về đúng luật: bỏ ghi đè (nút lại sáng)');
+  let st4 = state(range({ toDoi: 4 }));
+  st4 = toggleMemberCollapse(st4, a11, true, 1); // Đời 1–4: A11 đang thu → mở
+  ok(st4.overrides.get('A11') === false && !computeCollapsedIds(tree, st4, 1).has('A11'), 'Đời 1–4: mở riêng A11');
 }
 
 // --- 8. Tìm người khi đang ẩn đời trên / nhánh không chọn ---------------------
@@ -233,8 +238,9 @@ const tree: Member[] = [
   ok(same.overrides.size === 0 && same.spec.mode === 'all', 'đang mở hết: không đổi gì');
   const wife = revealMember(defaultViewState(), 'TV', tree, 1);
   ok(wife.overrides.size === 0, 'tìm vợ Cụ Tổ: không cần mở gì');
-  const deep = revealMember(defaultViewState(), 'B1111', tree, 1);
-  ok(deep.overrides.get('B11') === false && deep.overrides.get('B111') === false, 'tìm Đời 6: mở Đời 4 và 5');
+  const deep = revealMember(state(range({ toDoi: 4 })), 'B1111', tree, 1);
+  ok(deep.overrides.get('B11') === false && deep.overrides.get('B111') === false, 'Đời 1–4, tìm Đời 6: mở Đời 4 và 5');
+  ok(revealMember(defaultViewState(), 'B1111', tree, 1).overrides.size === 0, 'mặc định (hiện hết): tìm ai cũng không phải mở gì');
 }
 
 // --- 9. Xem riêng một nhánh: dải đời, nhánh tính trong nhánh đó ----------------
@@ -247,7 +253,8 @@ const tree: Member[] = [
 
 // --- 10. Nhãn nút --------------------------------------------------------------
 {
-  ok(describeSpec(presetSpec('default'), 1, 6) === 'Đời 1–4', 'nhãn Đời 1–4');
+  ok(describeSpec(presetSpec('all'), 1, 6) === 'Đời 1–6', 'nhãn Mở hết');
+  ok(describeSpec(range({ toDoi: 4 }), 1, 6) === 'Đời 1–4', 'nhãn Đời 1–4');
   ok(describeSpec(range({ fromDoi: 3, toDoi: 5 }), 1, 6) === 'Đời 3–5', 'nhãn Đời 3–5');
   ok(describeSpec(range({ fromDoi: 3 }), 1, 6) === 'Đời 3–6', 'đến hết: ghi đời cuối');
   ok(describeSpec(range({ toDoi: 5, branchDoi: 2, openBranchIds: ['B'] }), 1, 6, 2) === 'Đời 1–5 · 1/2 nhánh', 'nhãn có số nhánh');
@@ -284,6 +291,8 @@ const tree: Member[] = [
   // Dữ liệu hỏng / sửa tay: bỏ qua, không làm vỡ app.
   mem.set(TREE_VIEW_STORAGE_KEY, '{"xem:*":{"spec":{"mode":"la"},"overrides":[]}}');
   ok(loadTreeView('xem', null, storage) === null, 'chế độ lạ: bỏ qua');
+  mem.set(TREE_VIEW_STORAGE_KEY, '{"xem:*":{"spec":{"mode":"default"},"overrides":[]}}');
+  ok(loadTreeView('xem', null, storage) === null, 'chế độ Đời 1–4 cũ: bỏ, về mặc định hiện hết');
   mem.set(TREE_VIEW_STORAGE_KEY, 'không phải JSON');
   ok(loadTreeView('xem', null, storage) === null, 'không phải JSON: bỏ qua');
   mem.set(TREE_VIEW_STORAGE_KEY, '{"xem:*":{"spec":{"mode":"range","fromDoi":"3"},"overrides":[]}}');

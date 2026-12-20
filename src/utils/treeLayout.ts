@@ -824,80 +824,6 @@ export function buildOrgTreeLayout(
 }
 
 /**
- * Compute default collapsed IDs:
- * Open Đời 1 -> Đời 4 (cards at Đời 1..4 are visible),
- * collapse from Đời 5 downwards (so cards at Đời >= 4 have their children collapsed by default).
- * Áp cho mọi người có thể có con (suất đinh và con gái nối con theo mẹ); vợ
- * nằm trong ô chồng nên không cần.
- */
-export function getDefaultCollapsedIds(members: Member[], rootDoi = 1): Set<string> {
-  const maxOpenDoi = rootDoi + 3; // e.g., rootDoi=1 -> cards up to Đời 4 are shown; children of Đời 4 (which are Đời 5) are collapsed
-  const collapsed = new Set<string>();
-  for (const m of members) {
-    if (m.vai_tro !== 'vo_dau' && m.doi >= maxOpenDoi) {
-      collapsed.add(m.id);
-    }
-  }
-  return collapsed;
-}
-
-/** "Thu gọn": chỉ còn ô gốc và các con của gốc (2 đời trên cùng). */
-export function getTopCollapsedIds(members: Member[], rootDoi = 1): Set<string> {
-  const collapsed = new Set<string>();
-  for (const m of members) {
-    if (m.vai_tro !== 'vo_dau' && m.doi >= rootDoi + 1) {
-      collapsed.add(m.id);
-    }
-  }
-  return collapsed;
-}
-
-/** Chế độ mở/thu của cây; 'custom' = người dùng đã tự mở/thu từng nhánh. */
-export type TreeDisplayModeKey = 'default' | 'all' | 'collapsed' | 'custom';
-
-/** Một người mới (chưa có trạng thái mở/thu) có bị thu gọn theo chế độ đang chọn không. */
-export function isCollapsedByMode(m: Member, mode: TreeDisplayModeKey, rootDoi = 1): boolean {
-  if (m.vai_tro === 'vo_dau') return false;
-  if (mode === 'collapsed') return m.doi >= rootDoi + 1;
-  if (mode === 'all') return false;
-  return m.doi >= rootDoi + 3;
-}
-
-/**
- * Chế độ mở/thu ĐANG THẬT SỰ hiển thị, suy từ các ô đã vẽ (không phải nút bấm
- * gần nhất), để nút được tô sáng luôn khớp với cây trên màn hình.
- * Nhiều chế độ cùng khớp (cây chỉ có 2–3 đời) thì ưu tiên `preferred`.
- */
-export function detectDisplayMode(
-  cards: PositionedCard[],
-  rootDoi = 1,
-  preferred: TreeDisplayModeKey = 'default',
-): TreeDisplayModeKey {
-  let matchDefault = true;
-  let matchAll = true;
-  let matchCollapsed = true;
-  for (const c of cards) {
-    if (c.childrenCount === 0) continue;
-    const doi = c.member.doi;
-    if (c.isCollapsed) matchAll = false;
-    if (c.isCollapsed !== doi >= rootDoi + 3) matchDefault = false;
-    if (c.isCollapsed !== doi >= rootDoi + 1) matchCollapsed = false;
-    if (!matchAll && !matchDefault && !matchCollapsed) return 'custom';
-  }
-  const matches: Record<TreeDisplayModeKey, boolean> = {
-    default: matchDefault,
-    all: matchAll,
-    collapsed: matchCollapsed,
-    custom: false,
-  };
-  if (matches[preferred]) return preferred;
-  if (matchDefault) return 'default';
-  if (matchAll) return 'all';
-  if (matchCollapsed) return 'collapsed';
-  return 'custom';
-}
-
-/**
  * So bộ dữ liệu cũ và mới theo mã người:
  * - `replaced`: bộ dữ liệu đã thay gần như toàn bộ (dữ liệu thật vừa tải về thay
  *   dữ liệu mẫu, nhập lại CSV…) — chưa tới một nửa số người còn chung mã;
@@ -917,36 +843,4 @@ export function diffMemberSets(
   }
   const replaced = next.length > 0 && shared * 2 < Math.max(prevIds.size, next.length);
   return { replaced, added };
-}
-
-/**
- * Ensure all ancestors of `targetId` are expanded so search-and-focus can scroll directly to `targetId`.
- * Trả lại đúng `currentCollapsed` (cùng tham chiếu) khi không phải mở thêm nhánh nào.
- */
-export function expandAncestorsOf(
-  targetId: string,
-  members: Member[],
-  currentCollapsed: Set<string>
-): Set<string> {
-  const byId = new Map(members.map((m) => [m.id, m]));
-  let curr = byId.get(targetId);
-  if (!curr) return currentCollapsed;
-
-  // If target is a wife, start from her husband
-  if (curr.vai_tro === 'vo_dau' && curr.id_chong) {
-    const h = byId.get(curr.id_chong);
-    if (h) curr = h;
-  }
-
-  let next: Set<string> | null = null;
-  const visited = new Set<string>();
-  while (curr && curr.id_bo && !visited.has(curr.id)) {
-    visited.add(curr.id);
-    if (currentCollapsed.has(curr.id_bo)) {
-      if (!next) next = new Set(currentCollapsed);
-      next.delete(curr.id_bo);
-    }
-    curr = byId.get(curr.id_bo);
-  }
-  return next ?? currentCollapsed;
 }

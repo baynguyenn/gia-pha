@@ -8,10 +8,10 @@ import { TreeViewOptionsDialog } from './TreeViewOptionsDialog';
  * 'range' = đang xem theo Tùy chọn (khoảng đời / nhánh) và cây khớp đúng tùy chọn.
  * 'custom' = người dùng đã tự mở/thu từng nhánh nên cây không còn khớp nút nào.
  */
-export type TreeDisplayMode = 'default' | 'all' | 'collapsed' | 'range' | 'custom';
+export type TreeDisplayMode = 'all' | 'collapsed' | 'range' | 'custom';
 
 export interface TreeControlActions {
-  expandDefault: () => void;
+  /** Mở hết — cũng là cách xem mặc định. */
   expandAll: () => void;
   collapseTop: () => void;
   /**
@@ -43,7 +43,7 @@ interface TreeDisplayControlsProps {
 }
 
 /**
- * Chú giải màu + nút Đời 1–4 / Mở hết / Thu gọn.
+ * Chú giải màu + nút Mở hết (mặc định) / Thu gọn / Tùy chọn.
  * Một component duy nhất cho mọi breakpoint để không nhân đôi logic.
  */
 export const TreeDisplayControls: React.FC<TreeDisplayControlsProps> = ({
@@ -68,13 +68,11 @@ export const TreeDisplayControls: React.FC<TreeDisplayControlsProps> = ({
   const btnPlain = onHeader
     ? 'bg-white/10 hover:bg-white/20 text-amber-50 border border-white/15'
     : 'bg-stone-100 hover:bg-stone-200 text-stone-800';
-  const activeMode = actions?.activeMode ?? 'default';
+  const activeMode = actions?.activeMode ?? 'all';
   const btnClass = (mode: TreeDisplayMode) =>
     `${btnBase} ${activeMode === mode ? btnPrimary : btnPlain}`;
-  // Nút mặc định mở 4 đời tính từ gốc đang xem: "Đời 1–4" với cả họ, "Đời 5–8"
-  // khi đang xem riêng nhánh có gốc ở đời 5.
+  // Đời của gốc đang xem: 1 với cả họ, khác 1 khi đang xem riêng một nhánh.
   const baseDoi = actions?.baseDoi ?? 1;
-  const defaultLabel = `Đời ${baseDoi}–${baseDoi + 3}`;
 
   // Nút Tùy chọn: đang xem theo tùy chọn thì hiện luôn khoảng đời/nhánh đã chọn.
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -122,19 +120,10 @@ export const TreeDisplayControls: React.FC<TreeDisplayControlsProps> = ({
       <div className="flex items-center gap-1">
         <button
           type="button"
-          onClick={run(actions?.expandDefault)}
-          aria-pressed={activeMode === 'default'}
-          className={btnClass('default')}
-          title={`Mặc định: mở ${defaultLabel}, thu gọn từ Đời ${baseDoi + 4}`}
-        >
-          {defaultLabel}
-        </button>
-        <button
-          type="button"
           onClick={run(actions?.expandAll)}
           aria-pressed={activeMode === 'all'}
           className={btnClass('all')}
-          title="Mở toàn bộ các đời"
+          title="Mặc định: hiện đủ mọi đời"
         >
           Mở hết
         </button>
@@ -176,7 +165,7 @@ export const TreeDisplayControls: React.FC<TreeDisplayControlsProps> = ({
           getBranchOptions={actions.getBranchOptions!}
           previewCardCount={actions.previewCardCount!}
           applyCustom={actions.applyCustom!}
-          resetDefault={actions.expandDefault}
+          resetDefault={actions.expandAll}
         />
       )}
     </div>

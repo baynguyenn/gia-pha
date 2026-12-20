@@ -1,16 +1,18 @@
 // Cách xem cây trên màn hình: khoảng đời (Từ Đời X đến Đời Y), nhánh nào mở
 // nhánh nào không, và ghi nhớ lựa chọn trên máy.
 //
-// Trạng thái thu/mở KHÔNG lưu thành danh sách mã người cố định mà gồm:
-// - `spec`: luật chung (nút Đời 1–4 / Mở hết / Thu gọn, hoặc tùy chọn khoảng
-//   đời + nhánh) — áp cho mọi người, kể cả người mới thêm hay dữ liệu thật vừa
-//   tải về thay dữ liệu mẫu;
+// Mặc định hiện đủ mọi đời. Trạng thái thu/mở KHÔNG lưu thành danh sách mã
+// người cố định mà gồm:
+// - `spec`: luật chung (nút Mở hết / Thu gọn, hoặc tùy chọn khoảng đời +
+//   nhánh) — áp cho mọi người, kể cả người mới thêm hay dữ liệu thật vừa tải
+//   về thay dữ liệu mẫu;
 // - `overrides`: những ô người dùng tự bấm mở/thu khác với luật.
 // Nhờ vậy lưu lại trên máy rất gọn và vẫn đúng khi dữ liệu thay đổi.
 import type { Member } from '../types/genealogy';
-import { isCollapsedByMode, type PositionedCard } from './treeLayout';
+import type { PositionedCard } from './treeLayout';
 
-export type TreeViewMode = 'default' | 'all' | 'collapsed' | 'range';
+/** all = hiện đủ mọi đời (mặc định); collapsed = chỉ gốc và các con; range = Tùy chọn. */
+export type TreeViewMode = 'all' | 'collapsed' | 'range';
 
 export interface TreeViewSpec {
   mode: TreeViewMode;
@@ -31,14 +33,14 @@ export interface TreeViewState {
 }
 
 export const DEFAULT_VIEW_SPEC: TreeViewSpec = {
-  mode: 'default',
+  mode: 'all',
   fromDoi: null,
   toDoi: null,
   branchDoi: null,
   openBranchIds: null,
 };
 
-export const presetSpec = (mode: 'default' | 'all' | 'collapsed'): TreeViewSpec => ({
+export const presetSpec = (mode: 'all' | 'collapsed'): TreeViewSpec => ({
   ...DEFAULT_VIEW_SPEC,
   mode,
 });
@@ -55,8 +57,8 @@ export function effectiveFromDoi(spec: TreeViewSpec, rootDoi: number): number | 
 }
 
 /**
- * Tùy chọn trùng hẳn một nút có sẵn thì đổi về nút đó (để nút được tô sáng
- * đúng, khỏi có hai cách gọi cho cùng một kiểu xem). Ngược lại chuẩn hoá các
+ * Tùy chọn trùng hẳn một nút có sẵn (Mở hết, Thu gọn) thì đổi về nút đó (để
+ * nút được tô sáng đúng, khỏi có hai cách gọi cho cùng một kiểu xem). Ngược lại chuẩn hoá các
  * giá trị thừa (nhánh ngoài khoảng đời, đủ mọi nhánh = không lọc).
  */
 export function normalizeSpec(
@@ -83,7 +85,6 @@ export function normalizeSpec(
   }
   if (fromDoi === null && openBranchIds === null) {
     if (toDoi === null) return presetSpec('all');
-    if (toDoi === rootDoi + 3) return presetSpec('default');
     if (toDoi === rootDoi + 1) return presetSpec('collapsed');
   }
   return { mode: 'range', fromDoi, toDoi, branchDoi, openBranchIds };
@@ -97,7 +98,8 @@ export function isCollapsedBySpec(
   openBranches: Set<string> | null = spec.openBranchIds ? new Set(spec.openBranchIds) : null,
 ): boolean {
   if (m.vai_tro === 'vo_dau') return false;
-  if (spec.mode !== 'range') return isCollapsedByMode(m, spec.mode, rootDoi);
+  if (spec.mode === 'all') return false;
+  if (spec.mode === 'collapsed') return m.doi >= rootDoi + 1;
   if (spec.toDoi !== null && m.doi >= spec.toDoi) return true;
   if (openBranches && spec.branchDoi !== null && m.doi === spec.branchDoi) {
     return !openBranches.has(m.id);
@@ -319,7 +321,6 @@ export function describeSpec(
   branchTotal?: number,
 ): string {
   if (spec.mode === 'all') return `Đời ${rootDoi}–${maxDoi}`;
-  if (spec.mode === 'default') return `Đời ${rootDoi}–${rootDoi + 3}`;
   if (spec.mode === 'collapsed') return `Đời ${rootDoi}–${rootDoi + 1}`;
   const from = effectiveFromDoi(spec, rootDoi) ?? rootDoi;
   const to = Math.min(spec.toDoi ?? maxDoi, maxDoi);
@@ -352,7 +353,8 @@ const isIntOrNull = (v: unknown): v is number | null =>
 function parseSpec(raw: unknown): TreeViewSpec | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  if (!['default', 'all', 'collapsed', 'range'].includes(r.mode as string)) return null;
+  // ('default' = Đời 1–4 của bản trước: bỏ, về mặc định hiện hết.)
+  if (!['all', 'collapsed', 'range'].includes(r.mode as string)) return null;
   const fromDoi = r.fromDoi ?? null;
   const toDoi = r.toDoi ?? null;
   const branchDoi = r.branchDoi ?? null;

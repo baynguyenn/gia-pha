@@ -30,7 +30,6 @@ import {
   AVATAR_WIFE_PX,
   buildOrgTreeLayout,
   CARD_WIDTH,
-  detectDisplayMode,
   diffMemberSets,
   fitNameFontSize,
   OrthogonalConnector,
@@ -80,7 +79,7 @@ interface OrgChartCanvasProps {
   avatarUrls?: Map<string, string>;
   /** Ẩn thanh chú giải nổi trên cây (App đưa thanh này lên header / nút xổ xuống). */
   hideLegendBar?: boolean;
-  /** Đăng ký các thao tác Đời 1–4/Mở hết/Thu gọn/Tùy chọn để App gọi từ header. */
+  /** Đăng ký các thao tác Mở hết/Thu gọn/Tùy chọn để App gọi từ header. */
   onRegisterTreeControls?: (actions: TreeControlActions | null) => void;
   // Interactive Admin Edit Mode props (used in tab Sửa & Nối nhánh)
   editableMode?: boolean;
@@ -139,7 +138,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
   // Đời của gốc đang xem (Cụ Tổ = 1, hoặc đời của gốc nhánh đang xem riêng).
   const baseDoi = focusedRootMember ? focusedRootMember.doi : 1;
 
-  // Cách mở/thu cây = luật chung (Đời 1–4 / Mở hết / Thu gọn / Tùy chọn khoảng
+  // Cách mở/thu cây = luật chung (Mở hết — mặc định / Thu gọn / Tùy chọn khoảng
   // đời + nhánh) + những ô người dùng tự bấm khác luật (utils/treeView.ts).
   // Luật áp cho mọi người nên người mới thêm, cập nhật realtime hay dữ liệu
   // thật vừa tải về thay dữ liệu mẫu đều tự xếp đúng, không phải dò lại mã.
@@ -155,7 +154,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
   const [recenterEpoch, setRecenterEpoch] = useState(0);
 
   // So bộ dữ liệu ngay trong lúc vẽ: đổi gốc nhánh -> lấy cách xem đã nhớ của
-  // gốc đó (chưa có thì Đời N–N+3) và căn lại; thay toàn bộ dữ liệu -> giữ
+  // gốc đó (chưa có thì hiện hết) và căn lại; thay toàn bộ dữ liệu -> giữ
   // cách xem, chỉ căn lại về gốc; sửa lẻ / realtime -> giữ nguyên.
   const [syncedView, setSyncedView] = useState({ members, rootId: focusedRootId });
   if (syncedView.members !== members || syncedView.rootId !== focusedRootId) {
@@ -296,7 +295,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
     if (recenterEpoch > 0) pendingCenterRef.current = true;
   }, [recenterEpoch]);
 
-  // Sau Đời 1–4/Mở hết/Thu gọn (hoặc đổi gốc nhánh / bộ dữ liệu): layout mới
+  // Sau Mở hết/Thu gọn/Tùy chọn (hoặc đổi gốc nhánh / bộ dữ liệu): layout mới
   // xong mới căn khung nhìn về Cụ Tổ/gốc nhánh, cây luôn trong tầm nhìn.
   useEffect(() => {
     if (pendingCenterRef.current && layout.cards.length > 0) {
@@ -625,7 +624,6 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
     setViewState({ spec, overrides: new Map() });
   }, []);
 
-  const expandDefaultDoi1To4 = useCallback(() => applySpec(presetSpec('default')), [applySpec]);
   const expandAllGenerations = useCallback(() => applySpec(presetSpec('all')), [applySpec]);
   const collapseToTop = useCallback(() => applySpec(presetSpec('collapsed')), [applySpec]);
 
@@ -663,18 +661,15 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
     [members, baseDoi, focusedRootId, editableMode],
   );
 
-  // Nút được tô sáng = chế độ mà cây ĐANG vẽ thật sự khớp (suy từ các ô trên
-  // màn hình); người dùng tự mở/thu một nhánh thì không nút nào sáng.
-  const activeMode = useMemo<TreeDisplayMode>(() => {
-    const spec = viewState.spec;
-    if (spec.mode === 'range') {
-      return cardsMatchSpec(layout.cards, spec, baseDoi) ? 'range' : 'custom';
-    }
-    return detectDisplayMode(layout.cards, baseDoi, spec.mode);
-  }, [layout.cards, baseDoi, viewState.spec]);
+  // Nút được tô sáng = cách xem đang chọn, nếu cây ĐANG vẽ thật sự khớp (suy từ
+  // các ô trên màn hình); người dùng tự mở/thu một nhánh thì không nút nào sáng.
+  const activeMode = useMemo<TreeDisplayMode>(
+    () =>
+      cardsMatchSpec(layout.cards, viewState.spec, baseDoi) ? viewState.spec.mode : 'custom',
+    [layout.cards, baseDoi, viewState.spec],
+  );
   const treeControlActions = useMemo<TreeControlActions>(
     () => ({
-      expandDefault: expandDefaultDoi1To4,
       expandAll: expandAllGenerations,
       collapseTop: collapseToTop,
       activeMode,
@@ -687,7 +682,6 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
       previewCardCount,
     }),
     [
-      expandDefaultDoi1To4,
       expandAllGenerations,
       collapseToTop,
       activeMode,

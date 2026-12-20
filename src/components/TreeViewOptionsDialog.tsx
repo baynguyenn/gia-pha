@@ -25,11 +25,10 @@ const MANY_CARDS = 600;
 /** Giá trị ban đầu của hộp, suy từ cách xem đang dùng. */
 function draftFrom(spec: TreeViewSpec, minDoi: number, maxDoi: number) {
   let from = minDoi;
-  let to: number | null = minDoi + 3;
+  let to: number | null = null;
   let branchDoi: number | null = null;
   let openIds: string[] | null = null;
-  if (spec.mode === 'all') to = null;
-  else if (spec.mode === 'collapsed') to = minDoi + 1;
+  if (spec.mode === 'collapsed') to = minDoi + 1;
   else if (spec.mode === 'range') {
     from = Math.min(Math.max(spec.fromDoi ?? minDoi, minDoi), maxDoi);
     to = spec.toDoi;
@@ -408,7 +407,7 @@ export function TreeViewOptionsDialog({
               type="button"
               onClick={reset}
               className="min-h-11 px-3 rounded-xl border border-stone-300 bg-white hover:bg-stone-50 text-base font-semibold text-stone-800 inline-flex items-center gap-1.5 cursor-pointer"
-              title={`Về mặc định: mở Đời ${minDoi}–${minDoi + 3}, mọi nhánh`}
+              title="Về mặc định: hiện đủ mọi đời, mọi nhánh"
             >
               <RotateCcw className="w-4 h-4" />
               Mặc định

@@ -824,7 +824,7 @@ export function App() {
             </button>
           </div>
 
-          {/* Màn rộng (tablet ngang/PC): chú giải màu + Đời 1–4/Mở hết/Thu gọn/Tùy chọn
+          {/* Màn rộng (tablet ngang/PC): chú giải màu + Mở hết/Thu gọn/Tùy chọn
               nằm trên vùng đỏ trống của header, cạnh tiêu đề — không nổi che cây. */}
           {activeTab === 'ORG_CHART' && (
             <div className="hidden lg:flex items-center order-2 px-3 py-1.5 rounded-xl bg-black/25 border border-amber-300/25">
@@ -1316,7 +1316,7 @@ export function App() {
         </div>
       )}
 
-      {/* Điện thoại (<lg): chú giải màu + Đời 1–4/Mở hết/Thu gọn/Tùy chọn gom
+      {/* Điện thoại (<lg): chú giải màu + Mở hết/Thu gọn/Tùy chọn gom
           vào nút xổ xuống "Hướng dẫn hiển thị" phía trên cây — cây rộng tối đa.
           z-[25] (trên dải nhắc giỗ z-20 ngay bên dưới): cùng z-20 thì dải giỗ
           vẽ sau đè lên nửa trên khung xổ xuống, che mất các nút chọn đời. */}
