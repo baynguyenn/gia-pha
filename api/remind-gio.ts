@@ -41,6 +41,7 @@
 //                         VERCEL_PROJECT_PRODUCTION_URL (Vercel tự có); không
 //                         có cả hai thì thư không có dòng đường dẫn.
 
+import { createHash } from 'node:crypto';
 import { branchMemberIds, type BranchLink } from './_branch.js';
 import { cronSecret, hasCronBearer, json, unauthorized } from './_cron.js';
 import { describeMocs, mocForDaysLeft, reminderMocs } from './_gioMoc.js';
@@ -284,12 +285,38 @@ function resendGapMs(): number {
 }
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * Khóa chống gửi trùng cho Resend (Resend nhớ khóa 24 giờ): cùng người nhận,
+ * cùng ngày (giờ Việt Nam), cùng các mốc giỗ thì cùng khóa. Hai lần chạy
+ * chồng nhau (Cron đôi khi gọi hai lần) hay lần chạy bị ngắt giữa lúc gửi và
+ * lúc ghi nhật ký vì thế không làm người nhận có hai thư giống nhau.
+ */
+function idempotencyKey(to: string, today: Date, keys: string[]): string {
+  const raw = [to.toLowerCase(), isoDate(today), ...[...keys].sort()].join('\n');
+  return `nhac-gio-${createHash('sha256').update(raw).digest('hex')}`;
+}
+
+/**
+ * Resend trả 409 khi cùng khóa đang được một lần chạy khác gửi, hoặc đã gửi
+ * với nội dung khác: coi như thư đã (hoặc đang) đi, không báo lỗi, không ghi
+ * nhật ký ở lần chạy này.
+ */
+const isDuplicateSend = (res: Response): boolean => res.status === 409;
+
 /** Gửi một thư qua Resend; bị từ chối vì gửi quá nhanh (429) thì chờ rồi thử lại một lần. */
-async function postResend(resendKey: string, payload: Record<string, unknown>): Promise<Response> {
+async function postResend(
+  resendKey: string,
+  payload: Record<string, unknown>,
+  dedupeKey?: string,
+): Promise<Response> {
   const send = (): Promise<Response> =>
     fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${resendKey}`, 'content-type': 'application/json' },
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        'content-type': 'application/json',
+        ...(dedupeKey ? { 'Idempotency-Key': dedupeKey } : {}),
+      },
       body: JSON.stringify(payload),
     });
   const first = await send();
@@ -377,7 +404,19 @@ async function sendToBranchRecipients(ctx: ChiSendContext): Promise<ChiResult> {
         footer: 'Bạn nhận thư này vì đã bật nhắc giỗ của chi mình; có thể tắt trong mục Tài khoản của ứng dụng.',
       });
       await sleep(resendGapMs());
-      const sendRes = await postResend(ctx.resendKey, { from, to: [person.email], subject, text });
+      const sendRes = await postResend(
+        ctx.resendKey,
+        { from, to: [person.email], subject, text },
+        idempotencyKey(
+          person.email,
+          today,
+          due.map((item) => `${item.member.id}|${isoDate(item.solarDate)}|${mocOf(item)}`),
+        ),
+      );
+      if (isDuplicateSend(sendRes)) {
+        console.warn('remind-gio: thư trưởng chi này đã do một lần chạy khác gửi, bỏ qua');
+        continue;
+      }
       if (!sendRes.ok) {
         // Chi tiết lỗi của Resend có thể chứa địa chỉ email → chỉ ghi vào log máy chủ.
         const detail = await sendRes.text().catch(() => '');
@@ -449,7 +488,7 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   // 2. Cấu hình máy chủ.
-  const supabaseUrl = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
   const supabaseKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   const resendKey = (process.env.RESEND_API_KEY || '').trim();
   if (!supabaseUrl || !supabaseKey) {
@@ -543,7 +582,9 @@ export async function GET(request: Request): Promise<Response> {
     // 6. Bỏ các mốc đã nhắc (theo nhật ký).
     const logQuery = (columns: string): string =>
       `${supabaseUrl}/rest/v1/${LOG_TABLE}?select=${columns}` +
-      `&gio_date=gte.${isoDate(today)}&gio_date=lte.${isoDate(lastDay)}&order=member_id.asc,gio_date.asc`;
+      `&gio_date=gte.${isoDate(today)}&gio_date=lte.${isoDate(lastDay)}` +
+      // Sắp theo khóa đầy đủ để đọc từng trang không bỏ sót dòng (khóa có cả moc).
+      `&order=member_id.asc,gio_date.asc${columns.includes('moc') ? ',moc.asc' : ''}`;
     let logResult = await fetchAllRows<LogRow>(logQuery('member_id,gio_date,moc'), headers);
     let logMode: 'theo-moc' | 'mot-lan' | 'khong-co' = 'theo-moc';
     if ('failure' in logResult && isMissingColumn(logResult.failure)) {
@@ -592,14 +633,19 @@ export async function GET(request: Request): Promise<Response> {
     const { subject, text } = buildEmail(due, today, unreadable, siteLink(), mocs);
     const from = process.env.REMINDER_FROM_EMAIL || 'Gia phả Đại tộc Nguyễn Văn <onboarding@resend.dev>';
     try {
-      const sendRes = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({ from, to: [reminderEmail], subject, text }),
-      });
+      const sendRes = await postResend(
+        resendKey,
+        { from, to: [reminderEmail], subject, text },
+        idempotencyKey(
+          reminderEmail,
+          today,
+          due.map((item) => `${item.member.id}|${isoDate(item.solarDate)}|${mocOf(item)}`),
+        ),
+      );
+      if (isDuplicateSend(sendRes)) {
+        console.warn('remind-gio: thư Admin hôm nay đã do một lần chạy khác gửi, bỏ qua');
+        return json({ ok: true, sent: 0, ...counts, alreadySent: candidates.length, mode, duplicate: true });
+      }
       if (!sendRes.ok) {
         // Chi tiết lỗi của Resend có thể chứa địa chỉ email → chỉ ghi vào log máy chủ.
         const detail = await sendRes.text().catch(() => '');

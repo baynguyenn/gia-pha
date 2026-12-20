@@ -101,7 +101,10 @@ sách **chưa đóng** chỉ Admin, thủ quỹ và trưởng chi thấy.
   "Còn thiếu", thu tiếp lần sau.
 - **Ghi công đức**: người trên cây hoặc người ngoài cây (cháu ngoại, thông
   gia, khách); đánh dấu **ẩn danh** nếu người đó muốn: bảng vàng in là
-  "Người hảo tâm", chỉ Admin và thủ quỹ thấy tên thật.
+  "Người hảo tâm", chỉ Admin và thủ quỹ thấy tên thật. Trong danh sách phiếu
+  và nhật ký đợt, trưởng chi khác cũng chỉ thấy "Người hảo tâm" (không mã
+  người, không ghi chú, công đức ẩn danh không cộng vào dòng của người đó);
+  người ghi phiếu và nhà người đó vẫn thấy phiếu của mình.
 - **Phiếu không sửa, không xóa.** Ghi nhầm thì **Hủy** (bắt buộc ghi lý do)
   rồi ghi phiếu mới. Phiếu hủy vẫn còn, gạch ngang, ghi người hủy và lúc hủy.
 - Không ghi được: tiền suất cho người được miễn (ghi công đức), tiền suất

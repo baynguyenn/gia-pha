@@ -84,6 +84,9 @@ jobs:
           SQL
 
   # Job độc lập với job database: lỗi ở đây không làm hỏng job kia.
+  # Script sao lưu ảnh chỉ dùng thư viện có sẵn của Node, nên KHÔNG chạy
+  # npm ci: khóa service_role ở job này không lọt vào script cài đặt của hàng
+  # trăm gói thư viện.
   sao-luu-anh:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -96,10 +99,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
-
-      - name: Cài thư viện
-        run: npm ci
 
       - name: Kiểm tra đã đặt secret SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY
         run: |
@@ -115,9 +114,13 @@ jobs:
       - name: Tải ảnh và ghi âm từ kho gia-pha-media
         run: node scripts/sao-luu-kho-anh.mjs sao-luu-anh
 
+      # Vẫn nén và tải lên khi vài tệp tải hỏng: có bản thiếu vài tệp còn hơn
+      # không có bản nào (job vẫn báo đỏ và ghi "loi" vào database).
       - name: Nén tar.gz
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
+          [ -d sao-luu-anh ] || { echo "::error::Chưa tải được tệp nào, không có gì để nén."; exit 1; }
           mkdir -p dong-goi
           NGAY=$(date -u +%Y-%m-%d)
           tar -czf "dong-goi/gia-pha-anh-${NGAY}.tar.gz" -C sao-luu-anh .
@@ -130,6 +133,7 @@ jobs:
       # Giữ 14 ngày (không phải 90 như database): repo riêng tư gói GitHub Free
       # chỉ có khoảng 500 MB chỗ chứa artifact, mà ảnh nặng hơn database nhiều.
       - name: Tải bản sao lưu ảnh lên (giữ 14 ngày)
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: sao-luu-anh-gia-pha

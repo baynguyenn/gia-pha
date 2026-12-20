@@ -155,6 +155,15 @@ check(
     goiYMauGio({ ngay_mat: '1990' }, new Date(2026, 7, 27)) === 'gio-thuong' &&
     goiYMauGio({ ngay_mat: '' }, new Date(2026, 7, 27)) === 'gio-thuong',
 );
+// 20/1/2025 dương lịch là 21/12 năm Giáp Thìn (âm 2024): giỗ đầu 8/2/2026, giỗ hết 28/1/2027.
+check(
+  'mất trước Tết (tháng 1 dương): tính theo năm âm của ngày mất, không theo năm dương',
+  goiYMauGio({ ngay_mat: '20/1/2025' }, new Date(2026, 1, 8)) === 'gio-dau' &&
+    goiYMauGio({ ngay_mat: '20/1/2025' }, new Date(2027, 0, 28)) === 'gio-het' &&
+    goiYMauGio({ ngay_mat: '2025-01-20' }, new Date(2026, 1, 8)) === 'gio-dau' &&
+    goiYMauGio({ ngay_mat: '20/1/2025' }, new Date(2028, 0, 17)) === 'gio-thuong',
+  `${goiYMauGio({ ngay_mat: '20/1/2025' }, new Date(2026, 1, 8))} ${goiYMauGio({ ngay_mat: '20/1/2025' }, new Date(2027, 0, 28))}`,
+);
 const fam = [
   { id: 'ME', id_bo: 'F', id_me: 'M', gioi_tinh: 'Nam' },
   { id: 'F', id_bo: 'G', id_me: 'GM', gioi_tinh: 'Nam' },

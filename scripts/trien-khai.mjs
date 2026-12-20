@@ -9,7 +9,9 @@
 //   1. Lấy commit cần đưa lên (mặc định origin/main), phải đã đẩy lên GitHub.
 //   2. CI (kiem-tra.yml) của đúng commit đó phải xanh.
 //   3. So với bản đang chạy (đọc /phien-ban.json trên trang): liệt kê thay
-//      đổi; chặn nếu bản mới KHÔNG chứa bản đang chạy (sẽ mất tính năng).
+//      đổi; chặn nếu bản mới KHÔNG chứa bản đang chạy (sẽ mất tính năng), và
+//      chặn cả khi không biết bản đang chạy (thiếu phien-ban.json, commit
+//      không có trên GitHub).
 //   4. Database phải đã chạy SQL mới: gọi schema_version() và
 //      quy_schema_version() bằng khóa công khai (anon), so với
 //      src/schemaVersion.ts của commit đó.
@@ -19,7 +21,8 @@
 //
 // Tùy chọn:
 //   --dong-y              không hỏi lại (đã xem kỹ tóm tắt)
-//   --cho-phep-lui        cho đưa lên bản không chứa bản đang chạy (quay lui)
+//   --cho-phep-lui        cho đưa lên bản không chứa bản đang chạy (quay lui),
+//                         hoặc khi không biết trang đang chạy commit nào
 //   --bo-qua-kiem-database  bỏ bước 4 (chỉ khi chắc chắn database đã đúng)
 //
 // Cần: git, gh (đã đăng nhập), npx vercel (đã đăng nhập, quyền scope
@@ -207,13 +210,30 @@ async function main() {
   // 3. So với bản đang chạy.
   const live = await liveVersion();
   if (!live) {
-    console.log('Bản đang chạy: chưa rõ (trang chưa có /phien-ban.json, lần đầu dùng script này).');
+    // Không biết trang đang chạy commit nào (lần đầu dùng script, hoặc lần trước
+    // triển khai tay không ghi phien-ban.json): không kiểm được có mất thay đổi
+    // đang chạy hay không, nên phải xác nhận bằng --cho-phep-lui.
+    if (!flags.has('--cho-phep-lui')) {
+      stop(
+        'Không biết trang đang chạy commit nào (trang chưa có /phien-ban.json, có thể lần trước triển khai tay). ' +
+          'Xem bản đang chạy trên Vercel (Deployments), chắc chắn bản định đưa lên chứa bản đó, rồi chạy lại với --cho-phep-lui.',
+      );
+    }
+    console.log('Bản đang chạy: chưa rõ (trang chưa có /phien-ban.json); tiếp tục theo --cho-phep-lui.');
   } else if (live.commit === sha) {
     console.log('Bản đang chạy đã là commit này. Vẫn triển khai lại nếu bạn đồng ý.');
   } else {
     const hasLive = git(['cat-file', '-e', `${live.commit}^{commit}`], { allowFail: true }).ok;
     if (!hasLive) {
-      console.log(`Bản đang chạy: ${live.commit.slice(0, 7)} (không có trong repo máy này).`);
+      // Đã fetch mà vẫn không có: bản đang chạy được đưa lên từ máy khác với
+      // commit chưa đẩy lên GitHub. Đưa bản này lên sẽ mất các thay đổi đó.
+      if (!flags.has('--cho-phep-lui')) {
+        stop(
+          `Bản đang chạy (${live.commit.slice(0, 7)}) không có trên GitHub: có thể đã triển khai từ máy khác mà chưa đẩy code. ` +
+            'Đẩy commit đó lên và gộp vào nhánh định đưa lên, hoặc thêm --cho-phep-lui nếu đúng là muốn bỏ nó.',
+        );
+      }
+      console.log(`Bản đang chạy: ${live.commit.slice(0, 7)} (không có trong repo); tiếp tục theo --cho-phep-lui.`);
     } else {
       console.log(`Bản đang chạy: ${git(['log', '-1', '--format=%h %s (%cs)', live.commit]).out}`);
       const isAncestor = git(['merge-base', '--is-ancestor', live.commit, sha], { allowFail: true }).ok;
@@ -273,7 +293,8 @@ async function main() {
     rmSync(join(dir, '.env.local'), { force: true });
     git(['checkout', '--', '.gitignore'], { cwd: dir, allowFail: true });
     for (const f of ['.env', '.env.local', '.env.production', '.env.production.local']) {
-      if (existsSync(join(dir, f))) stop(`Worktree có tệp ${f}, dừng để không gửi lên Vercel.`);
+      // throw (không gọi stop) để khối finally vẫn dọn worktree.
+      if (existsSync(join(dir, f))) throw new Error(`Worktree có tệp ${f}, dừng để không gửi lên Vercel.`);
     }
     // Ghi phiên bản để lần sau script (và người bảo trì) biết trang đang chạy commit nào.
     mkdirSync(join(dir, 'public'), { recursive: true });
@@ -304,6 +325,7 @@ async function main() {
     await new Promise((r) => setTimeout(r, 5000));
   }
   console.log(`\nĐã triển khai, nhưng ${SITE}/phien-ban.json chưa trả commit mới sau 60 giây. Mở trang kiểm lại.`);
+  process.exitCode = 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

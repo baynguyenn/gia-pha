@@ -67,6 +67,9 @@ làm các bước dưới đây và **dừng** khi có điều không ổn:
 2. So với bản đang chạy (đọc `https://nguyenvandaitoc.com/phien-ban.json`, tệp
    script ghi vào mỗi lần triển khai): in các commit sẽ lên; chặn nếu bản mới
    không chứa bản đang chạy (sẽ mất tính năng), trừ khi thêm `--cho-phep-lui`.
+   Cũng chặn khi không biết trang đang chạy bản nào (thiếu `phien-ban.json`,
+   hoặc commit đang chạy chưa có trên GitHub vì triển khai từ máy khác): xem
+   bản đang chạy ở Vercel → Deployments rồi mới thêm `--cho-phep-lui`.
 3. Database phải đã chạy SQL mới: gọi `schema_version()` và
    `quy_schema_version()` trên Supabase, so với `src/schemaVersion.ts`. Chưa
    chạy thì script báo chạy tệp nào. Script chỉ dùng khóa công khai (anon)
@@ -98,6 +101,8 @@ nhưng SQL chưa chạy: chạy ngay theo lời nhắc trên dải đỏ.
    cd ../gia-pha-deploy
    npx vercel link --yes --project gia-pha --scope baynguyenn
    rm -f .env.local && git checkout .gitignore   # vercel link tự tạo/sửa hai tệp này
+   # Ghi commit đang đưa lên, để lần sau npm run trien-khai biết trang chạy bản nào
+   printf '{"commit":"%s","ref":"thu-cong","luc":"%s"}\n' "$(git rev-parse HEAD)" "$(date -u +%FT%TZ)" > public/phien-ban.json
    npx vercel deploy --prod --scope baynguyenn
    cd -
    git worktree remove ../gia-pha-deploy
@@ -118,7 +123,7 @@ ghi chú để đánh dấu từng bước.
 
 - [ ] 1. Ghi lại số phiên bản cần lên: mở `src/schemaVersion.ts` của đúng
   commit định đưa lên (trên GitHub), chép hai số `SCHEMA_VERSION` (ví dụ
-  `20261226`) và `QUY_SCHEMA_VERSION`.
+  `20261227`) và `QUY_SCHEMA_VERSION`.
 - [ ] 2. Xem database đang ở bản nào: Supabase → **SQL Editor** → New query,
   chạy `select public.schema_version(), public.quy_schema_version();`. Đã
   bằng hai số ở bước 1 thì không cần chạy SQL, sang thẳng bước 10.
@@ -154,8 +159,9 @@ ghi chú để đánh dấu từng bước.
   không còn dải đỏ "Database chưa chạy bản SQL mới".
 - [ ] 12. **Quản trị → Tình trạng hệ thống**: phiên bản database đúng số mới.
 - [ ] 13. Mở **Quỹ họ**: xem được đợt thu (kiểm bước 7 đã chạy).
-- [ ] 14. Thử các mục mới của bản này ở phần H (bản 20261226: mục 16, 17;
-  bản 20261225: mục 15), bằng một tài khoản Thành viên trên điện thoại.
+- [ ] 14. Thử các mục mới của bản này ở phần H (bản 20261227: mục 18;
+  bản 20261226: mục 16, 17; bản 20261225: mục 15), bằng một tài khoản Thành
+  viên trên điện thoại.
 - [ ] 15. Nhắn nhóm họ đã xong.
 
 Hỏng nặng (mất dữ liệu, trang không mở được sau khi đã chạy lại đủ 6, 7):
@@ -542,11 +548,19 @@ Thử trên https://nguyenvandaitoc.com:
     - Admin (hoặc trưởng chi của chi đó) thấy nút thùng rác ở lời của người
       khác, xóa được; số nén không đổi. Tài khoản dùng chung chỉ xem.
     - Người còn sống không có mục này.
-18. **Trang đầu cho các cụ**: đăng nhập Thành viên trên điện thoại, vào là
+18. **Siết quyền sau rà soát** (database 20261227, Quỹ họ 20261218 trở lên):
+    - Trưởng chi đăng tin về người chi khác: tin chờ duyệt, chính trưởng chi
+      đó không thấy nút **Duyệt, cho hiện**; Admin duyệt được.
+    - Trưởng chi bấm **Thông tin đúng** cho một người chi khác: vẫn được.
+    - **Quỹ họ**: ghi một khoản công đức ẩn danh bằng tài khoản thủ quỹ hoặc
+      Admin; trưởng chi của chi đó thấy phiếu ghi "Người hảo tâm", Admin vẫn
+      thấy tên thật. Hủy phiếu thử.
+    - Thành viên gửi một đề xuất sửa: vào hàng chờ như cũ.
+19. **Trang đầu cho các cụ**: đăng nhập Thành viên trên điện thoại, vào là
     thấy trang đầu; gõ tên không dấu, bấm vào một người thì tới người đó trên
     cây; bấm **Trang đầu** trên thanh đầu để quay lại. Đăng nhập Admin thì vào
     thẳng cây.
-19. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
+20. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
     dụng Gmail, chuỗi kết nối database) không có trong repo, chat, hay ảnh chụp
     màn hình đã gửi người khác.
 

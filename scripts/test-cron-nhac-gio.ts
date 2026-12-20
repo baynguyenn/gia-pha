@@ -90,6 +90,8 @@ interface FakeState {
   /** Resend trả 429 (gửi quá nhanh) ở lần gửi đầu tới các địa chỉ này. */
   resend429Once: string[];
   resendStatus: number;
+  /** Resend nhớ Idempotency-Key: cùng khóa cùng nội dung thì trả lại kết quả cũ, không gửi thêm; khác nội dung thì 409. */
+  resendKeys: Map<string, string>;
   logInsertStatus: number;
   calls: Call[];
   emails: Array<{ from: string; to: string[]; subject: string; text: string }>;
@@ -113,6 +115,7 @@ function newState(partial: Partial<FakeState> = {}): FakeState {
     resendFailTo: [],
     resend429Once: [],
     resendStatus: 200,
+    resendKeys: new Map(),
     logInsertStatus: 201,
     calls: [],
     emails: [],
@@ -154,6 +157,16 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promis
     if (busy) {
       state.resend429Once = state.resend429Once.filter((t) => t !== busy);
       return reply({ message: 'Too many requests' }, 429);
+    }
+    const key = headers['idempotency-key'];
+    if (key) {
+      const seen = state.resendKeys.get(key);
+      if (seen !== undefined) {
+        return seen === body
+          ? reply({ id: 'email-1' }, 200)
+          : reply({ name: 'invalid_idempotent_request', message: 'Same idempotency key, different payload' }, 409);
+      }
+      state.resendKeys.set(key, body);
     }
     state.emails.push(JSON.parse(body));
     return reply({ id: 'email-1' }, state.resendStatus);
@@ -938,6 +951,70 @@ async function main(): Promise<void> {
     'phép tính chi trong thư khớp hàm branchMemberIds',
     show([...branchMemberIds(treeMembers(), ['R1'])].sort()) === show(['C1', 'C2', 'C3', 'R1']),
   );
+
+  console.log('7c) remind-gio: hai lần chạy chồng nhau không gửi trùng thư (Idempotency-Key của Resend)');
+  {
+    setClock(MORNING_24);
+    setEnv(FULL_ENV);
+    state = newState({ members: treeMembers(), accounts: treeAccounts() });
+    const [ra, rb] = await Promise.all([
+      run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET)),
+      run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET)),
+    ]);
+    const resendCalls = state.calls.filter((c) => c.url.includes('api.resend.com'));
+    check(
+      'hai lần chạy cùng lúc: Admin và trưởng chi mỗi người chỉ nhận một thư',
+      ra.status === 200 &&
+        rb.status === 200 &&
+        state.emails.filter((e) => e.to.includes(REMINDER_EMAIL)).length === 1 &&
+        state.emails.filter((e) => e.to.includes(T1)).length === 1,
+      `${ra.raw} ${rb.raw}`,
+    );
+    check(
+      'mọi thư gửi Resend đều kèm Idempotency-Key; cùng người nhận cùng ngày thì cùng khóa',
+      resendCalls.every((c) => /^nhac-gio-[0-9a-f]{64}$/.test(c.headers['idempotency-key'] ?? '')) &&
+        new Set(resendCalls.filter((c) => c.body.includes(REMINDER_EMAIL)).map((c) => c.headers['idempotency-key'])).size === 1,
+      show(resendCalls.map((c) => c.headers['idempotency-key'])),
+    );
+
+    // Resend trả 409 (khóa đang/đã dùng với nội dung khác): không báo lỗi, không ghi nhật ký.
+    state = newState({ members: familyMembers() });
+    const firstBody = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+    const adminKey = state.calls.find((c) => c.url.includes('api.resend.com'))?.headers['idempotency-key'] ?? '';
+    state = newState({ members: familyMembers() });
+    state.resendKeys.set(adminKey, 'noi-dung-khac');
+    const r409 = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+    check(
+      'Resend trả 409 cho khóa đã dùng: coi như thư đã đi, trả 200, không ghi nhật ký, không gửi thêm',
+      firstBody.status === 200 &&
+        r409.status === 200 &&
+        r409.body.duplicate === true &&
+        r409.body.sent === 0 &&
+        state.emails.length === 0 &&
+        Array.isArray(state.log) &&
+        state.log.length === 0,
+      r409.raw,
+    );
+
+    // Thư Admin cũng được thử lại khi Resend báo gửi quá nhanh (429).
+    state = newState({ members: familyMembers(), resend429Once: [REMINDER_EMAIL] });
+    const r429 = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+    check(
+      'Resend báo 429 với thư Admin: chờ rồi gửi lại, Admin vẫn nhận thư và nhật ký được ghi',
+      r429.status === 200 &&
+        state.emails.filter((e) => e.to.includes(REMINDER_EMAIL)).length === 1 &&
+        Array.isArray(state.log) &&
+        state.log.length > 0,
+      r429.raw,
+    );
+
+    // Chỉ đặt VITE_SUPABASE_URL (như keep-alive) cũng chạy được.
+    setEnv({ ...FULL_ENV, SUPABASE_URL: '', VITE_SUPABASE_URL: SUPABASE });
+    state = newState({ members: familyMembers() });
+    const rVite = await run(remindGio, cronRequest('remind-gio', FULL_ENV.CRON_SECRET));
+    check('chỉ có VITE_SUPABASE_URL: remind-gio vẫn chạy như keep-alive', rVite.status === 200 && state.emails.length === 1, rVite.raw);
+    setEnv(FULL_ENV);
+  }
 
   console.log('8) keep-alive: cần khóa service-role, CRON_SECRET tùy chọn');
   setClock(MORNING_24);

@@ -4,7 +4,7 @@
 // vàng, thủ quỹ (2); mã QR chuyển khoản, ghi từ sao kê (3); thành viên tự báo
 // đã đóng (4). App chỉ ghi sổ, không giữ tiền.
 // Quyền do database kiểm (migration 101_quy_ho.sql); ở đây chỉ ẩn / hiện nút.
-import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useDialog } from '../hooks/useDialog';
 import {
   Ban,
@@ -1045,6 +1045,8 @@ export function QuyHoModal(props: Props) {
   const dialogProps = useDialog(open, { onClose, closeOnEsc: false, labelledBy: titleId });
   const [dots, setDots] = useState<QuyDot[]>([]);
   const [dotId, setDotId] = useState('');
+  /** Đợt vừa chọn gần nhất: câu trả lời về muộn của đợt cũ thì bỏ qua. */
+  const wantDotRef = useRef('');
   const [view, setView] = useState<QuyXemDot | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -1096,7 +1098,9 @@ export function QuyHoModal(props: Props) {
         setCaiDat(cd);
         const id = preferId && list.some((d) => d.id === preferId) ? preferId : (list[0]?.id ?? '');
         setDotId(id);
-        setView(id ? await api.xemDot(id) : null);
+        wantDotRef.current = id;
+        const v = id ? await api.xemDot(id) : null;
+        if (wantDotRef.current === id) setView(v);
       } catch (e) {
         setLoadError(errText(e));
       } finally {
@@ -1117,6 +1121,7 @@ export function QuyHoModal(props: Props) {
     try {
       const [list, v] = await Promise.all([api.dsDot(), api.xemDot(dotId)]);
       setDots(list);
+      if (wantDotRef.current !== dotId) return;
       setView(v);
       if (tab === 'nhat_ky') setNhatKy(await api.nhatKy(dotId));
       else setNhatKy(null);
@@ -1157,17 +1162,21 @@ export function QuyHoModal(props: Props) {
 
   const selectDot = async (id: string) => {
     setDotId(id);
+    wantDotRef.current = id;
     resetFilters();
     setEditing(null);
     if (!id) return setView(null);
     setLoading(true);
     try {
-      setView(await api.xemDot(id));
+      const v = await api.xemDot(id);
+      // Đã chọn sang đợt khác trong lúc chờ: không hiện số liệu đợt này.
+      if (wantDotRef.current !== id) return;
+      setView(v);
       setLoadError('');
     } catch (e) {
-      setLoadError(errText(e));
+      if (wantDotRef.current === id) setLoadError(errText(e));
     } finally {
-      setLoading(false);
+      if (wantDotRef.current === id) setLoading(false);
     }
   };
 

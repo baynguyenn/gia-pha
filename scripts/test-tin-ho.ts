@@ -109,6 +109,8 @@ check('trưởng chi duyệt tin do người trong chi gửi', canReviewNews(pen
 check('trưởng chi không duyệt tin chi khác', !canReviewNews(pendingB, tca));
 check('Admin duyệt mọi tin chờ; tin đã duyệt thì không duyệt nữa', canReviewNews(pendingB, admin) && !canReviewNews(news({}), admin));
 check('tài khoản dùng chung không duyệt', !canReviewNews(pendingB, viewer({ role: 'admin', isShared: true })));
+const pendingOwn = news({ id: 'p4', trang_thai: 'cho_duyet', member_id: 'B1', dang_boi_uid: 'u-tca', dang_boi_member: 'A1' });
+check('trưởng chi không tự duyệt tin mình gửi về người chi khác; Admin duyệt được', !canReviewNews(pendingOwn, tca) && canReviewNews(pendingOwn, admin));
 check('danh sách chờ mình duyệt', newsToReview([pendingA, pendingSenderA, pendingB], tca).length === 2);
 
 // ---- Sửa, xóa (giống can_manage_news) ----
@@ -145,6 +147,7 @@ check('ngày quá một năm tới bị chặn', newsDraftError({ ...d, loai: 'c
 check('ngày trước 1900 bị chặn', newsDraftError({ ...d, ngay: '1899-12-31' }, '2026-12-20') !== '');
 check('tiêu đề gợi ý theo giới tính', suggestTitle('hieu', { ho_ten: 'Nguyễn Thị B', gioi_tinh: 'Nu' }) === 'Tin buồn: Bà Nguyễn Thị B từ trần' &&
   suggestTitle('hieu', { ho_ten: 'Nguyễn Văn A', gioi_tinh: 'Nam' }).startsWith('Tin buồn: Ông'));
+check('lỗi tự duyệt tin ra tiếng Việt', newsErrorMessage('Khong tu duyet tin minh gui').includes('không tự duyệt'));
 check('lỗi database ra tiếng Việt', newsErrorMessage('Ban da gui 20 tin dang cho duyet, hay doi').includes('20 tin') &&
   newsErrorMessage('relation "public.family_news" does not exist').includes('schema.sql'));
 

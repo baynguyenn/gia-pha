@@ -949,7 +949,8 @@ begin
 
   perform public.quy_ghi_nhat_ky(p_dot_id, v_member, 'ghi_thu', jsonb_build_object(
     'ho_ten', v_ten, 'phieu', v_out, 'hinh_thuc', p_hinh_thuc,
-    'ngay_thu', p_ngay_thu, 'sao_ke', v_key <> ''));
+    'ngay_thu', p_ngay_thu, 'sao_ke', v_key <> '',
+    'an_danh', v_cd > 0 and coalesce(p_an_danh, false), 'chi', v_chi));
   return jsonb_build_object('phieu', v_out);
 end;
 $$;
@@ -1523,8 +1524,20 @@ begin
       into v_map from public.quy_chi_goc_map() c;
   end if;
 
-  -- Dòng phải thu, kèm số đã đóng và chi.
-  with r as (select * from public.quy_dong_dot(p_dot_id, v_map))
+  -- Dòng phải thu, kèm số đã đóng và chi. Công đức ẩn danh: chỉ Admin, thủ
+  -- quỹ và nhà người đó thấy cộng vào dòng của người đó.
+  with an as (
+    select t.member_id, sum(t.so_tien)::bigint as so_tien
+      from public.quy_phieu_thu t
+     where t.dot_id = p_dot_id and not t.huy and t.loai = 'cong_duc'
+       and t.an_danh and t.member_id <> ''
+     group by t.member_id
+  ),
+  r as (
+    select q.*, coalesce(an.so_tien, 0)::bigint as cd_an
+      from public.quy_dong_dot(p_dot_id, v_map) q
+      left join an on an.member_id = q.member_id
+  )
   select
     jsonb_build_object(
       'so_dong', count(*),
@@ -1535,7 +1548,11 @@ begin
       'phai_thu', coalesce(sum(r.phai_thu), 0),
       'da_thu', coalesce(sum(r.da_dong), 0),
       'con_thieu', coalesce(sum(greatest(r.phai_thu - r.da_dong, 0)), 0)),
-    coalesce(jsonb_agg(to_jsonb(r) order by r.chi, r.doi, r.ho_ten, r.member_id)
+    coalesce(jsonb_agg(
+               (to_jsonb(r) - 'cd_an')
+               || case when v_ql or r.member_id = any (v_nha) then '{}'::jsonb
+                       else jsonb_build_object('cong_duc', r.cong_duc - r.cd_an) end
+               order by r.chi, r.doi, r.ho_ten, r.member_id)
                filter (where v_all or r.member_id = any (v_branch)
                              or r.member_id = any (v_nha)), '[]'::jsonb)
     into v_tong, v_rows
@@ -1548,7 +1565,9 @@ begin
                 when d.trang_thai = 'mo' then coalesce(v_map ->> x.member_id, x.chi_goc)
                 else coalesce((select p.chi_goc from public.quy_phai_thu p
                                 where p.dot_id = x.dot_id and p.member_id = x.member_id),
-                              x.chi_goc) end as chi
+                              x.chi_goc) end as chi,
+           (x.an_danh and not v_ql and x.nguoi_ghi is distinct from auth.uid()
+            and not (x.member_id <> '' and x.member_id = any (v_nha))) as an_che
       from public.quy_phieu_thu x
      where x.dot_id = p_dot_id
   )
@@ -1559,9 +1578,12 @@ begin
       'chuyen_khoan', coalesce(sum(t.so_tien) filter (where not t.huy and t.hinh_thuc = 'chuyen_khoan'), 0),
       'so_phieu', count(*) filter (where not t.huy)),
     coalesce(jsonb_agg(jsonb_build_object(
-        'id', t.id, 'so_phieu', t.so_phieu, 'member_id', t.member_id,
-        'ho_ten', t.ho_ten, 'loai', t.loai, 'so_tien', t.so_tien,
-        'hinh_thuc', t.hinh_thuc, 'ngay_thu', t.ngay_thu, 'ghi_chu', t.ghi_chu,
+        'id', t.id, 'so_phieu', t.so_phieu,
+        'member_id', case when t.an_che then '' else t.member_id end,
+        'ho_ten', case when t.an_che then 'Người hảo tâm' else t.ho_ten end,
+        'loai', t.loai, 'so_tien', t.so_tien,
+        'hinh_thuc', t.hinh_thuc, 'ngay_thu', t.ngay_thu,
+        'ghi_chu', case when t.an_che then '' else t.ghi_chu end,
         'an_danh', t.an_danh, 'chi', t.chi, 'nguoi_ghi_ten', t.nguoi_ghi_ten,
         'cua_toi', t.nguoi_ghi is not distinct from auth.uid(),
         'tu_sao_ke', t.sao_ke_key <> '',
@@ -1759,6 +1781,12 @@ declare
   v_role text := public.my_role();
   v_ql boolean := public.quy_quan_ly();
   v_branch text[] := '{}';
+  v_out jsonb := '[]'::jsonb;
+  k public.quy_nhat_ky;
+  v_member text;
+  v_ct jsonb;
+  v_giu jsonb;
+  v_an jsonb;
 begin
   if not v_ql and v_role <> 'truong_chi' then
     raise exception 'Chỉ Admin, thủ quỹ hoặc trưởng chi xem nhật ký quỹ';
@@ -1767,18 +1795,57 @@ begin
     select coalesce(array_agg(b.id), '{}') into v_branch
       from public.branch_member_ids(public.my_branch_roots()) as b(id);
   end if;
-  return coalesce((
-    select jsonb_agg(jsonb_build_object(
-             'id', n.id, 'member_id', n.member_id, 'hanh_dong', n.hanh_dong,
-             'chi_tiet', n.chi_tiet, 'actor_ten', n.actor_ten, 'at', n.at)
-             order by n.at desc, n.id desc)
-      from (select * from public.quy_nhat_ky k
-             where k.dot_id = p_dot_id
-               and (v_ql or k.member_id = '' or k.member_id = any (v_branch)
-                    or k.actor is not distinct from auth.uid())
-             order by k.at desc, k.id desc
-             limit 500) n
-  ), '[]'::jsonb);
+  -- Trưởng chi: việc của chi mình, việc mình làm, việc chung của đợt; phiếu
+  -- thu của người ngoài cây chỉ khi phiếu thuộc chi mình (trước đây thấy
+  -- tên người ngoài cây ghi ở mọi chi, kể cả người ẩn danh).
+  for k in
+    select n.* from public.quy_nhat_ky n
+     where n.dot_id = p_dot_id
+       and (v_ql or n.actor is not distinct from auth.uid()
+            or (n.member_id <> '' and n.member_id = any (v_branch))
+            or (n.member_id = '' and n.hanh_dong <> 'ghi_thu')
+            or (n.member_id = '' and n.hanh_dong = 'ghi_thu'
+                and (coalesce(n.chi_tiet ->> 'chi', '') = any (v_branch)
+                     or exists (
+                       select 1 from public.quy_phieu_thu x
+                        where x.dot_id = n.dot_id and x.chi_goc = any (v_branch)
+                          and x.id::text in (
+                            select e ->> 'id' from jsonb_array_elements(
+                              case when jsonb_typeof(n.chi_tiet -> 'phieu') = 'array'
+                                   then n.chi_tiet -> 'phieu' else '[]'::jsonb end) e)))))
+     order by n.at desc, n.id desc
+     limit 500
+  loop
+    v_member := k.member_id;
+    v_ct := k.chi_tiet;
+    -- Phiếu công đức ẩn danh: chỉ Admin, thủ quỹ và người ghi thấy là của ai.
+    if not v_ql and k.actor is distinct from auth.uid() then
+      if k.hanh_dong = 'ghi_thu' and jsonb_typeof(v_ct -> 'phieu') = 'array' then
+        select coalesce(jsonb_agg(e) filter (where not coalesce(x.an_danh, false)), '[]'::jsonb),
+               coalesce(jsonb_agg(e) filter (where coalesce(x.an_danh, false)), '[]'::jsonb)
+          into v_giu, v_an
+          from jsonb_array_elements(v_ct -> 'phieu') e
+          left join public.quy_phieu_thu x on x.id::text = e ->> 'id';
+        if jsonb_array_length(v_an) > 0 then
+          if jsonb_array_length(v_giu) > 0 then
+            v_ct := v_ct || jsonb_build_object('phieu', v_giu);
+          else
+            v_member := '';
+            v_ct := v_ct || jsonb_build_object('ho_ten', 'Người hảo tâm');
+          end if;
+        end if;
+      elsif k.hanh_dong = 'huy_phieu' and exists (
+              select 1 from public.quy_phieu_thu x
+               where x.dot_id = k.dot_id and x.an_danh
+                 and x.so_phieu::text = coalesce(v_ct ->> 'so_phieu', '')) then
+        v_member := '';
+      end if;
+    end if;
+    v_out := v_out || jsonb_build_array(jsonb_build_object(
+      'id', k.id, 'member_id', v_member, 'hanh_dong', k.hanh_dong,
+      'chi_tiet', v_ct, 'actor_ten', k.actor_ten, 'at', k.at));
+  end loop;
+  return v_out;
 end;
 $$;
 
@@ -1877,9 +1944,9 @@ grant execute on function public.quy_xu_ly_bao(uuid, text, bigint, bigint, date,
 
 -- quy_schema_version: số phiên bản của tệp này (năm tháng ngày). App và
 -- scripts/trien-khai.mjs so với QUY_SCHEMA_VERSION trong src/schemaVersion.ts.
--- Chạy lại schema.sql mà quên chạy lại tệp này thì hàm mất quyền gọi, app
--- cũng báo để Admin chạy tiếp tệp này. Sửa tệp này thì tăng số ở cả hai nơi.
+-- Sửa tệp này thì tăng số ở cả hai nơi. (Chạy lại riêng schema.sql không
+-- còn làm các hàm quy_* mất quyền gọi: schema.sql chừa chúng ra.)
 create or replace function public.quy_schema_version() returns integer
-language sql immutable as $$ select 20261217 $$;
+language sql immutable as $$ select 20261218 $$;
 revoke all on function public.quy_schema_version() from public;
 grant execute on function public.quy_schema_version() to anon, authenticated;

@@ -349,7 +349,7 @@ function sharedAccountApiError(status: number, code?: string): string {
     case 'mat-khau-ngan':
       return 'Mật khẩu dùng chung cần ít nhất 8 ký tự.';
     case 'mat-khau-dai':
-      return 'Mật khẩu dùng chung dài tối đa 72 ký tự.';
+      return 'Mật khẩu dùng chung quá dài: tối đa 72 ký tự không dấu (chữ có dấu tính 2–3 ký tự).';
     case 'mat-khau-yeu':
       return 'Mật khẩu này quá dễ đoán nên máy chủ không nhận. Hãy chọn mật khẩu khác.';
     case 'thieu-bien-moi-truong':
@@ -393,7 +393,7 @@ function provisionApiError(status: number, code?: string, message?: string): str
     case 'mat-khau-ngan':
       return 'Mật khẩu cần ít nhất 8 ký tự.';
     case 'mat-khau-dai':
-      return 'Mật khẩu dài tối đa 72 ký tự.';
+      return 'Mật khẩu quá dài: tối đa 72 ký tự không dấu (chữ có dấu tính 2–3 ký tự).';
     case 'mat-khau-yeu':
       return 'Mật khẩu này quá dễ đoán nên máy chủ không nhận. Hãy chọn mật khẩu khác.';
     case 'khong-phai-tai-khoan-ten':
@@ -749,6 +749,8 @@ export function useGenealogyStore() {
   // đăng xuất) để tải lại: RLS trả rỗng cho người chưa có quyền.
   const [dataEpoch, setDataEpoch] = useState(0);
   const accessRoleRef = useRef<UserRole>('guest');
+  /** Phạm vi đọc đang dùng (vai trò, chi, người gắn…): đổi thì tải lại. */
+  const accessScopeRef = useRef('guest#####'); // = phạm vi của khách (chưa đăng nhập)
 
   const accountRef = useRef<AccountInfo | null>(null);
   const accessRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -791,8 +793,21 @@ export function useGenealogyStore() {
     setAccount(nextAccount);
     setRoleState(nextRole);
     if (nextRole !== 'admin') setEditTabUnlocked(false);
-    if (nextRole !== accessRoleRef.current) {
-      accessRoleRef.current = nextRole;
+    // Tải lại khi phạm vi đọc đổi, không chỉ khi vai trò giao diện đổi:
+    // Thành viên lên trưởng chi (cùng vai trò giao diện 'member'), đổi gốc chi
+    // hay đổi người gắn với tài khoản thì số điện thoại, địa chỉ được xem cũng
+    // đổi. Không tải lại thì các ô đó còn trống, lưu lên sẽ xóa mất giá trị thật.
+    const nextScope = [
+      nextRole,
+      nextAccount?.status ?? '',
+      nextAccount?.effective_role ?? '',
+      nextAccount?.dung_chung ? 'dung_chung' : '',
+      nextAccount?.member_id ?? '',
+      [...(nextAccount?.branch_roots ?? [])].sort().join('|'),
+    ].join('#');
+    accessRoleRef.current = nextRole;
+    if (nextScope !== accessScopeRef.current) {
+      accessScopeRef.current = nextScope;
       setDataEpoch((n) => n + 1);
     }
     setAuthReady(true);
@@ -1241,6 +1256,8 @@ export function useGenealogyStore() {
       setStories([]);
       setConfirmations([]);
       setUndoStack([]);
+      // Cài đặt của Admin (có email nhận nhắc giỗ) cũng không giữ lại.
+      setSettings(DEFAULT_SETTINGS);
       setLoadError('');
       setContactMode('unknown');
       setLoading(false);
@@ -1337,12 +1354,23 @@ export function useGenealogyStore() {
           setConfirmationAvailable(!firstRow || 'xac_nhan' in firstRow);
         }
         if (cancelled) return;
+        // Mỗi lần chờ ký đường dẫn đều kiểm lại: người dùng có thể đã đăng
+        // xuất hay đổi tài khoản trong lúc chờ, khi đó không ghi dữ liệu của
+        // người trước vào màn hình và không mở kênh realtime không ai đóng.
         if (!mediaRes.error && mediaRes.data) {
-          setMedia(await resolveMediaUrls(mediaRes.data.map(normalizeMediaRow)));
+          const resolvedMedia = await resolveMediaUrls(mediaRes.data.map(normalizeMediaRow));
+          if (cancelled) return;
+          setMedia(resolvedMedia);
           setMediaAvailable(true);
         }
         if (!storiesRes.error && storiesRes.data) {
-          setStories(await Promise.all(storiesRes.data.map(normalizeStoryRow).map(async (r) => ({ ...r, audio_url: r.audio_url ? await signedMediaUrl(r.audio_url) : r.audio_url }))));
+          const signedStories = await Promise.all(
+            storiesRes.data
+              .map(normalizeStoryRow)
+              .map(async (r) => ({ ...r, audio_url: r.audio_url ? await signedMediaUrl(r.audio_url) : r.audio_url })),
+          );
+          if (cancelled) return;
+          setStories(signedStories);
           setStoriesAvailable(true);
         }
         // Chỉ đăng ký realtime cho bảng đã tồn tại, trên kênh riêng để lỗi của
@@ -2205,24 +2233,28 @@ export function useGenealogyStore() {
       const beforeById = new Map(
         membersRef.current.filter((m) => updatedMap.has(m.id)).map((m) => [m.id, m]),
       );
-      let nextAll: Member[] = [];
-
-      setMembers((prev) => {
+      const applyRows = (prev: Member[]): Member[] => {
+        let next: Member[];
         if (replaceAll) {
-          nextAll = updatedRows;
+          next = updatedRows;
         } else {
           const existingIds = new Set(prev.map((m) => m.id));
-          nextAll = prev.map((m) => updatedMap.get(m.id) ?? m);
+          next = prev.map((m) => updatedMap.get(m.id) ?? m);
           for (const m of updatedRows) {
-            if (!existingIds.has(m.id)) nextAll.push(m);
+            if (!existingIds.has(m.id)) next.push(m);
           }
         }
         // Back-end formula: every write re-sorts siblings by age (oldest
         // first), so editing a birth year / adding a child / approving a
         // proposal can never leave the children's order wrong.
-        nextAll = reassignThuTuByAge(nextAll);
-        return nextAll;
-      });
+        return reassignThuTuByAge(next);
+      };
+      // Tính ngay (không đợi React chạy hàm cập nhật lúc vẽ lại): bản chạy thử
+      // lưu nextAll vào máy ở cuối hàm. Trước đây nextAll được gán trong hàm
+      // cập nhật nên có khi vẫn là [] lúc lưu, làm mất hết dữ liệu chạy thử.
+      const nextAll = applyRows(membersRef.current);
+      membersRef.current = nextAll;
+      setMembers((prev) => applyRows(prev));
 
       if (isSupabaseConfigured && supabase) {
         try {
@@ -2391,7 +2423,9 @@ export function useGenealogyStore() {
       }
       const next = newPassword.trim();
       if (next.length < 8) throw new Error('Mật khẩu mới cần ít nhất 8 ký tự.');
-      if (next.length > 72) throw new Error('Mật khẩu mới dài tối đa 72 ký tự.');
+      if (new TextEncoder().encode(next).length > 72) {
+        throw new Error('Mật khẩu mới quá dài: tối đa 72 ký tự không dấu (chữ có dấu tính 2–3 ký tự).');
+      }
       if (next === currentPassword.trim()) throw new Error('Mật khẩu mới phải khác mật khẩu đang dùng.');
       const { error: checkError } = await supabase.auth.signInWithPassword({
         email: acc.email,
