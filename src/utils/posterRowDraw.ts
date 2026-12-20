@@ -7,7 +7,8 @@ import { POSTER_MM } from './posterLayout';
 import { ROW_GAPS, type RowLayout } from './posterRowLayout';
 import { POSTER_FONTS } from './posterFonts';
 import { drawQrIfFits, type QrPlacement } from './printQr';
-import { drawPosterTitle, type PosterTextSettings } from './posterDraw';
+import { drawPosterSoTron, drawPosterTitle, soTronCuaDong, type PosterTextSettings } from './posterDraw';
+import type { SoNhieuVo } from './nhieuVo';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Ctx = any;
@@ -20,6 +21,7 @@ export function drawRowPoster(
   dateStr: string,
   text?: PosterTextSettings,
   qrUrl?: string,
+  so?: SoNhieuVo,
 ): QrPlacement | null {
   const fontSpec = POSTER_FONTS[layout.font];
   ctx.fillStyle = '#f7ead0';
@@ -98,7 +100,13 @@ export function drawRowPoster(
     const drawLines = (lines: typeof box.textLines, top: number, slotH: number) => {
       const totalH = lines.reduce((sum, l) => sum + l.fontMm * 1.25 + l.gapBeforeMm, 0);
       let cursor = top + Math.max(2, (slotH - totalH) / 2);
-      for (const line of lines) {
+      const soDong = so
+        ? soTronCuaDong(lines, so, (l) => {
+            mmFont(fontSpec.weight, l.fontMm);
+            return (box.w - ctx.measureText(l.text).width) / 2;
+          })
+        : [];
+      lines.forEach((line, i) => {
         cursor += line.gapBeforeMm;
         const person = byId.get(line.memberId);
         const color =
@@ -108,10 +116,16 @@ export function drawRowPoster(
           : line.kind === 'life' && person?.vai_tro === 'vo_dau' ? '#1c1917'
           : '#e60000';
         mmFont(fontSpec.weight, line.fontMm);
+        const baseline = cursor + line.fontMm * fontSpec.capHeightEm + line.fontMm * 0.12;
+        const soTron = soDong[i];
+        const textX =
+          soTron === undefined
+            ? box.x + box.w / 2
+            : drawPosterSoTron(ctx, soTron, line.text, line.fontMm, fontSpec.capHeightEm, box.x, box.w, baseline, color, mmFont);
         ctx.fillStyle = color;
-        ctx.fillText(line.text, box.x + box.w / 2, cursor + line.fontMm * fontSpec.capHeightEm + line.fontMm * 0.12);
+        ctx.fillText(line.text, textX, baseline);
         cursor += line.fontMm * 1.25;
-      }
+      });
     };
     if (box.kind === 'block') {
       personLines.forEach((lines, i) => drawLines(lines, slotTops[i], slotHeights[i]));

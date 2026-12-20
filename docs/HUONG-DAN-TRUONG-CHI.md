@@ -94,7 +94,11 @@ Bấm vào một người trong chi để mở thẻ chi tiết:
   nút **Lưu ngay**. Bấm **Lưu ngay** để ghi thẳng, hoặc **Gửi vào hàng chờ** nếu
   muốn Admin xem lại.
 - Gán con cho đúng mẹ (nhà có nhiều vợ): mở thẻ người mẹ, tích chọn các con
-  rồi bấm xác nhận.
+  rồi bấm xác nhận. Trên cây, các bà có số ①②③ trước tên (theo "Vợ thứ mấy"),
+  thẻ người con ghi "② con bà hai"… Con chưa gán mẹ có dấu ⚠. Gán mẹ cũng ảnh
+  hưởng sao **con trưởng**: con trưởng là con trai lớn nhất của vợ cả, vợ cả
+  không có con trai thì đến con bà hai; con chưa gán mẹ được xét cùng con vợ
+  cả theo thứ tự con, nên nhà nhiều vợ cần gán mẹ đủ thì sao mới chắc đúng.
 
 Không làm được: xóa người, bỏ trống ô bố để tách người khỏi cây, nối một
 người trong chi sang người ngoài chi. Cần những việc đó thì báo Admin.

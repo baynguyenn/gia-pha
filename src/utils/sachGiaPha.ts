@@ -14,6 +14,7 @@ import { parseGioAm } from './lunar';
 import { groupGravesByPlace, type MemberGrave } from './moPhan';
 import { filterMembersForScope } from './printExport';
 import { tenThangAm } from './vanKhan';
+import { soNhieuVo, tenBa } from './nhieuVo';
 
 export interface ThamChieu {
   ten: string;
@@ -27,6 +28,8 @@ export interface VoChong {
   doiSong: string;
   mo: string;
   ghiChu: string;
+  /** Ông nhiều vợ: số thứ tự vợ như trên cây (①②③); không có khi một vợ. */
+  so?: number;
 }
 
 export interface MucNguoi {
@@ -44,6 +47,8 @@ export interface MucNguoi {
   chaLaMe: boolean;
   /** Tên mẹ (vợ của bố) hoặc "" khi không rõ. */
   me: string;
+  /** Bố nhiều vợ: "bà cả", "bà hai"… (mẹ là bà thứ mấy), không thì "". */
+  meBa: string;
   doiSong: string;
   thongTin: string[];
   mo: string;
@@ -153,6 +158,7 @@ export function dungSach(
   const inScope = new Set(scope.map((m) => m.id));
   const byId = new Map(members.map((m) => [m.id, m]));
   const { eldestSonIds, directGrandsonIds } = computeEldestSonIds(members);
+  const { soVo, soMe } = soNhieuVo(members);
 
   const kids = new Map<string, Member[]>();
   const wives = new Map<string, Member[]>();
@@ -216,6 +222,7 @@ export function dungSach(
             doiSong: chuDoiSong(w),
             mo: chuMo(opts.graves.get(w.id)),
             ghiChu: ghiChuIn(w.ghi_chu),
+            ...(soVo.has(w.id) ? { so: soVo.get(w.id) } : {}),
           }));
     return {
       so: soCua.get(m.id) ?? 0,
@@ -228,6 +235,7 @@ export function dungSach(
       cha: ref(parent),
       chaLaMe: parent?.vai_tro === 'con_gai',
       me: mother && mother.id !== parent?.id ? mother.ho_ten : '',
+      meBa: soMe.has(m.id) ? tenBa(soMe.get(m.id)!) : '',
       doiSong: chuDoiSong(m),
       thongTin: thongTinCua(m),
       mo: chuMo(opts.graves.get(m.id)),

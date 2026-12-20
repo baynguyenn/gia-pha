@@ -28,6 +28,11 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
   "cần kiểm tra lại".
 - Bảng chi tiết từng người: thông tin, gia đình (kể cả nhiều vợ, con theo
   mẹ), ảnh đại diện, kho ảnh tư liệu, bài kể có ghi âm.
+- **Ông nhiều vợ**: các bà đánh số ①②③ theo thứ tự vợ, thẻ người con ghi
+  "① con bà cả", "② con bà hai"… (trên cây, bảng chi tiết, bản in poster
+  120×240 cm; Sách gia phả ghi "và bà … (bà hai)"). **Con trưởng** (★) là con trai lớn nhất của vợ cả; vợ cả
+  không có con trai thì đến con bà hai. Con chưa ghi mẹ thì xét cùng con vợ
+  cả theo thứ tự con, và có dấu ⚠ nhắc ghi mẹ.
 - **Xưng hô**: tra cách gọi giữa hai người trong họ. **Thống kê** theo đời và
   **Bảng vàng khuyến học** (học hàm, học vị, giải thưởng; chép danh sách để
   đọc ở buổi họp họ).

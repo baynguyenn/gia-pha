@@ -2,7 +2,8 @@
 // duyệt (printExport.renderPosterCanvas) và script xuất PNG bằng Node
 // (@napi-rs/canvas) để hai đường vẽ giống hệt nhau. Lệnh CL 011 lần 3.
 import type { Member } from '../types/genealogy';
-import { POSTER_MM, POSTER_TITLE_ZONE, POSTER_COUPLET_ZONE, type PosterLayout } from './posterLayout';
+import { POSTER_MM, POSTER_TITLE_ZONE, POSTER_COUPLET_ZONE, type PosterLayout, type PosterTextLine } from './posterLayout';
+import type { SoNhieuVo } from './nhieuVo';
 import { POSTER_FONTS } from './posterFonts';
 import { drawQrIfFits, type QrPlacement } from './printQr';
 
@@ -56,6 +57,95 @@ export function drawPosterTitle(ctx: Ctx, members: Member[], text?: PosterTextSe
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
 }
 
+/** Đường kính số tròn (mm) theo cỡ chữ của dòng, tối đa 5 mm. */
+const duongKinhSo = (fontMm: number) => Math.min(fontMm * 0.72, 5);
+/** Khoảng trống cần ở mỗi bên dòng chữ (mm) để số nằm gọn trong ô. */
+export const choCanChoSo = (fontMm: number) => duongKinhSo(fontMm) * 1.3 + 0.3;
+
+/**
+ * Ông nhiều vợ (utils/nhieuVo.ts): dòng nào mang số tròn ①②③ — số thứ tự
+ * vợ ở tên một bà, số của mẹ ở tên người con. Mặc định dòng tên đầu tiên;
+ * có `choTrong` (khoảng trống mỗi bên dòng, mm) thì lấy dòng tên đầu tiên
+ * còn đủ chỗ cho số, không dòng nào đủ thì dòng rộng chỗ nhất. Các dòng
+ * khác: undefined.
+ */
+export function soTronCuaDong(
+  lines: PosterTextLine[],
+  so: SoNhieuVo,
+  choTrong?: (line: PosterTextLine) => number,
+): (number | undefined)[] {
+  const out: (number | undefined)[] = lines.map(() => undefined);
+  const nhom = new Map<string, number[]>();
+  lines.forEach((l, i) => {
+    if (l.kind !== 'wife' && l.kind !== 'main') return;
+    const key = `${l.kind}:${l.memberId}`;
+    nhom.set(key, [...(nhom.get(key) ?? []), i]);
+  });
+  for (const idx of nhom.values()) {
+    const l = lines[idx[0]];
+    const n = l.kind === 'wife' ? so.soVo.get(l.memberId) : so.soMe.get(l.memberId);
+    if (n === undefined) continue;
+    let chon = idx[0];
+    if (choTrong) {
+      const cho = idx.map((i) => choTrong(lines[i]));
+      const vua = idx.findIndex((_, k) => cho[k] >= choCanChoSo(lines[idx[k]].fontMm));
+      chon = idx[vua >= 0 ? vua : cho.indexOf(Math.max(...cho))];
+    }
+    out[chon] = n;
+  }
+  return out;
+}
+
+/**
+ * Vẽ số tròn bên trái một dòng chữ căn giữa ô; trả về x tâm để vẽ chữ.
+ * Chỉ vẽ, không đổi bố cục (khổ in đã canh vừa giữ nguyên): còn chỗ thì số
+ * nằm trong ô, sát trước chữ; dòng gần kín ô thì tâm số nằm trên viền trái
+ * (thò ra khe giữa hai ô ≤ 2,5 mm, khe tối thiểu 3–4 mm) và chữ dịch phải vừa đủ cho
+ * khỏi đè, trong phần đệm còn lại. Font của dòng chữ phải đang được đặt.
+ */
+export function drawPosterSoTron(
+  ctx: Ctx,
+  so: number,
+  text: string,
+  fontMm: number,
+  capEm: number,
+  boxX: number,
+  boxW: number,
+  baseline: number,
+  color: string,
+  setFont: (weight: number, mm: number, family?: string) => void,
+): number {
+  const tw = ctx.measureText(text).width;
+  // Đường kính theo cỡ chữ nhưng tối đa 5 mm: tên đời 1–2 chữ to, số nằm
+  // trên viền trái chỉ thò ra ≤ 2,5 mm, vẫn trong khe tối thiểu 3 mm.
+  const d = duongKinhSo(fontMm);
+  const gap = d * 0.3;
+  const textX0 = boxX + (boxW - tw) / 2;
+  let cx = textX0 - gap - d / 2;
+  let shift = 0;
+  if (cx - d / 2 < boxX + 0.3) {
+    cx = boxX;
+    const need = boxX + d / 2 + gap - textX0;
+    if (need > 0) shift = Math.min(need, Math.max(0, (boxW - tw) / 2 - 0.3));
+  }
+  const cy = baseline - (fontMm * capEm) / 2;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, d / 2, 0, Math.PI * 2);
+  ctx.fillStyle = '#fffdf5';
+  ctx.fill();
+  ctx.lineWidth = Math.max(0.25, fontMm * 0.07);
+  ctx.strokeStyle = color;
+  ctx.stroke();
+  setFont(700, d * (so > 9 ? 0.55 : 0.72), 'Be Vietnam Pro');
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(so), cx, cy + d * 0.03);
+  ctx.restore();
+  return boxX + boxW / 2 + shift;
+}
+
 export function drawPoster(
   ctx: Ctx,
   layout: PosterLayout,
@@ -64,6 +154,7 @@ export function drawPoster(
   dateStr: string,
   text?: PosterTextSettings,
   qrUrl?: string,
+  so?: SoNhieuVo,
 ): QrPlacement | null {
   const fontSpec = POSTER_FONTS[layout.font];
   ctx.fillStyle = '#f7ead0';
@@ -118,7 +209,12 @@ export function drawPoster(
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     let cursor = box.y + 2; // đệm trên 2mm khớp linesHeightMm
-    for (const line of box.textLines) {
+    const choTrong = (l: PosterTextLine) => {
+      mmFont(fontSpec.weight, l.fontMm);
+      return (box.w - ctx.measureText(l.text).width) / 2;
+    };
+    const soDong = so ? soTronCuaDong(box.textLines, so, choTrong) : [];
+    box.textLines.forEach((line, i) => {
       cursor += line.gapBeforeMm;
       const person = byId.get(line.memberId);
       const color =
@@ -128,10 +224,16 @@ export function drawPoster(
         : line.kind === 'life' && person?.vai_tro === 'vo_dau' ? '#1c1917'
         : '#e60000';
       mmFont(fontSpec.weight, line.fontMm);
+      const baseline = cursor + line.fontMm * fontSpec.capHeightEm + line.fontMm * 0.12;
+      const soTron = soDong[i];
+      const textX =
+        soTron === undefined
+          ? box.x + box.w / 2
+          : drawPosterSoTron(ctx, soTron, line.text, line.fontMm, fontSpec.capHeightEm, box.x, box.w, baseline, color, mmFont);
       ctx.fillStyle = color;
-      ctx.fillText(line.text, box.x + box.w / 2, cursor + line.fontMm * fontSpec.capHeightEm + line.fontMm * 0.12);
+      ctx.fillText(line.text, textX, baseline);
       cursor += line.fontMm * 1.25;
-    }
+    });
     ctx.textAlign = 'left';
   }
 
