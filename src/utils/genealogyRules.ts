@@ -1,6 +1,7 @@
 import { DataWarning, Member } from '../types/genealogy';
 import { gioAmHint, parseGioAm } from './lunar';
 import { hangMe, voTheoChong } from './nhieuVo';
+import { hangLoaiCon } from './loaiCon';
 
 const OCR_KEYWORDS = ['MỜ', 'CHƯA CHẮC', 'KIỂM TRA'];
 
@@ -46,7 +47,9 @@ export function isMotherLink(parent: Member | undefined): boolean {
 //   ✿ đỏ  = con dâu (vo_dau, 92 người)   |   ✿ xanh = con gái (con_gai, 135 người)
 //   ★ đỏ  = con trưởng: con trai lớn nhất của vợ cả; vợ cả không có con trai
 //          thì con trai lớn nhất của bà hai… (anh chốt 20/12/2026). Bố một
-//          vợ: con trai có thu_tu nhỏ nhất như cũ.
+//          vợ: con trai có thu_tu nhỏ nhất như cũ. Con đẻ trước, rồi con
+//          thừa tự, rồi con nuôi; con riêng của vợ không tính (20/12/2026).
+//          Con vợ lẽ xét sau con các bà vợ chính (vợ cả, vợ kế).
 //   ★ viền vàng = đích tôn (con trưởng mà bố cũng là con trưởng, 32 người)
 //   ?  = chưa xác minh (cột chua_xac_minh; mặc định đời 1–3)
 // M / hoa / sao tính tự động từ dữ liệu sẵn có; chỉ "?" là cờ nhập tay.
@@ -77,15 +80,22 @@ export function computeEldestSonIds(members: Member[]): {
     if (list) list.push(m);
     else kidsByFather.set(m.id_bo, [m]);
   }
-  // Bố nhiều vợ: con trai của vợ cả trước, rồi bà hai…; trong cùng một mẹ
-  // thì theo thứ tự con. Con chưa ghi mẹ xét cùng con vợ cả (hangMe).
+  // Con đẻ trước, rồi con thừa tự, rồi con nuôi; con riêng của vợ không xét
+  // (hangLoaiCon). Bố nhiều vợ: con trai của vợ cả trước, rồi bà hai…, vợ lẽ
+  // sau mọi bà vợ chính; trong cùng một mẹ thì theo thứ tự con. Con chưa ghi
+  // mẹ xét cùng con vợ cả (hangMe).
   const wivesOf = voTheoChong(members);
   const eldestSonIds = new Set<string>();
   for (const [fatherId, kids] of kidsByFather) {
     const wives = wivesOf.get(fatherId);
     const sons = kids
-      .filter((k) => k.gioi_tinh === 'Nam')
-      .sort((a, b) => hangMe(a, wives) - hangMe(b, wives) || (a.thu_tu || 99) - (b.thu_tu || 99));
+      .filter((k) => k.gioi_tinh === 'Nam' && hangLoaiCon(k) !== null)
+      .sort(
+        (a, b) =>
+          (hangLoaiCon(a) ?? 9) - (hangLoaiCon(b) ?? 9) ||
+          hangMe(a, wives) - hangMe(b, wives) ||
+          (a.thu_tu || 99) - (b.thu_tu || 99),
+      );
     if (sons.length > 0) eldestSonIds.add(sons[0].id);
   }
   const directGrandsonIds = new Set<string>();
@@ -142,6 +152,7 @@ export const SYMBOL_LEGEND: { symbol: string; label: string; cls?: string; round
   { symbol: '?', label: 'Chưa xác minh — cần các cụ xác nhận', cls: 'text-amber-300' },
   { symbol: '1', label: 'Số tròn — Ông nhiều vợ: thứ tự vợ, và con của bà nào', round: true },
 ];
+
 
 export function detectDataWarnings(members: Member[]): DataWarning[] {
   const byId = new Map(members.map((m) => [m.id, m]));

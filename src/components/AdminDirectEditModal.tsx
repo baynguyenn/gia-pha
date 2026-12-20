@@ -6,11 +6,24 @@ import { ChangeContextFields } from './ChangeContextFields';
 import { canSaveWithChangeContext } from '../utils/changeLog';
 import { newBlockingIssues } from '../utils/dataRules.mjs';
 import { gioAmHint } from '../utils/lunar';
+import { chuanLoaiCon } from '../utils/loaiCon';
+import { chuanLoaiVo, LOAI_VO_INFO, LOAI_VO_LIST } from '../utils/nhieuVo';
+import { LoaiConFields } from './LoaiConFields';
 import { DataRuleGate, allBypassed, bypassNoteFromReasons } from './DataRuleGate';
 
-// Thứ tự ô trên biểu mẫu: Tên khác ngay sau Họ tên (trong tệp CSV cột này nằm cuối).
-const FORM_COLUMNS = CSV_COLUMNS.filter((col) => col !== 'id' && col !== 'ten_khac').flatMap((col) =>
-  col === 'ho_ten' ? [col, 'ten_khac' as const] : [col],
+// Thứ tự ô trên biểu mẫu: Tên khác ngay sau Họ tên (trong tệp CSV cột này nằm
+// cuối). Loại con + bố đẻ là một khối, đặt ngay sau ô Mẹ; loại vợ (vợ kế,
+// vợ lẽ) ngay sau ô Chồng.
+const FORM_COLUMNS = CSV_COLUMNS.filter(
+  (col) => col !== 'id' && col !== 'ten_khac' && col !== 'loai_con' && col !== 'id_bo_de' && col !== 'loai_vo',
+).flatMap((col) =>
+  col === 'ho_ten'
+    ? [col, 'ten_khac' as const]
+    : col === 'id_me'
+      ? [col, 'loai_con' as const]
+      : col === 'id_chong'
+        ? [col, 'loai_vo' as const]
+        : [col],
 );
 
 const TEN_KHAC_PLACEHOLDER = 'Ví dụ: húy Tý; tự Bình; thường gọi Cả Tư';
@@ -185,6 +198,9 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                                 id_bo: vt === 'vo_dau' ? '' : prev.id_bo,
                                 id_chong: vt === 'vo_dau' ? prev.id_chong : '',
                                 id_me: vt === 'vo_dau' ? '' : prev.id_me,
+                                loai_con: vt === 'vo_dau' ? '' : prev.loai_con,
+                                id_bo_de: vt === 'vo_dau' ? '' : prev.id_bo_de,
+                                loai_vo: vt === 'vo_dau' ? prev.loai_vo : '',
                               }
                             : prev
                         );
@@ -276,6 +292,47 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                 );
               }
 
+              if (col === 'loai_vo') {
+                if (draft.vai_tro !== 'vo_dau') return null;
+                const lv = chuanLoaiVo(draft.loai_vo);
+                return (
+                  <div key={col}>
+                    <label className="block font-bold text-stone-700 mb-1">{label}</label>
+                    <select
+                      value={lv}
+                      onChange={(e) =>
+                        setDraft((prev) => (prev ? { ...prev, loai_vo: chuanLoaiVo(e.target.value) } : prev))
+                      }
+                      className="w-full px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white font-semibold"
+                    >
+                      {LOAI_VO_LIST.map((l) => (
+                        <option key={l} value={l}>
+                          {LOAI_VO_INFO[l].label}
+                        </option>
+                      ))}
+                    </select>
+                    {lv && <p className="mt-1 text-stone-500">{LOAI_VO_INFO[lv].moTa}</p>}
+                  </div>
+                );
+              }
+
+              if (col === 'loai_con') {
+                if (draft.vai_tro === 'vo_dau' || !draft.id_bo) return null;
+                return (
+                  <div key={col} className="sm:col-span-3">
+                    <LoaiConFields
+                      loaiCon={chuanLoaiCon(draft.loai_con)}
+                      idBoDe={draft.id_bo_de ?? ''}
+                      onChange={(next) => setDraft((prev) => (prev ? { ...prev, ...next } : prev))}
+                      members={allMembers}
+                      selfId={draft.id}
+                      fatherId={draft.id_bo}
+                      inputCls="w-full px-2.5 py-1.5 border border-stone-300 rounded-lg bg-white"
+                    />
+                  </div>
+                );
+              }
+
               if (col === 'id_bo' || col === 'id_chong') {
                 const candidates = col === 'id_bo' ? fatherCandidates : xuatDinhCandidates;
                 return (
@@ -310,6 +367,11 @@ export const AdminDirectEditModal: React.FC<AdminDirectEditModalProps> = ({
                                     : '';
                             } else {
                               next.id_me = '';
+                            }
+                            // Bỏ bố, hoặc nối về đúng bố đẻ: không còn là con nuôi / thừa tự.
+                            if (!chosenId || (prev.id_bo_de && chosenId === prev.id_bo_de)) {
+                              next.loai_con = '';
+                              next.id_bo_de = '';
                             }
                           }
                           return next;

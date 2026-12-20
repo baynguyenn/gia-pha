@@ -22,7 +22,8 @@ import {
   hasOcrWarningText,
   lifeTextYearsOnly,
 } from '../utils/genealogyRules';
-import { SoTron, SymbolBadges } from './SymbolBadges';
+import { LoaiConChip, LoaiVoChip, SoTron, SymbolBadges } from './SymbolBadges';
+import { moTaLoaiCon } from '../utils/loaiCon';
 import { soNhieuVo, tenBa } from '../utils/nhieuVo';
 import { SITE_TITLE_SENTENCE } from '../siteTitle';
 import { TreeControlActions, TreeDisplayControls, TreeDisplayMode } from './TreeDisplayControls';
@@ -137,6 +138,14 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
   );
   // Ông nhiều vợ: số ①②③ của các bà và của mẹ từng người con.
   const { soVo, soMe } = useMemo(() => soNhieuVo(members), [members]);
+  // Con nuôi, thừa tự, con riêng: câu giải thích cho nhãn trên thẻ.
+  const loaiConTitle = useMemo(() => {
+    const byId = new Map(members.map((m) => [m.id, m]));
+    return (m: Member) => {
+      const t = moTaLoaiCon(m, byId);
+      return t ? `${m.ho_ten}: ${t}` : '';
+    };
+  }, [members]);
 
   // Đời của gốc đang xem (Cụ Tổ = 1, hoặc đời của gốc nhánh đang xem riêng).
   const baseDoi = focusedRootMember ? focusedRootMember.doi : 1;
@@ -1050,6 +1059,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
               directGrandsonIds={directGrandsonIds}
               soVo={soVo}
               soMe={soMe}
+              loaiConTitle={loaiConTitle}
               selectedMemberId={selectedMemberId}
               highlightedMemberId={highlightedMemberId}
               editableMode={editableMode}
@@ -1211,6 +1221,8 @@ interface OrgMemberCardProps {
   /** Ông nhiều vợ (utils/nhieuVo.ts): id bà → số; id người con → số của mẹ. */
   soVo: Map<string, number>;
   soMe: Map<string, number>;
+  /** Câu giải thích con nuôi / thừa tự / con riêng ('' = con đẻ). */
+  loaiConTitle: (m: Member) => string;
   selectedMemberId: string | null;
   highlightedMemberId: string | null;
   editableMode: boolean;
@@ -1242,6 +1254,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
     directGrandsonIds,
     soVo,
     soMe,
+    loaiConTitle,
     selectedMemberId,
     highlightedMemberId,
     editableMode,
@@ -1427,6 +1440,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                 con {tenBa(soMe.get(member.id)!)}
               </span>
             )}
+            {!card.isFounder && <LoaiConChip member={member} title={loaiConTitle(member)} tone="onDark" />}
           </span>
           <div className="flex items-center gap-1 shrink-0">
             {/* Ngày giỗ KHÔNG hiện trên thanh tiêu đề nữa — chuẩn hóa như dòng vợ
@@ -1552,6 +1566,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                   <div className="flex items-center justify-between gap-1 text-[10px] text-stone-600">
                     <LifeAndAltName member={d} />
                     <span className="flex items-center gap-1 shrink-0 ml-auto">
+                      <LoaiConChip member={d} title={loaiConTitle(d)} />
                       <SymbolBadges symbols={getPersonSymbols(d, eldestSonIds, directGrandsonIds)} />
                     </span>
                   </div>
@@ -1703,6 +1718,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                   <div className="flex items-center justify-between gap-1 text-[10px] text-stone-600">
                     <LifeAndAltName member={wife} />
                     <span className="flex items-center gap-1 shrink-0 ml-auto">
+                      <LoaiVoChip member={wife} />
                       <SymbolBadges
                         symbols={getPersonSymbols(wife, eldestSonIds, directGrandsonIds)}
                       />

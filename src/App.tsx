@@ -1789,6 +1789,7 @@ export function App() {
         canDirectEdit={selectedMember ? store.canEditMember(selectedMember.id) : false}
         grave={selectedMember ? graves.graves.get(selectedMember.id) : undefined}
         graveAvailable={graves.available}
+        incenseSource={store.isSupabaseConfigured ? 'may_chu' : 'may_nay'}
         onSaveGrave={graves.save}
         onAddGravePhotos={graves.photosAvailable ? graves.addPhotos : undefined}
         onRemoveGravePhoto={graves.photosAvailable ? graves.removePhoto : undefined}

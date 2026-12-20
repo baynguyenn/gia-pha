@@ -33,6 +33,23 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
   120×240 cm; Sách gia phả ghi "và bà … (bà hai)"). **Con trưởng** (★) là con trai lớn nhất của vợ cả; vợ cả
   không có con trai thì đến con bà hai. Con chưa ghi mẹ thì xét cùng con vợ
   cả theo thứ tự con, và có dấu ⚠ nhắc ghi mẹ.
+- **Con nuôi, con thừa tự, con riêng của vợ**: ghi ở ô "Quan hệ với bố mẹ ghi
+  trên cây" (form thêm con, đề xuất sửa, sửa trực tiếp, bảng sửa nhiều người).
+  Người con vẫn nằm dưới bố nuôi (bố nhận thừa tự, cha dượng); thẻ có nhãn
+  viền đứt "Thừa tự", "Con nuôi", "Con riêng". Con nuôi, thừa tự ghi thêm bố
+  đẻ nếu có trên cây: bảng chi tiết có dòng "Bố đẻ", thẻ của bố đẻ liệt kê con
+  đã làm con nhà khác, Sách gia phả ghi "Con thừa tự của ông X… Con đẻ của ông
+  Z". Con trưởng: con đẻ trước, rồi con thừa tự, rồi con nuôi; con riêng của
+  vợ không tính. Trước khi cưới tính máu mủ theo bố mẹ đẻ, cấm thêm cha mẹ
+  nuôi với con nuôi.
+- **Vợ kế, vợ lẽ**: ở ô "Vợ cả, vợ kế hay vợ lẽ" của bà vợ (form sửa, đề
+  xuất, bảng sửa nhiều người). Vợ kế là vợ cưới sau khi bà trước mất hoặc đã
+  thôi, vẫn là vợ chính; vợ lẽ (vợ thứ) lấy khi bà cả còn. Số ①②③ vẫn theo
+  thứ tự cưới; con trưởng xét con trai các bà vợ chính trước, con trai bà vợ
+  lẽ sau. Cây, bảng chi tiết có nhãn viền đứt "Vợ kế", "Vợ lẽ"; Sách gia phả
+  ghi "(vợ lẽ)". Hai bản in poster 120×240 cm ghi nhãn nhỏ "thừa tự", "con
+  nuôi", "con riêng", "vợ kế", "vợ lẽ" cạnh tên khi ô đủ chỗ (không đổi bố
+  cục; ô quá hẹp thì bỏ nhãn).
 - **Xưng hô**: tra cách gọi giữa hai người trong họ. **Thống kê** theo đời và
   **Bảng vàng khuyến học** (học hàm, học vị, giải thưởng; chép danh sách để
   đọc ở buổi họp họ).
@@ -58,6 +75,12 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
 - Nhắc giỗ qua email (tùy chọn): mỗi sáng máy chủ gửi thư tới một địa chỉ do
   Admin đặt, ở các mốc 7, 3, 1 ngày trước và sáng ngày giỗ. Trưởng chi tự bật
   trong mục Tài khoản để nhận thư riêng chỉ gồm các ngày giỗ trong chi mình.
+- **Thắp hương tưởng niệm**: trong bảng chi tiết người đã khuất, con cháu bấm
+  **Thắp một nén hương**, kèm vài lời tưởng nhớ nếu muốn (tối đa 200 chữ).
+  Mỗi người một nén cho mỗi cụ mỗi ngày; thắp lại trong ngày thì sửa lời. Ai
+  cũng thấy số nén hương và lời của con cháu. Người viết, Admin, trưởng chi
+  (người trong chi mình) xóa được lời không phù hợp; nén hương vẫn tính. Tài
+  khoản dùng chung chỉ xem. Bản chạy thử lưu trên máy.
 - **Mộ phần**: nơi an táng, vị trí trên bản đồ (bấm **Lấy vị trí của tôi**
   khi đứng ở mộ), ghi chú đường đi, tối đa 6 ảnh bia và cảnh quanh mộ. Danh
   sách cả họ gom theo nghĩa trang để đi tảo mộ, có nút mở Google Maps và chép
@@ -404,17 +427,24 @@ mọi đường dẫn không thuộc `/api/` về `index.html`.
 
 ## Dữ liệu CSV
 
-Tệp CSV có 24 cột:
+Tệp CSV có 27 cột:
 
 ```
 id, ho_ten, vai_tro, gioi_tinh, doi, id_bo, id_chong, thu_tu, trang_thai,
 nam_sinh, ngay_mat, ngay_gio_am, thong_tin_chong, nghe_nghiep, noi_cong_tac,
 hoc_vi, hoc_ham, giai_thuong, so_dien_thoai, dia_chi, ghi_chu, chua_xac_minh,
-id_me, ten_khac
+id_me, ten_khac, loai_con, id_bo_de, loai_vo
 ```
 
 - `ten_khac` ghi tên húy, tên tự, tên thường gọi (ví dụ `húy Tý; tự Bình`), bỏ
   trống được. Tệp 23 cột chưa có cột này vẫn nhập được.
+- `loai_con`: để trống là con đẻ; `thua_tu` con thừa tự, `nuoi` con nuôi,
+  `rieng` con riêng của vợ (bố trên cây là cha dượng). `id_bo_de`: mã bố (mẹ)
+  đẻ của con nuôi, con thừa tự nếu có trên cây. Tệp 23, 24 cột chưa có hai
+  cột này vẫn nhập được (giữ loại con đang có).
+- `loai_vo` (chỉ cho vợ / con dâu): để trống là vợ cả (hoặc chưa rõ); `ke` vợ
+  kế, `le` vợ lẽ (vợ thứ). Tệp 23, 24, 26 cột chưa có cột này vẫn nhập được
+  (giữ loại vợ đang có).
 - Kiểm tra bằng `npm run validate -- <tệp.csv>`, rồi nhập ở **Quản trị → Sao lưu
   và nhập dữ liệu → Nhập từ tệp CSV**; app hiện màn so sánh để chọn từng thay đổi trước khi lưu.
 - `data/gia-pha-mau.csv` là họ giả "Mẫu" (44 người, 9 đời) dùng cho kiểm thử

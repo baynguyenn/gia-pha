@@ -165,3 +165,27 @@
 html.chu-to {
   font-size: 112.5%;
 }
+
+/* Thắp hương tưởng niệm: khói hương bay lên, đầu nén hương đỏ lập lòe.
+   Người dùng chọn giảm chuyển động thì đứng yên. */
+@keyframes khoi-huong {
+  0% { opacity: 0; transform: translateY(0) scaleX(1); }
+  25% { opacity: 0.55; }
+  100% { opacity: 0; transform: translateY(-14px) scaleX(1.6); }
+}
+@keyframes dau-huong {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+.khoi-huong {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: khoi-huong 3.2s ease-out infinite;
+}
+.dau-huong {
+  animation: dau-huong 1.8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .khoi-huong { animation: none; opacity: 0.35; }
+  .dau-huong { animation: none; }
+}

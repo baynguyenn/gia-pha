@@ -20,6 +20,8 @@ import { FinalExportSection, type FinalExportReason } from './FinalExportSection
 import { buildMemberDiff, SelectedWritePlan } from '../utils/diffCompare';
 import { PasswordInput } from './PasswordInput';
 import { serializeMemberChangesCsv } from '../utils/changeLog';
+import { chuanLoaiCon } from '../utils/loaiCon';
+import { chuanLoaiVo } from '../utils/nhieuVo';
 import {
   ExportRecord,
   MemberChangesResult,
@@ -563,12 +565,15 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
     setStatusMsg('');
     try {
       const text = await file.text();
-      // File cũ chưa có cột id_me / ten_khac: giữ nguyên giá trị hiện tại theo
-      // ID, tránh nhập file cũ làm mất thông tin mẹ hoặc tên khác đã ghi.
+      // File cũ chưa có cột id_me / ten_khac / loai_con / loai_vo: giữ nguyên
+      // giá trị hiện tại theo ID, tránh nhập file cũ làm mất thông tin mẹ, tên
+      // khác, con nuôi / thừa tự, vợ kế / vợ lẽ đã ghi.
       const preserveMothers = (
         imported: Member[],
         keepCurrentMothers = true,
         keepCurrentAltNames = true,
+        keepCurrentLoaiCon = true,
+        keepCurrentLoaiVo = true,
       ): Member[] => {
         const currentById = new Map(members.map((m) => [m.id, m]));
         return imported.map((m) => {
@@ -578,6 +583,9 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
             // File có cột id_me thì tôn trọng file; file cũ mới giữ mẹ hiện tại.
             id_me: keepCurrentMothers ? (cur?.id_me ?? m.id_me ?? '') : (m.id_me ?? ''),
             ten_khac: keepCurrentAltNames ? (cur?.ten_khac ?? m.ten_khac ?? '') : (m.ten_khac ?? ''),
+            loai_con: keepCurrentLoaiCon ? (cur?.loai_con ?? m.loai_con ?? '') : chuanLoaiCon(m.loai_con),
+            id_bo_de: keepCurrentLoaiCon ? (cur?.id_bo_de ?? m.id_bo_de ?? '') : (m.id_bo_de ?? ''),
+            loai_vo: keepCurrentLoaiVo ? (cur?.loai_vo ?? m.loai_vo ?? '') : chuanLoaiVo(m.loai_vo),
             // Mục 4: file CSV/JSON cũ không mang trạng thái xác nhận cả họ
             // — giữ nguyên trạng thái hiện tại, nhập file không xóa xác nhận.
             xac_nhan: cur?.xac_nhan ?? m.xac_nhan ?? 'chua',
@@ -591,27 +599,32 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
       // Dòng lỗi trong tệp bị bỏ qua: báo rõ ở màn So sánh, không lặng lẽ bỏ.
       let skippedNotice: string | undefined;
       if (format === 'csv') {
-        const { members: parsedRaw, errors, hasIdMeColumn, hasTenKhacColumn } = parseCSVToMembers(text);
+        const { members: parsedRaw, errors, hasIdMeColumn, hasTenKhacColumn, hasLoaiConColumn, hasLoaiVoColumn } =
+          parseCSVToMembers(text);
         if (parsedRaw.length === 0) {
           throw new Error(errors[0] || 'Tệp CSV không có dòng dữ liệu nào đọc được.');
         }
         if (errors.length > 0) {
           skippedNotice = `Đã bỏ qua ${errors.length} dòng lỗi trong tệp: ${errors.slice(0, 5).join(' ')}${errors.length > 5 ? ' …' : ''}`;
         }
-        parsed = preserveMothers(parsedRaw, !hasIdMeColumn, !hasTenKhacColumn);
+        parsed = preserveMothers(parsedRaw, !hasIdMeColumn, !hasTenKhacColumn, !hasLoaiConColumn, !hasLoaiVoColumn);
         const keptNotes = [
           hasIdMeColumn ? '' : 'thông tin mẹ',
           hasTenKhacColumn ? '' : 'tên khác',
+          hasLoaiConColumn ? '' : 'con nuôi, thừa tự',
+          hasLoaiVoColumn ? '' : 'vợ kế, vợ lẽ',
         ].filter(Boolean);
         label = `Nhập tệp CSV "${file.name}" (${parsed.length} người)${
-          keptNotes.length ? `, tệp cũ thiếu cột nên giữ nguyên ${keptNotes.join(' và ')}` : ''
+          keptNotes.length ? `, tệp cũ thiếu cột nên giữ nguyên ${keptNotes.join(', ')}` : ''
         }`;
       } else {
         const { members: parsedRaw } = parseBackupJson(text);
         const hasIdMe = parsedRaw.some((m) => Object.prototype.hasOwnProperty.call(m, 'id_me'));
         const hasTenKhac = parsedRaw.some((m) => Object.prototype.hasOwnProperty.call(m, 'ten_khac'));
+        const hasLoaiCon = parsedRaw.some((m) => Object.prototype.hasOwnProperty.call(m, 'loai_con'));
+        const hasLoaiVo = parsedRaw.some((m) => Object.prototype.hasOwnProperty.call(m, 'loai_vo'));
         // Luôn giữ trạng thái xác nhận hiện tại (file sao lưu cũ chưa có).
-        parsed = preserveMothers(parsedRaw, !hasIdMe, !hasTenKhac);
+        parsed = preserveMothers(parsedRaw, !hasIdMe, !hasTenKhac, !hasLoaiCon, !hasLoaiVo);
         label = `Khôi phục từ tệp JSON "${file.name}" (${parsed.length} người)`;
       }
 

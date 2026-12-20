@@ -8,7 +8,7 @@
 import type { Member } from '../src/types/genealogy';
 import { computeEldestSonIds } from '../src/utils/genealogyRules';
 import { hangMe, soNhieuVo, tenBa, voTheoChong } from '../src/utils/nhieuVo';
-import { choCanChoSo, drawPosterSoTron, soTronCuaDong } from '../src/utils/posterDraw';
+import { choCanChoSo, datNhanPoster, drawPosterSoTron, nhanLoaiPoster, soTronCuaDong, xepNhanPoster } from '../src/utils/posterDraw';
 import type { PosterTextLine } from '../src/utils/posterLayout';
 
 let pass = 0;
@@ -209,6 +209,85 @@ const datFont = () => {};
   const { ctx, arcs } = ctxGia();
   drawPosterSoTron(ctx, 2, 'ABCDEFGH', 15, 0.7, 100, 26, 50, '#000', datFont);
   check('poster: chữ to thì số vẫn vừa khe 3 mm', arcs[0].r <= 2.5 && arcs[0].x - arcs[0].r > 97, true);
+}
+
+// --- Vợ kế, vợ lẽ ---
+// Ông L ba vợ: bà cả (thứ 1) không có con trai; bà hai (thứ 2) là vợ lẽ, có
+// con trai L_c1 sinh trước; bà ba (thứ 3) là vợ kế (cưới sau khi bà cả mất),
+// có con trai L_c2 sinh sau. Con trưởng là con vợ kế (vợ chính) chứ không phải
+// con vợ lẽ. Số ①②③ vẫn theo thứ tự cưới.
+{
+  const L = mk('L', 'xuat_dinh', { doi: 1, thu_tu: 6 });
+  const LV1 = mk('LV1', 'vo_dau', { id_chong: 'L', thu_tu: 1, doi: 1 });
+  const LV2 = mk('LV2', 'vo_dau', { id_chong: 'L', thu_tu: 2, doi: 1, loai_vo: 'le' });
+  const LV3 = mk('LV3', 'vo_dau', { id_chong: 'L', thu_tu: 3, doi: 1, loai_vo: 'ke' });
+  const L_g = mk('L_g', 'con_gai', { id_bo: 'L', id_me: 'LV1', thu_tu: 1 });
+  const L_c1 = mk('L_c1', 'xuat_dinh', { id_bo: 'L', id_me: 'LV2', thu_tu: 2 });
+  const L_c2 = mk('L_c2', 'xuat_dinh', { id_bo: 'L', id_me: 'LV3', thu_tu: 3 });
+  const L_c0 = mk('L_c0', 'xuat_dinh', { id_bo: 'L', thu_tu: 4 });
+  const ds = [L, LV1, LV2, LV3, L_g, L_c1, L_c2];
+  const wivesL = voTheoChong(ds).get('L');
+  check('vợ lẽ: số bà vẫn theo thứ tự cưới', ['LV1', 'LV2', 'LV3'].map((id) => soNhieuVo(ds).soVo.get(id)), [1, 2, 3]);
+  check('vợ lẽ: hạng mẹ — vợ kế trước vợ lẽ', [L_g, L_c2, L_c1].map((k) => hangMe(k, wivesL)), [0, 1, 2]);
+  const r = computeEldestSonIds(ds);
+  check('vợ lẽ: con trưởng là con vợ kế, không phải con vợ lẽ sinh trước', [r.eldestSonIds.has('L_c2'), r.eldestSonIds.has('L_c1')], [true, false]);
+  // Không ai là vợ kế: con vợ lẽ vẫn làm con trưởng khi vợ chính không có con trai.
+  const r2 = computeEldestSonIds([L, LV1, LV2, L_g, L_c1]);
+  check('vợ chính không có con trai: con vợ lẽ là con trưởng', r2.eldestSonIds.has('L_c1'), true);
+  // Con chưa ghi mẹ (hạng 0) xét cùng con vợ cả, không bị đẩy sau con vợ lẽ.
+  const r3 = computeEldestSonIds([L, LV1, LV2, L_g, L_c1, L_c0]);
+  check('con chưa ghi mẹ đứng trước con vợ lẽ', [r3.eldestSonIds.has('L_c0'), r3.eldestSonIds.has('L_c1')], [true, false]);
+}
+
+// --- Poster: nhãn loại con, loại vợ khi đủ chỗ ---
+{
+  check(
+    'poster: chữ nhãn',
+    [
+      mk('X', 'xuat_dinh', { loai_con: 'thua_tu' }),
+      mk('X', 'xuat_dinh', { loai_con: 'nuoi' }),
+      mk('X', 'con_gai', { loai_con: 'rieng' }),
+      mk('X', 'xuat_dinh'),
+      mk('V', 'vo_dau', { loai_vo: 'ke' }),
+      mk('V', 'vo_dau', { loai_vo: 'le' }),
+      mk('V', 'vo_dau'),
+    ].map(nhanLoaiPoster),
+    ['thừa tự', 'con nuôi', 'con riêng', null, 'vợ kế', 'vợ lẽ', null],
+  );
+  // ctx giả: chữ rộng 1 mm mỗi ký tự ở mọi cỡ; ghi lại khung, chữ đã vẽ.
+  const ctxNhan = () => {
+    const ve: { rect?: number[]; text?: string }[] = [];
+    const ctx = {
+      measureText: (t: string) => ({ width: t.length }),
+      save() {}, restore() {}, setLineDash() {},
+      strokeRect: (x: number, y: number, w: number, h: number) => ve.push({ rect: [x, y, w, h] }),
+      fillText: (t: string) => ve.push({ text: t }),
+    };
+    return { ctx, ve };
+  };
+  // Ô từ 100 tới 140 mm (giữa 120). Nhãn "vợ lẽ" cỡ 2,6 mm: 5 + 1,56 = 6,56 mm, cách chữ 1 mm.
+  const { ctx } = ctxNhan();
+  let cho = datNhanPoster(ctx, 'vợ lẽ', 'ABCDEFGHIJ', 5, 100, 40, 120, false, datFont);
+  check('poster: còn chỗ bên phải thì chữ giữ giữa ô', cho && [cho.textX, cho.x0], [120, 126]);
+  // Chữ 26 mm: bên phải chỉ còn 7 mm, không đủ; dịch chữ sang trái, cả cụm cân giữa ô.
+  cho = datNhanPoster(ctx, 'vợ lẽ', 'A'.repeat(26), 5, 100, 40, 120, false, datFont);
+  check('poster: không đủ bên phải thì chữ + nhãn cân giữa ô', cho !== null && cho.textX < 120 && cho.x0 + cho.w <= 139.4 && cho.textX - 13 >= 100.6, true);
+  check('poster: dòng có số ①②③ thì không dịch chữ', datNhanPoster(ctx, 'vợ lẽ', 'A'.repeat(26), 5, 100, 40, 120, true, datFont), null);
+  check('poster: cả dòng kín ô thì không có nhãn', datNhanPoster(ctx, 'con riêng', 'A'.repeat(30), 5, 100, 40, 120, false, datFont), null);
+  // Tên kín ô, dòng năm còn chỗ: nhãn sang dòng năm; mỗi người một nhãn.
+  // Bà vợ lẽ tên kín ô, năm cũng kín: chưa có chỗ, xếp dòng riêng dưới bà.
+  const X = mk('X', 'xuat_dinh', { loai_con: 'thua_tu' });
+  const V = mk('V', 'vo_dau', { id_chong: 'X', loai_vo: 'le' });
+  const dong = (memberId: string, kind: 'main' | 'wife' | 'life', text: string) => ({ text, fontMm: 5, kind, memberId, gapBeforeMm: 0 });
+  const lines = [
+    dong('X', 'main', 'A'.repeat(32)),
+    dong('X', 'life', '1900'),
+    dong('V', 'wife', 'B'.repeat(32)),
+    dong('V', 'life', 'C'.repeat(32)),
+  ];
+  const kq = xepNhanPoster(ctx, lines, new Map([[X.id, X], [V.id, V]]), 100, 40, lines.map(() => 120), lines.map(() => false), () => {}, datFont);
+  check('poster: nhãn sang dòng năm khi tên kín ô', kq.theoDong.map((n) => n?.nhan ?? ''), ['', 'thừa tự', '', '']);
+  check('poster: không vừa dòng nào thì xếp dòng riêng dưới người đó', kq.rieng.map((r) => `${r.memberId}:${r.nhan}:${r.sauDong}`), ['V:vợ lẽ:3']);
 }
 
 console.log(`test-nhieu-vo: ${pass} đạt, ${fail} lỗi`);
