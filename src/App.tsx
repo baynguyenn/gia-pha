@@ -138,17 +138,15 @@ export function App() {
       /* ignore storage errors */
     }
   }, [chuTo]);
-  const toggleHeaderCollapsed = () => {
-    setHeaderCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('gia_pha_header_collapsed_v2', next ? '1' : '0');
-      } catch {
-        /* ignore storage errors */
-      }
-      return next;
-    });
+  const saveHeaderCollapsed = (next: boolean) => {
+    setHeaderCollapsed(next);
+    try {
+      localStorage.setItem('gia_pha_header_collapsed_v2', next ? '1' : '0');
+    } catch {
+      /* ignore storage errors */
+    }
   };
+  const toggleHeaderCollapsed = () => saveHeaderCollapsed(!headerCollapsed);
 
   // If user logs out of admin while inside ADMIN_EDITOR, return to ORG_CHART
   useEffect(() => {
@@ -520,7 +518,7 @@ export function App() {
       /* ignore */
     }
   };
-  // Điện thoại: danh sách giỗ xổ xuống + panel "Hướng dẫn hiển thị" xổ xuống.
+  // Điện thoại: danh sách giỗ xổ xuống + panel "Cách xem" xổ xuống.
   const [gioListOpen, setGioListOpen] = useState(false);
   const [displayGuideOpen, setDisplayGuideOpen] = useState(false);
   // Các thao tác mở/thu cây do OrgChartCanvas đăng ký (một nguồn trạng thái).
@@ -530,8 +528,44 @@ export function App() {
   }, []);
 
 
+  // Nút Lọc đứng ngay cạnh ô tìm: tìm theo tên hay lọc theo đời, còn sống,
+  // học vị… đều là tìm người, kết quả tô sáng trên cây. Chỉ có ở tab Sơ đồ
+  // (thanh lọc chỉ hiện ở đó).
+  const filterOn = isAnyFilterActive || showFilterBar;
+  const filterCount = isAnyFilterActive ? filteredMembers.length : 0;
+  const filterTitle = 'Lọc theo đời, còn sống hay đã mất, học vị, cần kiểm tra lại';
+  const renderFilterButton = (variant: 'header' | 'mobile') =>
+    variant === 'header' ? (
+      <ToolButton
+        icon={Filter}
+        // Chỗ tìm người hẹp (laptop, hàng trên vừa khít): chỉ còn biểu tượng
+        // phễu + số người đang lọc; rộng từ 16rem thì hiện chữ "Lọc".
+        label={<span className="@max-[16rem]:sr-only">Lọc</span>}
+        active={filterOn}
+        ariaPressed={showFilterBar}
+        badge={filterCount}
+        badgeTone="info"
+        onClick={() => setShowFilterBar((v) => !v)}
+        title={filterTitle}
+      />
+    ) : (
+      <button
+        type="button"
+        onClick={() => setShowFilterBar((v) => !v)}
+        aria-pressed={showFilterBar}
+        title={filterTitle}
+        className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 pointer-coarse:min-h-10 rounded-lg border text-xs font-bold cursor-pointer ${
+          filterOn ? 'bg-amber-400 border-amber-500 text-amber-950' : 'bg-white border-amber-300 text-red-900'
+        }`}
+      >
+        <Filter className="w-3.5 h-3.5" aria-hidden="true" />
+        Lọc
+        <CountBadge count={filterCount} tone="info" />
+      </button>
+    );
+
   // Ô tìm kiếm dùng chung: màn rộng nằm trong header, điện thoại nằm ngoài
-  // header bên phải nút "Hướng dẫn hiển thị" — một trạng thái duy nhất.
+  // header bên phải nút "Cách xem" — một trạng thái duy nhất.
   const renderSearchBox = (variant: 'header' | 'mobile', wrapClassName: string) => (
     <div data-search-wrap className={wrapClassName}>
       <Search
@@ -924,27 +958,32 @@ export function App() {
   return (
     <EditorIdentityContext.Provider value={{ locked: store.editorNameLocked }}>
     <div className="h-dvh w-screen flex flex-col overflow-hidden bg-[#fdf8ef] text-stone-900">
-      {/* Thanh đầu trang. Hàng 1 luôn hiện: tên họ, tab Sơ đồ / Sửa (Admin),
-          cách xem cây + Ký hiệu, ô tìm kiếm, Xác nhận, việc đang chờ, nút
-          Công cụ, Chữ to. Hàng 2 (bấm "Công cụ"): các nút chia nhóm, rồi
-          Quản trị ▾, Cài app, vai trò. Quy ước màu ở components/HeaderMenu.tsx. */}
+      {/* Thanh đầu trang. Hàng 1 luôn hiện, đi từ trái sang phải:
+          tên họ → tab Sơ đồ / Sửa (Admin) → cách xem cây (Mở hết, Thu gọn,
+          Tùy chọn, Ký hiệu) → tìm người (ô tìm + Lọc) → Xác nhận, việc đang
+          chờ → Trang đầu, Công cụ, Chữ to. Hàng 2 (bấm "Công cụ"): việc xếp
+          theo nhóm, hay dùng trước (Thờ cúng → Tra cứu → Dòng họ → Tổng hợp),
+          rồi Quản trị ▾, Cài app, vai trò. Quy ước màu ở components/HeaderMenu.tsx. */}
       <header className="sticky top-0 bg-gradient-to-r from-red-950 via-red-900 to-red-950 text-amber-50 border-b-2 border-amber-500/60 px-3 sm:px-5 py-2 shadow-md shrink-0 z-30">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
           {/* Tên họ + trạng thái kết nối */}
-          {/* min-w: điện thoại luôn chừa chỗ cho tên họ (nút nào không vừa thì xuống dòng). */}
-          <div className="flex items-center gap-2.5 min-w-[8.5rem] flex-1 lg:flex-none">
+          {/* min-w: luôn chừa chỗ cho tên họ (nút nào không vừa thì xuống dòng);
+              máy tính bảng chừa rộng hơn để tên không bị ép thành "GIA PHẢ…". */}
+          <div className="flex items-center gap-2.5 min-w-[8.5rem] sm:min-w-[15rem] flex-1 lg:flex-none">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-400/15 border border-amber-300/60 flex items-center justify-center font-serif font-extrabold text-amber-300 text-base sm:text-lg shrink-0 shadow-inner">
               {(store.settings.ten_ho?.trim() || 'G').charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                {/* Tên dài: điện thoại cho xuống 2 dòng thay vì cắt mất "NGUYỄN VĂN". */}
-                <h1 className="font-extrabold text-xs min-[400px]:text-sm sm:text-lg lg:text-base 2xl:text-lg leading-snug sm:leading-normal tracking-tight text-amber-100 text-balance line-clamp-2 sm:line-clamp-1">
+                {/* Dưới 1024px tên dài xuống 2 dòng thay vì bị cắt thành "GIA…".
+                    leading-normal: dòng thấp hơn thì line-clamp cắt mất dấu
+                    chồng trên chữ hoa ("NGUYỄN" thành "NGUYÊN"). */}
+                <h1 className="font-extrabold text-xs min-[400px]:text-sm sm:text-base min-[1700px]:text-lg leading-normal tracking-tight text-amber-100 text-balance line-clamp-2 lg:line-clamp-1">
                   {SITE_TITLE}
                 </h1>
                 {/* Màn vừa: chỉ chấm + biểu tượng (rê chuột xem); màn rất rộng: kèm chữ. */}
                 <span
-                  className={`hidden md:inline-flex items-center gap-1 px-1.5 2xl:px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                  className={`hidden md:inline-flex items-center gap-1 px-1.5 min-[1700px]:px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                     store.realtimeStatus === 'connected'
                       ? 'bg-emerald-950/70 text-emerald-300 border-emerald-500/40'
                       : store.realtimeStatus === 'local'
@@ -964,7 +1003,7 @@ export function App() {
                   ) : (
                     <WifiOff className="w-3 h-3 text-amber-300" aria-hidden="true" />
                   )}
-                  <span className="sr-only 2xl:not-sr-only">
+                  <span className="sr-only min-[1700px]:not-sr-only">
                     {store.realtimeStatus === 'connected'
                       ? 'Đang đồng bộ'
                       : store.realtimeStatus === 'local'
@@ -1028,140 +1067,139 @@ export function App() {
             </div>
           )}
 
-          {/* Màn rộng: cách xem cây (Mở hết / Thu gọn / Tùy chọn) + Ký hiệu.
-              Điện thoại: nằm trong nút "Hướng dẫn hiển thị" phía dưới. */}
+          {/* Màn rộng: cách xem cây (Mở hết / Thu gọn / Tùy chọn) + Ký hiệu, từ
+              1536px có chữ "Cây" để không lẫn với nút Công cụ (ẩn/hiện hàng
+              công cụ); màn nhỏ hơn đã có khung và chú thích khi rê chuột.
+              Điện thoại: nằm trong nút "Cách xem" phía dưới. */}
           {activeTab === 'ORG_CHART' && (
-            <div className="hidden lg:flex items-center px-2 py-1 rounded-xl bg-black/25 border border-amber-300/25">
+            <div
+              role="group"
+              aria-label="Cách xem cây"
+              className="hidden lg:flex items-center gap-1.5 pl-2 pr-1.5 py-1 rounded-xl bg-black/25 border border-amber-300/25"
+            >
+              <span aria-hidden="true" className="hidden 2xl:inline text-[10px] font-bold uppercase tracking-wide text-amber-200/75">
+                Cây
+              </span>
               <TreeDisplayControls actions={treeActions} variant="header" />
             </div>
           )}
 
-          {/* Ô tìm kiếm: màn rộng luôn hiện (kể cả khi thu gọn công cụ); điện
-              thoại nằm ngoài header, cạnh nút "Hướng dẫn hiển thị".
-              Màn 1024–1279px: không đủ chỗ thì cả ô xuống hàng hai, kéo rộng
-              ra, thay vì kẹt lại một ô bé xíu trên hàng trên. */}
-          {renderSearchBox('header', 'relative hidden lg:block flex-1 min-w-[260px] xl:min-w-[140px] max-w-md')}
+          {/* Từ 640px, phần còn lại của hàng 1 là một khối (tìm người, Xác
+              nhận, Trang đầu, Công cụ, Chữ to). Không đủ chỗ thì cả khối xuống
+              hàng hai (từ 1024px trải hết bề ngang, ô tìm dài ra; máy tính bảng
+              dồn sang phải), thay vì vài nút lẻ rớt xuống một mình. Điện thoại:
+              display: contents nên các nút vẫn xếp như cũ. */}
+          <div className="contents sm:flex sm:items-center sm:gap-2 sm:shrink-0 sm:ml-auto lg:ml-0 lg:shrink lg:flex-1">
+            {/* Tìm người: ô tìm + Lọc. min-w-48: ô tìm hẹp hơn thì cả khối
+                xuống hàng hai (kể cả khi có thêm nút Quản trị báo việc chờ).
+                Điện thoại: nằm ngoài header, cạnh nút "Cách xem". */}
+            <div className="@container hidden lg:flex flex-1 min-w-48 items-center gap-1.5">
+              {renderSearchBox('header', 'relative flex-1 min-w-0 max-w-md')}
+              {activeTab === 'ORG_CHART' && renderFilterButton('header')}
+            </div>
 
-          {/* Điện thoại: xuống hàng dưới, cạnh tab Sơ đồ / Sửa. */}
-          <div className="order-last sm:order-none ml-auto flex flex-wrap items-center justify-end gap-1.5">
-            {/* Lệnh 016: "Xác nhận X / tổng" luôn hiện. Laptop: chỉ còn
-                biểu tượng + số (chữ vẫn đọc được bằng trình đọc màn hình). */}
-            <ToolButton
-              icon={ShieldCheck}
-              iconClass="text-emerald-300"
-              label={
-                <>
-                  <span className="lg:sr-only 2xl:not-sr-only">Xác nhận </span>
-                  {confirmedCount}/{store.members.length}
-                </>
-              }
-              onClick={() => setConfirmationListOpen(true)}
-              title={`Đã xác nhận ${confirmedCount}/${store.members.length} người — bấm xem danh sách đã / chưa xác nhận`}
-            />
-            {/* Đang thu gọn công cụ mà có việc chờ (đề xuất, người xin vào):
-                hiện nút Quản trị ngay để người duyệt mở trang là thấy. */}
-            {headerCollapsed && adminPendingCount > 0 && (
-              <DropdownMenu
-                icon={Settings}
-                label="Quản trị"
-                labelClassName="lg:sr-only 2xl:not-sr-only"
-                items={adminMenuItems}
-                title={`Quản trị: có ${adminPendingCount} việc đang chờ bạn xem`}
+            {/* Điện thoại: xuống hàng dưới, cạnh tab Sơ đồ / Sửa. */}
+            <div className="order-last sm:order-none ml-auto flex flex-wrap lg:flex-nowrap items-center justify-end gap-1.5">
+              {/* Lệnh 016: "Xác nhận X / tổng" luôn hiện. Laptop (dưới 1700px):
+                  chỉ còn biểu tượng + số (chữ vẫn đọc được bằng trình đọc màn hình). */}
+              <ToolButton
+                icon={ShieldCheck}
+                iconClass="text-emerald-300"
+                label={
+                  <>
+                    <span className="lg:max-[1699px]:sr-only">Xác nhận </span>
+                    {confirmedCount}/{store.members.length}
+                  </>
+                }
+                onClick={() => setConfirmationListOpen(true)}
+                title={`Đã xác nhận ${confirmedCount}/${store.members.length} người — bấm xem danh sách đã / chưa xác nhận`}
               />
-            )}
-          </div>
+              {/* Đang thu gọn công cụ mà có việc chờ (đề xuất, người xin vào):
+                  hiện nút Quản trị ngay để người duyệt mở trang là thấy. */}
+              {headerCollapsed && adminPendingCount > 0 && (
+                <DropdownMenu
+                  icon={Settings}
+                  label="Quản trị"
+                  labelClassName="lg:max-[1699px]:sr-only"
+                  items={adminMenuItems}
+                  title={`Quản trị: có ${adminPendingCount} việc đang chờ bạn xem`}
+                />
+              )}
+            </div>
 
-          <div className="flex items-center gap-1.5">
-            {/* Trang đầu đơn giản: ô to cho các cụ (components/TrangDau.tsx). */}
-            {store.members.length > 0 && (
+            {/* flex-wrap: điện thoại 320px bật Chữ to thì "Chữ to" xuống dòng thay
+                vì bị đẩy ra ngoài màn; từ 1024px cả khối xuống hàng nên giữ một dòng. */}
+            <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5">
+              {/* Trang đầu đơn giản: ô to cho các cụ (components/TrangDau.tsx). */}
+              {store.members.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('ORG_CHART');
+                    setHomeOpen((v) => !v);
+                  }}
+                  aria-pressed={homeOpen}
+                  className={headerButtonClass(homeOpen ? 'active' : 'tool')}
+                  title={homeOpen ? 'Đóng trang đầu, xem cây gia phả' : 'Trang đầu: ô to cho việc hay dùng (tìm người, lịch giỗ, văn khấn…)'}
+                >
+                  <Home className="w-4 h-4" aria-hidden="true" />
+                  <span>Trang đầu</span>
+                </button>
+              )}
+              {/* Công cụ chỉ ẩn/hiện hàng dưới, không phải trạng thái đang chọn
+                  nên giữ màu nút thường (mũi tên cho biết đang mở hay đóng). */}
               <button
                 type="button"
-                onClick={() => {
-                  setActiveTab('ORG_CHART');
-                  setHomeOpen((v) => !v);
-                }}
-                aria-pressed={homeOpen}
-                className={headerButtonClass(homeOpen ? 'active' : 'tool')}
-                title={homeOpen ? 'Đóng trang đầu, xem cây gia phả' : 'Trang đầu: ô to cho việc hay dùng (tìm người, lịch giỗ, văn khấn…)'}
+                onClick={toggleHeaderCollapsed}
+                aria-expanded={!headerCollapsed}
+                className={headerButtonClass('tool')}
+                title={
+                  headerCollapsed
+                    ? 'Mở các công cụ: lịch giỗ, văn khấn, xưng hô, thống kê, in ấn…'
+                    : 'Ẩn hàng công cụ để xem cây rộng hơn'
+                }
               >
-                <Home className="w-4 h-4" aria-hidden="true" />
-                <span>Trang đầu</span>
+                <span>Công cụ</span>
+                {headerCollapsed ? (
+                  <ChevronDown className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <ChevronUp className="w-4 h-4" aria-hidden="true" />
+                )}
               </button>
-            )}
-            <button
-              type="button"
-              onClick={toggleHeaderCollapsed}
-              aria-expanded={!headerCollapsed}
-              className={headerButtonClass(headerCollapsed ? 'tool' : 'active')}
-              title={
-                headerCollapsed
-                  ? 'Mở các công cụ: lịch giỗ, văn khấn, xưng hô, thống kê, in ấn…'
-                  : 'Ẩn hàng công cụ để xem cây rộng hơn'
-              }
-            >
-              <span>Công cụ</span>
-              {headerCollapsed ? (
-                <ChevronDown className="w-4 h-4" aria-hidden="true" />
-              ) : (
-                <ChevronUp className="w-4 h-4" aria-hidden="true" />
-              )}
-            </button>
-            {/* Chữ to: luôn hiện, kể cả khi thu gọn công cụ */}
-            <button
-              type="button"
-              onClick={() => setChuTo((v) => !v)}
-              aria-pressed={chuTo}
-              className={headerButtonClass(chuTo ? 'active' : 'tool')}
-              title={chuTo ? 'Đang bật chữ to — bấm để trở về cỡ chữ thường' : 'Phóng to chữ cho dễ đọc'}
-            >
-              <span aria-hidden="true" className="font-serif leading-none">
-                A<span className="text-[0.7em]">A</span>
-              </span>
-              <span>Chữ to</span>
-            </button>
+              {/* Chữ to: luôn hiện, kể cả khi thu gọn công cụ */}
+              <button
+                type="button"
+                onClick={() => setChuTo((v) => !v)}
+                aria-pressed={chuTo}
+                className={headerButtonClass(chuTo ? 'active' : 'tool')}
+                title={chuTo ? 'Đang bật chữ to — bấm để trở về cỡ chữ thường' : 'Phóng to chữ cho dễ đọc'}
+              >
+                <span aria-hidden="true" className="font-serif leading-none">
+                  A<span className="text-[0.7em]">A</span>
+                </span>
+                <span>Chữ to</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Hàng công cụ, chia nhóm theo việc. */}
+        {/* Hàng công cụ, chia nhóm theo việc; nhóm hay dùng đứng trước (cùng
+            thứ tự với Trang đầu): Thờ cúng → Tra cứu → Dòng họ → Tổng hợp.
+            Lọc không nằm ở đây mà đứng cạnh ô tìm (cùng là tìm người).
+            Điện thoại: chọn xong một việc thì hàng công cụ tự gấp lại, kẻo nó
+            chiếm gần hết màn hình và còn mở lại ở lần vào sau. Bỏ qua nút mở
+            menu xổ xuống (Quản trị ▾) vì menu nằm ngay trong hàng này. */}
         {!headerCollapsed && (
           <nav
             aria-label="Công cụ"
             className="mt-2 pt-2 border-t border-white/15 flex flex-wrap items-center gap-x-1.5 gap-y-2.5"
+            onClick={(e) => {
+              const btn = (e.target as HTMLElement).closest('button');
+              if (!btn || btn.getAttribute('aria-haspopup') === 'menu') return;
+              if (window.matchMedia('(max-width: 767px)').matches) saveHeaderCollapsed(true);
+            }}
           >
-            <ToolGroup label="Tra cứu" divider={false}>
-              <ToolButton
-                icon={Filter}
-                label="Lọc"
-                active={isAnyFilterActive || showFilterBar}
-                ariaPressed={showFilterBar}
-                badge={isAnyFilterActive ? filteredMembers.length : 0}
-                badgeTone="info"
-                onClick={() => setShowFilterBar((v) => !v)}
-                title="Lọc theo đời, còn sống hay đã mất, học vị, cần kiểm tra lại"
-              />
-              <ToolButton
-                icon={Users}
-                label="Xưng hô"
-                onClick={() => {
-                  setKinshipInitialMember(selectedMember);
-                  setKinshipModalOpen(true);
-                }}
-                title="Tra cách xưng hô giữa hai người trong họ"
-              />
-              <ToolButton
-                icon={Heart}
-                label="Trước khi cưới"
-                onClick={() => {
-                  setHonNhanMember(
-                    selectedMember ?? (store.myMemberId ? store.members.find((m) => m.id === store.myMemberId) ?? null : null),
-                  );
-                  setHonNhanOpen(true);
-                }}
-                title="Kiểm tra hai người có họ gần không (luật cấm trong ba đời, lệ họ), kể cả người ngoài gia phả"
-              />
-            </ToolGroup>
-
-            <ToolGroup label="Thờ cúng">
+            <ToolGroup label="Thờ cúng" divider={false}>
               <ToolButton
                 icon={Calendar}
                 label="Lịch giỗ"
@@ -1188,6 +1226,29 @@ export function App() {
               )}
             </ToolGroup>
 
+            <ToolGroup label="Tra cứu">
+              <ToolButton
+                icon={Users}
+                label="Xưng hô"
+                onClick={() => {
+                  setKinshipInitialMember(selectedMember);
+                  setKinshipModalOpen(true);
+                }}
+                title="Tra cách xưng hô giữa hai người trong họ"
+              />
+              <ToolButton
+                icon={Heart}
+                label="Trước khi cưới"
+                onClick={() => {
+                  setHonNhanMember(
+                    selectedMember ?? (store.myMemberId ? store.members.find((m) => m.id === store.myMemberId) ?? null : null),
+                  );
+                  setHonNhanOpen(true);
+                }}
+                title="Kiểm tra hai người có họ gần không (luật cấm trong ba đời, lệ họ), kể cả người ngoài gia phả"
+              />
+            </ToolGroup>
+
             <ToolGroup label="Dòng họ">
               {/* Tin hiếu hỷ (bảng family_news): ai đã duyệt cũng đọc; Thành viên gửi chờ duyệt */}
               {store.isSupabaseConfigured && (
@@ -1199,13 +1260,6 @@ export function App() {
                   title="Tin hiếu hỷ của họ: tin buồn, đám cưới, thêm cháu, đỗ đạt"
                 />
               )}
-              {/* Lịch sử dòng họ và Tộc ước (bảng family_history, clan_rules): Admin viết, mọi người đọc */}
-              <ToolButton
-                icon={ScrollText}
-                label="Lịch sử, tộc ước"
-                onClick={() => setHistoryOpen(true)}
-                title="Lịch sử dòng họ (nguồn gốc, quê gốc, nhà thờ họ) và Tộc ước (lệ họ từng điều)"
-              />
               {/* Sự kiện & Album (bảng family_events, event_photos) */}
               {store.isSupabaseConfigured && (
                 <ToolButton
@@ -1222,11 +1276,12 @@ export function App() {
                 onClick={() => setCacCuTab('mung_tho')}
                 title="Các cụ cao tuổi: danh sách mừng thọ theo năm, ghi lời các cụ trước khi quá muộn"
               />
+              {/* Lịch sử dòng họ và Tộc ước (bảng family_history, clan_rules): Admin viết, mọi người đọc */}
               <ToolButton
-                icon={BarChart3}
-                label="Thống kê"
-                onClick={() => setStatsModalOpen(true)}
-                title="Thống kê dòng họ và Bảng vàng khuyến học"
+                icon={ScrollText}
+                label="Lịch sử, tộc ước"
+                onClick={() => setHistoryOpen(true)}
+                title="Lịch sử dòng họ (nguồn gốc, quê gốc, nhà thờ họ) và Tộc ước (lệ họ từng điều)"
               />
               {/* Sổ quỹ họ (migration 101): ai đã được duyệt cũng xem; Admin, trưởng chi ghi thu */}
               {store.isSupabaseConfigured && (
@@ -1237,6 +1292,15 @@ export function App() {
                   title="Quỹ họ — thu đóng góp giỗ họ theo từng chi"
                 />
               )}
+            </ToolGroup>
+
+            <ToolGroup label="Tổng hợp">
+              <ToolButton
+                icon={BarChart3}
+                label="Thống kê"
+                onClick={() => setStatsModalOpen(true)}
+                title="Thống kê dòng họ và Bảng vàng khuyến học"
+              />
               <ToolButton
                 icon={Printer}
                 label="In ấn"
@@ -1287,10 +1351,12 @@ export function App() {
                 onClick={() => setPwaModalOpen(true)}
                 title="Cài app ra màn hình chính của điện thoại hoặc máy tính"
               />
-              {/* Vai trò đang đăng nhập: chấm màu cho biết đang ở quyền nào */}
+              {/* Vai trò đang đăng nhập: chấm màu cho biết đang ở quyền nào.
+                  Bấm mở hộp đăng nhập (không phải menu xổ) nên không có mũi tên. */}
               <button
                 type="button"
                 onClick={() => setLoginModalOpen(true)}
+                aria-haspopup="dialog"
                 className={headerButtonClass('tool')}
                 title="Đăng nhập, đổi vai trò hoặc đăng xuất"
               >
@@ -1316,7 +1382,6 @@ export function App() {
                           ? 'Thành viên'
                           : 'Khách'}
                 </span>
-                <ChevronDown className="w-3 h-3" aria-hidden="true" />
               </button>
             </div>
           </nav>
@@ -1325,7 +1390,49 @@ export function App() {
 
       {store.role === 'admin' && store.isSupabaseConfigured && <AdminSystemBanner />}
 
-      {/* Collapsible Filter Bar (for Guest, Member, Admin on Org Chart) */}
+      {/* Điện thoại (<lg): chú giải màu + Mở hết/Thu gọn/Tùy chọn gom
+          vào nút xổ xuống "Cách xem" phía trên cây — cây rộng tối đa; bên
+          phải là tìm người (ô tìm + Lọc) như trên máy tính.
+          z-[25] (trên dải nhắc giỗ z-20 ngay bên dưới): cùng z-20 thì dải giỗ
+          vẽ sau đè lên nửa trên khung xổ xuống, che mất các nút chọn đời. */}
+      <div className={`lg:hidden relative px-3 py-1.5 bg-amber-50 border-b border-amber-200 shrink-0 z-[25] ${showHome ? 'hidden' : ''}`}>
+        <div className="flex items-center gap-2">
+          {activeTab === 'ORG_CHART' && (
+            <button
+              type="button"
+              onClick={() => setDisplayGuideOpen((v) => !v)}
+              aria-expanded={displayGuideOpen}
+              title="Cách xem cây: mở hết, thu gọn, tùy chọn đời; màu ô và ký hiệu"
+              className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 pointer-coarse:min-h-10 rounded-lg bg-white border border-amber-300 text-xs font-bold text-red-900 cursor-pointer"
+            >
+              Cách xem
+              {displayGuideOpen ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </button>
+          )}
+          {renderSearchBox('mobile', 'relative flex-1 min-w-0')}
+          {activeTab === 'ORG_CHART' && renderFilterButton('mobile')}
+        </div>
+        {activeTab === 'ORG_CHART' && displayGuideOpen && (
+          <div className="absolute left-3 right-3 top-full mt-1 bg-white border border-amber-300 rounded-xl shadow-xl px-3 py-2.5 z-30">
+            <TreeDisplayControls
+              actions={treeActions}
+              variant="panel"
+              onAction={() => setDisplayGuideOpen(false)}
+            />
+            <div className="mt-2 pt-2 border-t border-amber-200">
+              <SymbolLegend tone="light" />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Thanh lọc (nút Lọc cạnh ô tìm). Đặt sau thanh tìm của điện thoại để
+          mở ra ngay dưới nút Lọc; máy tính không có thanh đó nên vẫn nằm
+          ngay dưới đầu trang. */}
       {showFilterBar && activeTab === 'ORG_CHART' && (
         <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0 z-20">
           <div className="flex flex-wrap items-center gap-2">
@@ -1438,43 +1545,6 @@ export function App() {
           </div>
         </div>
       )}
-
-      {/* Điện thoại (<lg): chú giải màu + Mở hết/Thu gọn/Tùy chọn gom
-          vào nút xổ xuống "Hướng dẫn hiển thị" phía trên cây — cây rộng tối đa.
-          z-[25] (trên dải nhắc giỗ z-20 ngay bên dưới): cùng z-20 thì dải giỗ
-          vẽ sau đè lên nửa trên khung xổ xuống, che mất các nút chọn đời. */}
-      <div className={`lg:hidden relative px-3 py-1.5 bg-amber-50 border-b border-amber-200 shrink-0 z-[25] ${showHome ? 'hidden' : ''}`}>
-        <div className="flex items-center gap-2">
-          {activeTab === 'ORG_CHART' && (
-            <button
-              type="button"
-              onClick={() => setDisplayGuideOpen((v) => !v)}
-              aria-expanded={displayGuideOpen}
-              className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 text-xs font-bold text-red-900 cursor-pointer"
-            >
-              Hướng dẫn hiển thị
-              {displayGuideOpen ? (
-                <ChevronUp className="w-3.5 h-3.5" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5" />
-              )}
-            </button>
-          )}
-          {renderSearchBox('mobile', 'relative flex-1 min-w-0')}
-        </div>
-        {activeTab === 'ORG_CHART' && displayGuideOpen && (
-          <div className="absolute left-3 right-3 top-full mt-1 bg-white border border-amber-300 rounded-xl shadow-xl px-3 py-2.5 z-30">
-            <TreeDisplayControls
-              actions={treeActions}
-              variant="panel"
-              onAction={() => setDisplayGuideOpen(false)}
-            />
-            <div className="mt-2 pt-2 border-t border-amber-200">
-              <SymbolLegend tone="light" />
-            </div>
-          </div>
-        )}
-      </div>
 
       {/* Nhắc giỗ sắp tới (30 ngày) — hiện sau đăng nhập, bấm tên để tới thẻ.
           Điện thoại: hàng gọn xổ xuống thành danh sách; màn rộng: chip ngang. */}
@@ -1698,12 +1768,7 @@ export function App() {
           }}
           onMoreTools={() => {
             setHomeOpen(false);
-            setHeaderCollapsed(false);
-            try {
-              localStorage.setItem('gia_pha_header_collapsed_v2', '0');
-            } catch {
-              /* ignore storage errors */
-            }
+            saveHeaderCollapsed(false);
           }}
         />
       )}

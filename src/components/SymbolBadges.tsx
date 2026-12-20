@@ -144,7 +144,7 @@ function NhanVienDut({ text, title, tone }: { text: string; title: string; tone:
 }
 
 /** Bảng chú giải ký hiệu — đặt ở đầu cây (khi mở rộng phần đầu) và đầu bản in. */
-// Màu ký hiệu trên nền sáng (bảng "Hướng dẫn hiển thị" trên điện thoại):
+// Màu ký hiệu trên nền sáng (bảng "Cách xem" trên điện thoại):
 // màu gốc dành cho nền đỏ sẫm của đầu trang, đặt lên nền trắng thì quá nhạt.
 const LIGHT_SYMBOL_CLS: Record<string, string> = {
   'text-amber-300': 'text-amber-800',

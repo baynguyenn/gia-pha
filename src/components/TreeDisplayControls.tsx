@@ -108,8 +108,8 @@ function LegendPopover() {
         title="Màu ô và các ký hiệu trên cây nghĩa là gì"
       >
         <Info className="w-3.5 h-3.5" aria-hidden="true" />
-        {/* Laptop (dưới 1536px): chỉ còn biểu tượng ⓘ để hàng trên không rớt dòng. */}
-        <span className="lg:sr-only 2xl:not-sr-only">Ký hiệu</span>
+        {/* Laptop (dưới 1700px): chỉ còn biểu tượng ⓘ để hàng trên không rớt dòng. */}
+        <span className="lg:max-[1699px]:sr-only">Ký hiệu</span>
       </button>
       {open && (
         <div
