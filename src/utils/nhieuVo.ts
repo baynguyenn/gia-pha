@@ -5,7 +5,29 @@
 //   trùng nhau; thiếu hay trùng thì đếm 1, 2, 3… theo thứ tự xếp trên cây
 //   (thu_tu, rồi mã), để số trên cây luôn liền nhau và không trùng.
 // - Con mang số của mẹ khi bố có từ 2 vợ và mẹ (`id_me`) là một trong các bà.
-import type { Member } from '../types/genealogy';
+import type { LoaiVo, Member } from '../types/genealogy';
+
+/** Chuẩn hóa loại vợ: lạ thì coi như chưa ghi. */
+export function chuanLoaiVo(v: unknown): LoaiVo {
+  const s = String(v ?? '').trim();
+  return s === 'ke' || s === 'le' ? s : '';
+}
+
+export const LOAI_VO_LIST: LoaiVo[] = ['', 'ke', 'le'];
+
+export const LOAI_VO_INFO: Record<LoaiVo, { label: string; ngan: string; moTa: string }> = {
+  '': { label: 'Vợ cả, hoặc chưa rõ', ngan: '', moTa: '' },
+  ke: {
+    label: 'Vợ kế',
+    ngan: 'Vợ kế',
+    moTa: 'Lấy sau khi bà trước mất hoặc đã thôi; vẫn là vợ chính, con xét con trưởng như con vợ cả.',
+  },
+  le: {
+    label: 'Vợ lẽ (vợ thứ)',
+    ngan: 'Vợ lẽ',
+    moTa: 'Lấy khi bà cả còn; con trai bà xét con trưởng sau con trai các bà vợ chính.',
+  },
+};
 
 /** Các vợ của từng chồng (theo id_chong), xếp như trên cây: thu_tu, rồi mã. */
 export function voTheoChong(members: Member[]): Map<string, Member[]> {
@@ -64,6 +86,12 @@ export function tenBa(so: number): string {
  */
 export function hangMe(child: Member, wivesOfFather: Member[] | undefined): number {
   if (!wivesOfFather || wivesOfFather.length < 2) return 0;
-  const i = wivesOfFather.findIndex((w) => w.id === child.id_me);
+  // Vợ lẽ xếp sau mọi bà vợ chính (vợ cả, vợ kế, bà chưa ghi loại), mỗi nhóm
+  // giữ thứ tự vợ như trên cây.
+  const xep = [
+    ...wivesOfFather.filter((w) => chuanLoaiVo(w.loai_vo) !== 'le'),
+    ...wivesOfFather.filter((w) => chuanLoaiVo(w.loai_vo) === 'le'),
+  ];
+  const i = xep.findIndex((w) => w.id === child.id_me);
   return i >= 0 ? i : 0;
 }

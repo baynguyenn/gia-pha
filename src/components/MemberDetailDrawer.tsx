@@ -7,13 +7,16 @@ import { confirmerLabel, isCreateRequest, untickNote } from '../utils/confirmati
 import { canRemindGio } from '../utils/gioReminder';
 import { confirmationStatusBadgeClass } from './ConfirmationPage';
 import { computeEldestSonIds, getFamilyRelations, getPersonSymbols } from '../utils/genealogyRules';
-import { soNhieuVo, tenBa } from '../utils/nhieuVo';
-import { SoTron, SymbolBadges } from './SymbolBadges';
+import { chuanLoaiVo, LOAI_VO_INFO, soNhieuVo, tenBa } from '../utils/nhieuVo';
+import { LoaiConChip, LoaiVoChip, SoTron, SymbolBadges } from './SymbolBadges';
+import { chuanLoaiCon, conDaChoDi, coBoDe, moTaLoaiCon } from '../utils/loaiCon';
 import { useDialog } from '../hooks/useDialog';
 import { QrCodeModal } from './QrCodeModal';
 import { qrFileName } from '../utils/qrImage';
 import { MemberHistorySection } from './ChangeHistory';
 import { MemberGraveSection } from './MemberGraveSection';
+import { ThapHuongSection } from './ThapHuongSection';
+import type { NguonThapHuong } from '../lib/thapHuong';
 import type { MemberGrave } from '../utils/moPhan';
 import type { GravePhotoResult } from '../lib/graves';
 import type { MemberChangesResult } from '../hooks/useGenealogyStore';
@@ -74,6 +77,8 @@ interface Props {
   canSeeContact?: boolean;
   /** Đang dùng tài khoản dùng chung: chỉ xem và gửi đề xuất. */
   isSharedAccount?: boolean;
+  /** Thắp hương tưởng niệm (người đã mất): nguồn dữ liệu; không có thì ẩn. */
+  incenseSource?: NguonThapHuong;
   /** Mộ phần của người này (bảng member_graves); chỉ hiện với người đã mất. */
   grave?: MemberGrave;
   graveAvailable?: boolean;
@@ -126,6 +131,7 @@ export function MemberDetailDrawer({
   isSharedAccount = false,
   grave,
   graveAvailable = false,
+  incenseSource,
   eventPhotoCount = 0,
   onOpenEventPhotos,
   onSaveGrave,
@@ -213,6 +219,14 @@ export function MemberDetailDrawer({
 
   const father = family.father;
   const mother = family.mother;
+  // Con nuôi, thừa tự, con riêng của vợ: bố trên cây là bố nuôi / cha dượng.
+  const loaiCon = member.vai_tro === 'vo_dau' ? '' : chuanLoaiCon(member.loai_con);
+  const byIdAll = new Map(allMembers.map((m) => [m.id, m]));
+  const moTaQuanHe = loaiCon ? moTaLoaiCon(member, byIdAll) : '';
+  const boDe = coBoDe(loaiCon) && member.id_bo_de ? byIdAll.get(member.id_bo_de) : undefined;
+  const vaiBo = loaiCon === 'thua_tu' ? 'bố nhận thừa tự' : loaiCon === 'nuoi' ? 'bố nuôi' : loaiCon === 'rieng' ? 'cha dượng' : '';
+  const vaiMe = loaiCon === 'thua_tu' || loaiCon === 'nuoi' ? 'mẹ nuôi' : '';
+  const conChoDi = conDaChoDi(allMembers).get(member.id) ?? [];
   const fatherWives = family.fatherWives;
   const isMotherLink = !!family.parentLink && family.parentLink.vai_tro === 'con_gai';
   // Con của chồng (khi xem một người vợ): Admin tích chọn con cho mẹ này.
@@ -362,7 +376,9 @@ export function MemberDetailDrawer({
               </p>
               <p className="text-base text-white/85">
                 {member.gioi_tinh === 'Nam' ? 'Nam' : 'Nữ'} • Thứ tự:{' '}
-                {member.vai_tro === 'vo_dau' ? `Vợ thứ ${member.thu_tu}` : `Con thứ ${member.thu_tu}`}
+                {member.vai_tro === 'vo_dau'
+                  ? `Vợ thứ ${member.thu_tu}${chuanLoaiVo(member.loai_vo) ? ` (${LOAI_VO_INFO[chuanLoaiVo(member.loai_vo)].ngan.toLowerCase()})` : ''}`
+                  : `Con thứ ${member.thu_tu}`}
               </p>
             </div>
           </div>
@@ -407,6 +423,12 @@ export function MemberDetailDrawer({
             <h3 className="flex items-center gap-1.5 font-bold text-stone-900 mb-2">
               <Users className="w-4 h-4" /> Gia đình
             </h3>
+            {moTaQuanHe && (
+              <p className="mb-1.5 inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-dashed border-violet-300 bg-violet-50 px-2 py-1 text-violet-950">
+                <LoaiConChip member={member} />
+                <span className="first-letter:uppercase">{moTaQuanHe}</span>
+              </p>
+            )}
             {father && (
               <div className="flex items-center gap-2 py-1">
                 <span className="text-stone-500 w-14 shrink-0">Bố:</span>
@@ -417,6 +439,23 @@ export function MemberDetailDrawer({
                 >
                   {father.ho_ten}
                 </button>
+                {vaiBo && <span className="text-base text-stone-500">({vaiBo})</span>}
+              </div>
+            )}
+            {coBoDe(loaiCon) && (
+              <div className="flex items-center gap-2 py-1">
+                <span className="text-stone-500 w-14 shrink-0">Bố đẻ:</span>
+                {boDe ? (
+                  <button
+                    type="button"
+                    className="text-red-800 hover:underline font-semibold cursor-pointer text-left"
+                    onClick={() => onNavigateToMember(boDe)}
+                  >
+                    {boDe.ho_ten}
+                  </button>
+                ) : (
+                  <span className="text-stone-600">Không có trên cây hoặc chưa ghi</span>
+                )}
               </div>
             )}
             {mother && (
@@ -434,6 +473,8 @@ export function MemberDetailDrawer({
                   {soMe.has(member.id) ? ` (${tenBa(soMe.get(member.id)!)})` : ''}
                 </button>
                 {isMotherLink && <span className="text-base text-stone-500">(nối theo mẹ)</span>}
+                {!isMotherLink && <LoaiVoChip member={mother} />}
+                {vaiMe && !isMotherLink && <span className="text-base text-stone-500">({vaiMe})</span>}
               </div>
             )}
             {!mother && fatherWives.length > 0 && member.vai_tro !== 'vo_dau' && (
@@ -478,6 +519,7 @@ export function MemberDetailDrawer({
                   >
                     {w.ho_ten}
                   </button>
+                  <LoaiVoChip member={w} />
                 </div>
               ))}
             {member.vai_tro !== 'xuat_dinh' && spouse && (
@@ -490,6 +532,7 @@ export function MemberDetailDrawer({
                 >
                   {spouse.ho_ten}
                 </button>
+                {member.vai_tro === 'vo_dau' && <LoaiVoChip member={member} />}
               </div>
             )}
             {family.children.length > 0 && member.vai_tro !== 'vo_dau' && (
@@ -508,8 +551,31 @@ export function MemberDetailDrawer({
                       {c.ho_ten}
                       {c.thu_tu ? ` (thứ ${c.thu_tu})` : ''}
                       {soTronCon(c)}
+                      <LoaiConChip member={c} />
                     </button>
                   ))}
+                </div>
+              </div>
+            )}
+            {conChoDi.length > 0 && (
+              <div className="mt-2">
+                <p className="text-stone-600">Con đẻ đã làm con thừa tự, con nuôi nhà khác ({conChoDi.length}):</p>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {conChoDi.map((c) => {
+                    const boNhan = c.id_bo ? byIdAll.get(c.id_bo) : undefined;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        className="px-2 py-1 rounded-lg border border-dashed border-violet-300 bg-violet-50 hover:bg-amber-50 text-base font-semibold cursor-pointer inline-flex items-center gap-1.5"
+                        onClick={() => onNavigateToMember(c)}
+                      >
+                        {c.ho_ten}
+                        <LoaiConChip member={c} />
+                        {boNhan && <span className="font-normal text-stone-600">bố nhận: {boNhan.ho_ten}</span>}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -529,6 +595,7 @@ export function MemberDetailDrawer({
                       {s.ho_ten}
                       {s.thu_tu ? ` (thứ ${s.thu_tu})` : ''}
                       {soTronCon(s)}
+                      <LoaiConChip member={s} />
                     </button>
                   ))}
                 </div>
@@ -982,6 +1049,16 @@ export function MemberDetailDrawer({
                 Có mặt trong {eventPhotoCount} ảnh sự kiện của họ — bấm để xem
               </button>
             </section>
+          )}
+
+          {incenseSource && member.trang_thai === 'da_mat' && (
+            <ThapHuongSection
+              member={member}
+              nguon={incenseSource}
+              isSharedAccount={isSharedAccount}
+              isAdmin={role === 'admin'}
+              showToast={showToast}
+            />
           )}
 
           {graveAvailable && onSaveGrave && (

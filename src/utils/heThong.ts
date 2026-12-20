@@ -211,7 +211,7 @@ export function danhGiaHeThong(s: SystemStatus, opts: { now: Date; appVersion: n
     out.push({
       mucDo: 'loi',
       tieuDe: 'Database chưa chạy bản SQL mới',
-      chiTiet: 'Chạy lại toàn bộ supabase/schema.sql trong SQL Editor của Supabase, rồi tải lại trang.',
+      chiTiet: 'Chạy lại toàn bộ supabase/schema.sql rồi supabase/migrations/101_quy_ho.sql trong SQL Editor của Supabase (đúng thứ tự), rồi tải lại trang.',
     });
   }
   if (s.admins.length <= 1) {

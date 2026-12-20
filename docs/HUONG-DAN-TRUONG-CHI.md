@@ -15,6 +15,8 @@ và cả Admin để biết trưởng chi làm được gì.
 | Duyệt người xin vào chi mình | có (ở vai trò Thành viên) | không | mọi người, mọi vai trò |
 | Khóa tài khoản Thành viên trong chi | có | không | mọi tài khoản |
 | Ghi mộ phần (nơi an táng, vị trí bản đồ, ảnh mộ) | người trong chi | không (xem) | mọi người |
+| Thắp hương tưởng niệm (mỗi người một nén mỗi ngày) | có | có | có |
+| Xóa lời tưởng nhớ không phù hợp | các cụ trong chi | lời của mình | mọi lời |
 | Đăng tin hiếu hỷ | hiện ngay (tin về người trong chi); người chi khác thì chờ duyệt | gửi, chờ duyệt | hiện ngay |
 | Duyệt tin hiếu hỷ | tin về người trong chi, hoặc do người trong chi gửi | không | mọi tin |
 | Báo số người về dự giỗ Tổ, họp họ | nhà mình, và ghi hộ nhà trong chi | nhà mình | mọi nhà |
@@ -99,6 +101,25 @@ Bấm vào một người trong chi để mở thẻ chi tiết:
   hưởng sao **con trưởng**: con trưởng là con trai lớn nhất của vợ cả, vợ cả
   không có con trai thì đến con bà hai; con chưa gán mẹ được xét cùng con vợ
   cả theo thứ tự con, nên nhà nhiều vợ cần gán mẹ đủ thì sao mới chắc đúng.
+- Ghi **con nuôi, con thừa tự, con riêng của vợ**: khi thêm con hoặc sửa thông
+  tin người con, chọn ô "Quan hệ với bố mẹ ghi trên cây":
+  - **Con thừa tự**: nhận con (thường là con của anh em) về nối dõi, lo thờ
+    cúng. Thêm người đó làm con của ông nhận, rồi chọn **bố đẻ** trong ô bên
+    dưới (gõ tên để lọc; bố đẻ ở chi khác cũng chọn được).
+  - **Con nuôi**: như trên; bố đẻ không có trên cây thì để "Không có trong gia
+    phả / chưa rõ".
+  - **Con riêng của vợ**: con của bà với chồng trước. Thêm làm con của ông
+    (cha dượng), gán mẹ là bà đó.
+  Trên cây thẻ có nhãn viền đứt "Thừa tự", "Con nuôi", "Con riêng". Con trưởng
+  xét con đẻ trước, rồi con thừa tự, rồi con nuôi; con riêng của vợ không
+  tính. Danh sách đóng quỹ họ vẫn có con nuôi, con riêng; không đóng thì bỏ
+  khỏi danh sách như mọi người khác.
+- Ghi **vợ kế, vợ lẽ**: sửa thông tin bà vợ, ô "Vợ cả, vợ kế hay vợ lẽ".
+  **Vợ kế** là bà cưới sau khi bà trước mất hoặc đã thôi, vẫn là vợ chính;
+  **vợ lẽ** (vợ thứ) là bà lấy khi bà cả còn. Để trống là vợ cả hoặc chưa rõ.
+  Số ①②③ vẫn theo thứ tự cưới; con trưởng xét con trai các bà vợ chính
+  trước, con trai bà vợ lẽ sau. Trên cây dòng của bà có nhãn "Vợ kế", "Vợ lẽ".
+  Không chắc thì để trống, hỏi các cụ rồi ghi sau.
 
 Không làm được: xóa người, bỏ trống ô bố để tách người khỏi cây, nối một
 người trong chi sang người ngoài chi. Cần những việc đó thì báo Admin.
@@ -147,6 +168,17 @@ Nút **Mộ phần** trên thanh đỏ mở danh sách cả họ, gom theo nghĩ
 nút **Bản đồ** cho từng mộ và **Chép danh sách** để gửi Zalo trước Thanh minh
 hay cuối năm. Thẻ **Chưa có thông tin** liệt kê các cụ chưa ghi mộ để hỏi
 thêm. Mọi lần sửa mộ phần đều ghi vào lịch sử thay đổi của người đó.
+
+## 6b2. Thắp hương tưởng niệm
+
+Mở thẻ một người đã mất, mục **Thắp hương tưởng niệm**: con cháu ở xa bấm
+**Thắp một nén hương**, gõ thêm vài lời nếu muốn (tối đa 200 chữ). Mỗi người
+thắp một nén cho mỗi cụ mỗi ngày; bấm lại trong ngày thì chỉ sửa lời. Ai cũng
+thấy số nén hương và lời của con cháu.
+
+Trưởng chi xóa được lời không phù hợp ở các cụ trong chi mình (nút thùng rác
+cạnh lời). Xóa chỉ bỏ lời, nén hương vẫn tính. Tài khoản dùng chung chỉ xem,
+không thắp được: các cụ dùng chung máy thì nên có tài khoản riêng.
 
 ## 6c. Nhận email nhắc giỗ của chi
 
@@ -268,8 +300,13 @@ Con cháu trong chi sắp cưới hỏi, bạn bấm **Trước khi cưới** (n
 - **Lệ họ** (dòng trên cùng, bấm để mở): Admin chọn số đời họ không cho lấy
   nhau (ví dụ 5 hay 9 đời, hoặc cả họ). Ghi cùng số đời vào Tộc ước.
 
-App chỉ tính theo gia phả đã ghi. Người chưa ghi, con nuôi, con riêng thì app
-không biết; trước khi cưới vẫn nên hỏi các cụ hai bên.
+App chỉ tính theo gia phả đã ghi. Con nuôi, con thừa tự, con riêng đã ghi
+đúng loại con (mục trên) thì app tính máu mủ theo bố mẹ đẻ, và báo cấm cha mẹ
+nuôi với con nuôi, cha dượng với con riêng. Hai người cùng họ trên cây nhưng
+không cùng máu (ví dụ con nuôi với con đẻ của nhà khác trong họ) thì app ghi
+rõ "không cùng dòng máu: pháp luật không cấm" và vẫn nhắc lệ họ nếu gần.
+Người chưa ghi, hoặc ghi chưa đúng loại con, thì app không biết; trước khi
+cưới vẫn nên hỏi các cụ hai bên.
 
 ## 6j. Cài cho các cụ dùng
 

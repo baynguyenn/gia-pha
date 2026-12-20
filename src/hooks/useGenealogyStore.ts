@@ -4,6 +4,8 @@ import type { Session } from '@supabase/supabase-js';
 import { fetchGoogleLoginEnabled, isSupabaseConfigured, supabase } from '../lib/supabase';
 import { loginEmailFor, missingLoginEmailVar } from '../lib/loginAccounts';
 import { chunk, fetchAllRows, MEMBER_PUBLIC_COLUMNS } from '../lib/dbRead';
+import { chuanLoaiCon } from '../utils/loaiCon';
+import { chuanLoaiVo } from '../utils/nhieuVo';
 import {
   authErrorFromUrl,
   authRedirectUrl,
@@ -164,6 +166,9 @@ function stripToDbMember(m: Member, ctx?: ChangeContext, withContact = true) {
     ghi_chu: m.ghi_chu ?? '',
     chua_xac_minh: m.chua_xac_minh === true,
     id_me: m.id_me ?? '',
+    loai_con: chuanLoaiCon(m.loai_con),
+    id_bo_de: m.id_bo_de ?? '',
+    loai_vo: chuanLoaiVo(m.loai_vo),
     xac_nhan: m.xac_nhan ?? 'chua',
     xac_nhan_boi: m.xac_nhan_boi ?? '',
     xac_nhan_luc: m.xac_nhan_luc ?? null,
@@ -209,9 +214,17 @@ async function fetchMemberRows() {
     Boolean(e && (e.code === '42703' || e.code === 'PGRST204' || /column .* does not exist/i.test(e.message)));
   const res = await run(MEMBER_PUBLIC_COLUMNS);
   if (!missingColumn(res.error)) return res;
-  // Database chưa chạy lại schema.sql nên chưa có cột ten_khac (thêm 12/2026):
-  // đọc các cột còn lại, cây vẫn mở được, Tên khác để trống.
-  const withoutAltName = await run(MEMBER_PUBLIC_COLUMNS.replace('ten_khac, ', ''));
+  // Database chưa chạy lại schema.sql nên chưa có cột loai_vo (20261226):
+  // đọc các cột còn lại, coi như chưa ghi vợ kế / vợ lẽ.
+  const withoutLoaiVo = await run(MEMBER_PUBLIC_COLUMNS.replace('loai_vo, ', ''));
+  if (!missingColumn(withoutLoaiVo.error)) return withoutLoaiVo;
+  // Chưa có cả cột loai_con, id_bo_de (20261225): coi như con đẻ.
+  const withoutLoaiCon = await run(MEMBER_PUBLIC_COLUMNS.replace('loai_con, id_bo_de, loai_vo, ', ''));
+  if (!missingColumn(withoutLoaiCon.error)) return withoutLoaiCon;
+  // Chưa có cả cột ten_khac (thêm 12/2026): Tên khác để trống.
+  const withoutAltName = await run(
+    MEMBER_PUBLIC_COLUMNS.replace('loai_con, id_bo_de, loai_vo, ', '').replace('ten_khac, ', ''),
+  );
   if (!missingColumn(withoutAltName.error)) return withoutAltName;
   // Database bản rất cũ thiếu thêm vài cột: đọc những gì đang có.
   return run('*');
@@ -489,6 +502,9 @@ function normalizeMemberRow(row: any): Member {
     ghi_chu: String(row.ghi_chu ?? '').trim(),
     chua_xac_minh: row.chua_xac_minh === true || row.chua_xac_minh === 1 || row.chua_xac_minh === '1',
     id_me: String(row.id_me ?? '').trim(),
+    loai_con: chuanLoaiCon(row.loai_con),
+    id_bo_de: String(row.id_bo_de ?? '').trim(),
+    loai_vo: chuanLoaiVo(row.loai_vo),
     xac_nhan: (['chua', 'cho_duyet', 'da_xac_nhan', 'tranh_chap'].includes(row.xac_nhan)
       ? row.xac_nhan
       : 'chua') as XacNhanStatus,
@@ -537,6 +553,9 @@ function buildMemberFromChanges(
       ghi_chu: '',
       chua_xac_minh: false,
       id_me: '',
+      loai_con: '',
+      id_bo_de: '',
+      loai_vo: '',
       version: 1,
     };
     for (const col of CSV_COLUMNS) {

@@ -10,5 +10,5 @@
  * này với database để báo Admin khi chưa chạy SQL mới; scripts/trien-khai.mjs
  * đọc tệp này để không cho đưa code lên khi database còn cũ.
  */
-export const SCHEMA_VERSION = 20261225;
+export const SCHEMA_VERSION = 20261227;
 export const QUY_SCHEMA_VERSION = 20261218;

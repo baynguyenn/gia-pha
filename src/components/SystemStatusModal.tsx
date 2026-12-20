@@ -33,7 +33,7 @@ async function fetchSystemStatus(): Promise<SystemStatus> {
   const { data, error } = await supabase.rpc('system_status');
   if (error) {
     if (/system_status|function .* does not exist|schema cache/i.test(error.message)) {
-      throw new Error('Database chưa chạy bản SQL mới. Admin chạy lại supabase/schema.sql trong SQL Editor của Supabase rồi tải lại trang.');
+      throw new Error('Database chưa chạy bản SQL mới. Admin chạy lại supabase/schema.sql rồi supabase/migrations/101_quy_ho.sql trong SQL Editor của Supabase, rồi tải lại trang.');
     }
     if (/Chi Admin/i.test(error.message)) throw new Error('Chỉ Admin xem được tình trạng hệ thống.');
     throw new Error(`Chưa tải được tình trạng hệ thống: ${error.message}`);
@@ -224,6 +224,15 @@ export function SystemStatusModal({
                 <p className="text-xs text-stone-500">
                   Bản sao lưu nằm trên GitHub (tab Actions), giữ 90 ngày cho dữ liệu, 14 ngày cho ảnh. Mỗi tháng nên tải
                   về cất vào Drive hoặc OneDrive.
+                </p>
+              </section>
+
+              <section className="space-y-1">
+                <h3 className="font-extrabold text-stone-900">Phiên bản database</h3>
+                <p className="text-sm">
+                  Database đang ở bản <span className="font-semibold">{state.s.phienBan || 'chưa rõ'}</span>, bản web
+                  cần {appVersion}
+                  {state.s.phienBan >= appVersion ? ' — khớp.' : ' — cần chạy SQL mới (xem việc cần lo ở trên).'}
                 </p>
               </section>
 

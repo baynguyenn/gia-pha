@@ -8,6 +8,8 @@ import {
   VaiTro,
 } from '../types/genealogy';
 import { csvEscape, csvUnguard } from './csvCell';
+import { chuanLoaiCon } from './loaiCon';
+import { chuanLoaiVo } from './nhieuVo';
 
 export { csvEscape, csvGuard, csvUnguard } from './csvCell';
 
@@ -59,27 +61,43 @@ export function parseCSVToMembers(content: string): {
   hasIdMeColumn: boolean;
   /** File có cột ten_khac hay không — file cũ 22/23 cột thì false. */
   hasTenKhacColumn: boolean;
+  /** File có cột loai_con hay không — file cũ (trước 12/2026) thì false. */
+  hasLoaiConColumn: boolean;
+  /** File có cột loai_vo hay không — file 26 cột trở về trước thì false. */
+  hasLoaiVoColumn: boolean;
 } {
   const rows = parseCSV(content.replace(/^\uFEFF/, ''));
   if (rows.length === 0) {
-    return { members: [], errors: ['Tệp CSV không có dòng nào.'], hasIdMeColumn: false, hasTenKhacColumn: false };
+    return {
+      members: [],
+      errors: ['Tệp CSV không có dòng nào.'],
+      hasIdMeColumn: false,
+      hasTenKhacColumn: false,
+      hasLoaiConColumn: false,
+      hasLoaiVoColumn: false,
+    };
   }
   const header = rows[0].map((h) => h.trim());
   const hasIdMeColumn = header.includes('id_me');
   const hasTenKhacColumn = header.includes('ten_khac');
-  // Chuẩn mới 24 cột. Tệp cũ thiếu id_me (22 cột) hoặc ten_khac (23 cột) vẫn
-  // nhập được: ô thiếu để trống, màn nhập tệp giữ giá trị đang có.
-  const optional = ['id_me', 'ten_khac'];
+  const hasLoaiConColumn = header.includes('loai_con');
+  const hasLoaiVoColumn = header.includes('loai_vo');
+  // Chuẩn mới 27 cột. Tệp cũ thiếu id_me (22 cột), ten_khac (23 cột),
+  // loai_con, id_bo_de (24 cột) hoặc loai_vo (26 cột) vẫn nhập được: ô thiếu
+  // để trống, màn nhập tệp giữ giá trị đang có.
+  const optional = ['id_me', 'ten_khac', 'loai_con', 'id_bo_de', 'loai_vo'];
   const required = (CSV_COLUMNS as unknown as string[]).filter((col) => !optional.includes(col));
   const missing = required.filter((col) => !header.includes(col));
   if (missing.length > 0) {
     return {
       members: [],
       errors: [
-        `Tệp CSV thiếu cột: ${missing.join(', ')}. Tệp cần đủ các cột như tệp do app xuất ra (tệp cũ thiếu cột id_me hoặc ten_khac vẫn nhập được).`,
+        `Tệp CSV thiếu cột: ${missing.join(', ')}. Tệp cần đủ các cột như tệp do app xuất ra (tệp cũ thiếu cột id_me, ten_khac, loai_con, id_bo_de, loai_vo vẫn nhập được).`,
       ],
       hasIdMeColumn,
       hasTenKhacColumn,
+      hasLoaiConColumn,
+      hasLoaiVoColumn,
     };
   }
   const colIdx = Object.fromEntries(
@@ -139,6 +157,9 @@ export function parseCSVToMembers(content: string): {
       ghi_chu: get('ghi_chu'),
       chua_xac_minh: get('chua_xac_minh') === '1' || get('chua_xac_minh').toLowerCase() === 'true',
       id_me: get('id_me'),
+      loai_con: chuanLoaiCon(get('loai_con')),
+      id_bo_de: get('id_bo_de'),
+      loai_vo: vai_tro === 'vo_dau' ? chuanLoaiVo(get('loai_vo')) : '',
       // CSV không mang trạng thái xác nhận cả họ (mục 4) — mặc định
       // 'chua'; khi nhập file, app giữ nguyên trạng thái hiện tại theo ID.
       xac_nhan: 'chua',
@@ -147,7 +168,7 @@ export function parseCSVToMembers(content: string): {
       version: 1,
     });
   }
-  return { members, errors, hasIdMeColumn, hasTenKhacColumn };
+  return { members, errors, hasIdMeColumn, hasTenKhacColumn, hasLoaiConColumn, hasLoaiVoColumn };
 }
 
 /** Parse the bundled CSV into members (used by the store to seed the app). */
@@ -164,7 +185,7 @@ function csvCell(value: string | number | boolean | null | undefined): string {
   return csvEscape(value as string | number);
 }
 
-/** Serialize members to the 24-column CSV (UTF-8 BOM for Excel). */
+/** Serialize members to the 26-column CSV (UTF-8 BOM for Excel). */
 export function serializeMembersCsv(members: Member[]): string {
   const header = CSV_COLUMNS.join(',');
   const rows = members.map((m) => {
