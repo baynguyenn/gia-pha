@@ -39,13 +39,29 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
   Admin đặt, ở các mốc 7, 3, 1 ngày trước và sáng ngày giỗ. Trưởng chi tự bật
   trong mục Tài khoản để nhận thư riêng chỉ gồm các ngày giỗ trong chi mình.
 - **Mộ phần**: nơi an táng, vị trí trên bản đồ (bấm **Lấy vị trí của tôi**
-  khi đứng ở mộ), ghi chú đường đi. Danh sách cả họ gom theo nghĩa trang để
-  đi tảo mộ, có nút mở Google Maps và chép gửi Zalo. Admin và trưởng chi (trong
-  chi mình) ghi; mọi người đã duyệt xem được.
-- **Lịch sử dòng họ** (nút **Lịch sử họ**): bài viết về nguồn gốc, quê gốc,
-  nhà thờ họ, các chi, lệ họ. Admin viết bằng chữ thường (dòng `#` là tiêu đề,
+  khi đứng ở mộ), ghi chú đường đi, tối đa 6 ảnh bia và cảnh quanh mộ. Danh
+  sách cả họ gom theo nghĩa trang để đi tảo mộ, có nút mở Google Maps và chép
+  gửi Zalo. Admin và trưởng chi (trong chi mình) ghi; mọi người đã duyệt xem
+  được.
+- **Lịch sử dòng họ** (nút **Lịch sử, tộc ước**): bài viết về nguồn gốc, quê
+  gốc, nhà thờ họ, các chi. Admin viết bằng chữ thường (dòng `#` là tiêu đề,
   dòng `-` là gạch đầu dòng), có sẵn dàn ý gợi ý; mỗi lần lưu giữ lại một bản,
   lấy lại được 30 bản gần nhất. Mọi người đã duyệt đọc được.
+- **Tộc ước** (cùng nút, thẻ thứ hai): lệ họ viết thành từng điều ("Điều 1.",
+  "Điều 2."… tự in đậm), kèm dòng "Thông qua tại buổi họp họ…". Có bản mẫu 10
+  điều (giỗ Tổ, quỹ họ, khuyến học, hiếu hỷ, hôn nhân trong họ…) để sửa theo
+  lệ họ mình. Admin viết, giữ 30 bản cũ; mọi người đọc.
+
+**Tin hiếu hỷ** (nút **Tin họ** trong nhóm "Dòng họ")
+
+- Tin buồn, tin cưới, thêm cháu, đỗ đạt, tin khác; gắn với người trên cây.
+  Admin và trưởng chi (tin về người trong chi) đăng là hiện ngay; Thành viên
+  gửi thì chờ duyệt (**Quản trị → Duyệt tin họ**). Số đỏ trên nút là tin mới
+  từ lần mở trước.
+- Tin buồn tự tính ngày giỗ âm lịch, lễ 49 ngày, 100 ngày, giỗ đầu, giỗ hết;
+  người trên cây vẫn ghi còn sống thì có nút **Ghi đã mất lên cây** mở sẵn form
+  sửa với ngày mất, ngày giỗ.
+- **Chép tin gửi Zalo**: tin soạn sẵn, có ngày âm lịch.
 
 **Sự kiện và ảnh của họ**
 
@@ -61,6 +77,11 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
   ảnh vào sự kiện có sẵn; ảnh chờ Admin hoặc trưởng chi duyệt (ở **Quản trị →
   Duyệt ảnh sự kiện**), trong lúc chờ chỉ người gửi thấy. Tài khoản dùng chung
   chỉ xem.
+- **Chuẩn bị** (sự kiện có ngày, chưa qua quá 7 ngày): mỗi nhà tự báo số người
+  lớn, trẻ em về dự; Admin, trưởng chi ghi hộ nhà không dùng điện thoại. App
+  cộng số người, tính số mâm (trẻ em nửa suất, 4 đến 12 người một mâm). Phân
+  công việc có sẵn 9 việc mẫu, tích khi xong; chép lời mời và bảng phân công
+  gửi Zalo.
 - Ảnh được thu nhỏ trước khi tải (cạnh dài 1600 px, kèm ảnh nhỏ 480 px để
   xem nhanh). Admin thấy dung lượng kho ảnh đã dùng trên khoảng 1 GB của gói
   miễn phí Supabase, có cảnh báo khi gần đầy.
@@ -103,7 +124,7 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
   này**), tải thành ảnh để in dán hoặc gửi Zalo.
 - **Sách gia phả khổ A4** (**In ấn → Xem và in sách**): quyển gia phả đọc như
   sách, cho cả họ hoặc một chi: trang bìa có câu đối, mục lục, lịch sử dòng họ,
-  phả ký từng đời (mỗi người một mục có số, ghi con thứ mấy của ai, vợ, con,
+  tộc ước, phả ký từng đời (mỗi người một mục có số, ghi con thứ mấy của ai, vợ, con,
   mộ), sơ đồ các chi thụt lề, lịch giỗ theo tháng âm, mộ phần, bảng vàng và
   trang ghi chép bổ sung. Bấm **In / Lưu PDF**: in máy in văn phòng hoặc lưu
   PDF gửi con cháu. Sách không có số điện thoại, địa chỉ.

@@ -71,8 +71,8 @@ const members: Member[] = [
 ];
 
 const graves = new Map<string, MemberGrave>([
-  ['to', { member_id: 'to', noi_an_tang: 'Nghĩa trang làng', vi_tri: '21.0, 105.8', ghi_chu: 'Hàng đầu', updated_by: '', updated_at: '' }],
-  ['vo_to', { member_id: 'vo_to', noi_an_tang: 'Nghĩa trang làng', vi_tri: '', ghi_chu: '', updated_by: '', updated_at: '' }],
+  ['to', { member_id: 'to', noi_an_tang: 'Nghĩa trang làng', vi_tri: '21.0, 105.8', ghi_chu: 'Hàng đầu', anh: [], updated_by: '', updated_at: '' }],
+  ['vo_to', { member_id: 'vo_to', noi_an_tang: 'Nghĩa trang làng', vi_tri: '', ghi_chu: '', anh: [], updated_by: '', updated_at: '' }],
 ]);
 
 const sach = dungSach(members, { rootId: null, graves });

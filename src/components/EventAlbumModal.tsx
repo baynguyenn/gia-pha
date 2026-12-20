@@ -45,6 +45,9 @@ import {
   type LoaiSuKien,
 } from '../utils/suKien';
 import { EventPhotoViewer, PeoplePicker, formatDay, thumbPath, useSignedUrls } from './EventPhotoViewer';
+import { EventPrepSection } from './EventPrepSection';
+import { eventPrepOpen } from '../utils/chuanBi';
+import { todayInVietnam } from '../utils/lunar';
 
 /** Màn mở đầu khi mở hộp: danh sách, ảnh chờ duyệt, hoặc ảnh có mặt một người. */
 export type AlbumStart =
@@ -71,7 +74,12 @@ interface Props {
   onOpenMember: (m: Member) => void;
   showToast: (message: string, tone?: 'success' | 'error' | 'info') => void;
   onClose: () => void;
+  /** Tên họ, cho lời mời chép gửi Zalo. */
+  tenHo?: string;
 }
+
+const isoDay = (d: Date): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 const BTN_MAIN =
   'min-h-11 px-4 py-2 rounded-xl bg-red-800 hover:bg-red-900 disabled:opacity-50 text-white text-base font-bold inline-flex items-center gap-1.5 cursor-pointer';
@@ -83,7 +91,7 @@ const BTN_LINE =
  * Tư liệu dòng họ (gia phả gốc, sắc phong, văn bia), ảnh chờ duyệt, ảnh có
  * mặt một người. Quyền: xem bảng ở mục 5.11 của supabase/schema.sql.
  */
-export function EventAlbumModal({ open, start, album, viewer, members, onOpenMember, showToast, onClose }: Props) {
+export function EventAlbumModal({ open, start, album, viewer, members, onOpenMember, showToast, onClose, tenHo = '' }: Props) {
   const titleId = useId();
   const [view, setView] = useState<View>({ kind: 'list' });
   const [tab, setTab] = useState<Tab>('su_kien');
@@ -276,6 +284,7 @@ export function EventAlbumModal({ open, start, album, viewer, members, onOpenMem
               onDeleted={() => setView({ kind: 'list' })}
               onOpenPhoto={(list, p) => openViewer(list, p)}
               showToast={showToast}
+              tenHo={tenHo}
             />
           ) : view.kind === 'form' ? (
             <EventForm
@@ -678,6 +687,7 @@ function EventView({
   onDeleted,
   onOpenPhoto,
   showToast,
+  tenHo,
 }: {
   event: FamilyEvent | null;
   photos: EventPhoto[];
@@ -692,6 +702,7 @@ function EventView({
   onDeleted: () => void;
   onOpenPhoto: (list: EventPhoto[], p: EventPhoto) => void;
   showToast: Props['showToast'];
+  tenHo: string;
 }) {
   const [caption, setCaption] = useState('');
   const [people, setPeople] = useState<string[]>([]);
@@ -790,6 +801,18 @@ function EventView({
           </div>
         )}
       </div>
+
+      {eventPrepOpen(event, isoDay(todayInVietnam())) && (
+        <EventPrepSection
+          event={event}
+          viewer={viewer}
+          members={members}
+          membersById={membersById}
+          tenHo={tenHo}
+          onSetMealSize={album.setMealSize}
+          showToast={showToast}
+        />
+      )}
 
       <section>
         <h3 className="font-extrabold text-stone-900 text-base mb-2">

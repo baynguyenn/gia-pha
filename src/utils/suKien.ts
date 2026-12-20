@@ -50,6 +50,8 @@ export interface FamilyEvent {
   tao_luc: string;
   sua_boi: string;
   sua_luc: string;
+  /** Số người một mâm khi tính cỗ (2–20, mặc định 6). */
+  nguoi_moi_mam: number;
 }
 
 export type TrangThaiAnh = 'da_duyet' | 'cho_duyet';
@@ -91,6 +93,8 @@ export function normalizeEvent(raw: unknown): FamilyEvent {
     tao_luc: str(r.tao_luc),
     sua_boi: str(r.sua_boi),
     sua_luc: str(r.sua_luc),
+    nguoi_moi_mam:
+      typeof r.nguoi_moi_mam === 'number' && r.nguoi_moi_mam >= 2 && r.nguoi_moi_mam <= 20 ? r.nguoi_moi_mam : 6,
   };
 }
 

@@ -104,6 +104,7 @@ const g = (member_id: string, noi_an_tang: string, vi_tri = '', ghi_chu = ''): M
   noi_an_tang,
   vi_tri,
   ghi_chu,
+  anh: [],
   updated_by: 'Admin',
   updated_at: '2026-12-17T00:00:00Z',
 });

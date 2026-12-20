@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase';
 import { MEDIA_BUCKET, compressImage, uploadErrorMessage } from '../utils/media';
+import { prepErrorMessage } from '../utils/chuanBi';
 import {
   ANH_LON_PX,
   ANH_NHO_PX,
@@ -48,6 +49,8 @@ export interface AlbumState {
   approvePhoto: (id: string) => Promise<void>;
   deletePhoto: (photo: EventPhoto) => Promise<void>;
   storageUsage: () => Promise<{ files: number; bytes: number }>;
+  /** Đổi số người một mâm (Admin, trưởng chi). */
+  setMealSize: (eventId: string, n: number) => Promise<void>;
 }
 
 // ===== Link xem ảnh (dùng chung cả app, nhớ 5 giờ) =====
@@ -80,7 +83,7 @@ export async function signEventPaths(paths: string[]): Promise<Map<string, strin
   return out;
 }
 
-async function putFile(path: string, blob: Blob): Promise<void> {
+export async function putFile(path: string, blob: Blob): Promise<void> {
   if (!supabase) throw new Error('Chưa nối máy chủ.');
   const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(path, blob, {
     contentType: 'image/jpeg',
@@ -91,7 +94,7 @@ async function putFile(path: string, blob: Blob): Promise<void> {
 }
 
 /** Xóa tệp trong kho, theo từng đợt 100 tệp. Trả về số tệp đã xóa. */
-async function removeFiles(paths: string[]): Promise<number> {
+export async function removeFiles(paths: string[]): Promise<number> {
   if (!supabase) return 0;
   const list = [...new Set(paths.filter(Boolean))];
   let removed = 0;
@@ -264,6 +267,14 @@ export function useFamilyEvents(enabled: boolean): AlbumState {
     return { files: Number(d.so_tep) || 0, bytes: Number(d.dung_luong) || 0 };
   }, []);
 
+  const setMealSize = useCallback(async (eventId: string, n: number) => {
+    if (!supabase) throw new Error('Chưa nối máy chủ.');
+    const { data, error } = await supabase.rpc('set_event_meal_size', { p_event_id: eventId, p_nguoi: n });
+    if (error) throw new Error(prepErrorMessage(error.message));
+    const saved = normalizeEvent(data);
+    setEvents((prev) => prev.map((e) => (e.id === saved.id ? saved : e)));
+  }, []);
+
   return {
     available,
     loading,
@@ -277,5 +288,6 @@ export function useFamilyEvents(enabled: boolean): AlbumState {
     approvePhoto,
     deletePhoto,
     storageUsage,
+    setMealSize,
   };
 }

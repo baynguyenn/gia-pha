@@ -14,6 +14,7 @@ import { qrFileName } from '../utils/qrImage';
 import { MemberHistorySection } from './ChangeHistory';
 import { MemberGraveSection } from './MemberGraveSection';
 import type { MemberGrave } from '../utils/moPhan';
+import type { GravePhotoResult } from '../lib/graves';
 import type { MemberChangesResult } from '../hooks/useGenealogyStore';
 
 interface Props {
@@ -76,6 +77,9 @@ interface Props {
   grave?: MemberGrave;
   graveAvailable?: boolean;
   onSaveGrave?: (memberId: string, noiAnTang: string, viTri: string, ghiChu: string) => Promise<void>;
+  /** Thêm, xóa ảnh mộ (máy chủ đã có cột ảnh mộ). */
+  onAddGravePhotos?: (memberId: string, files: File[]) => Promise<GravePhotoResult>;
+  onRemoveGravePhoto?: (memberId: string, path: string) => Promise<void>;
   /** Số ảnh sự kiện (đã duyệt) có gắn tên người này; bấm để xem. */
   eventPhotoCount?: number;
   onOpenEventPhotos?: (member: Member) => void;
@@ -124,6 +128,8 @@ export function MemberDetailDrawer({
   eventPhotoCount = 0,
   onOpenEventPhotos,
   onSaveGrave,
+  onAddGravePhotos,
+  onRemoveGravePhoto,
 }: Props) {
   const [avatarZoom, setAvatarZoom] = useState(false);
   const [assigningChildId, setAssigningChildId] = useState<string | null>(null);
@@ -972,6 +978,8 @@ export function MemberDetailDrawer({
               grave={grave}
               canEdit={Boolean(canDirectEdit) && !isSharedAccount}
               onSave={onSaveGrave}
+              onAddPhotos={onAddGravePhotos}
+              onRemovePhoto={onRemoveGravePhoto}
               showToast={showToast}
             />
           )}

@@ -14,6 +14,7 @@ import {
   Images,
   KeyRound,
   MapPin,
+  Megaphone,
   Printer,
   ScrollText,
   Search,
@@ -83,6 +84,9 @@ import { motherConfirmNote } from './utils/motherProposal';
 import { daysLeftLabel, upcomingAnniversaries } from './utils/lunar';
 import { ngayCungSapToi } from './utils/ngayCung';
 import { useGraves } from './lib/graves';
+import { useFamilyNews } from './lib/tinHo';
+import { TinHoModal } from './components/TinHoModal';
+import { latestShownIso, loadNewsSeen, newsToReview, saveNewsSeen, unseenNews } from './utils/tinHo';
 import { GraveListModal } from './components/GraveListModal';
 import { FamilyHistoryModal } from './components/FamilyHistoryModal';
 import { EventAlbumModal, type AlbumStart } from './components/EventAlbumModal';
@@ -196,6 +200,30 @@ export function App() {
     () => (album.available ? photosToReview(album.photos, albumViewer).length : 0),
     [album.available, album.photos, albumViewer],
   );
+  // Tin hiếu hỷ (bảng family_news). Số trên nút = tin mới từ lần mở trước +
+  // tin chờ mình duyệt. Mốc "đã xem" giữ trong máy (localStorage).
+  const news = useFamilyNews(store.isSupabaseConfigured && store.role !== 'guest');
+  const [tinHoOpen, setTinHoOpen] = useState(false);
+  const [newsSeen, setNewsSeen] = useState(loadNewsSeen);
+  const [newsSeenAtOpen, setNewsSeenAtOpen] = useState('');
+  const newsReviewCount = useMemo(
+    () => (news.available ? newsToReview(news.news, albumViewer).length : 0),
+    [news.available, news.news, albumViewer],
+  );
+  const newsUnseenCount = useMemo(
+    () => (news.available ? unseenNews(news.news, newsSeen, albumViewer.uid).length : 0),
+    [news.available, news.news, newsSeen, albumViewer.uid],
+  );
+  const openTinHo = () => {
+    setNewsSeenAtOpen(newsSeen);
+    const latest = latestShownIso(news.news, newsSeen);
+    if (latest !== newsSeen) {
+      setNewsSeen(latest);
+      saveNewsSeen(latest);
+    }
+    setTinHoOpen(true);
+    void news.reload();
+  };
   const [printModalOpen, setPrintModalOpen] = useState(false);
   // Sách gia phả A4: null = đóng, '' = cả họ, id = một chi.
   const [bookRootId, setBookRootId] = useState<string | null>(null);
@@ -239,6 +267,8 @@ export function App() {
     open: boolean;
     member: Member | null;
     isNew: boolean;
+    /** Điền sẵn ô nguồn (vd: "Theo tin buồn đăng trên trang ngày …"). */
+    source?: string;
   }>({
     open: false,
     member: null,
@@ -624,6 +654,16 @@ export function App() {
       hint: store.role === 'admin' ? 'Ảnh thành viên gửi vào album họ' : 'Ảnh người trong chi của bạn gửi',
       badge: albumReviewCount,
       onSelect: () => setAlbumStart({ kind: 'review' }),
+    });
+  }
+  if (news.available && (store.role === 'admin' || store.isTruongChi) && !store.isSharedAccount) {
+    adminMenuItems.push({
+      key: 'duyet-tin',
+      icon: Megaphone,
+      label: 'Duyệt tin họ',
+      hint: store.role === 'admin' ? 'Tin hiếu hỷ thành viên gửi' : 'Tin hiếu hỷ về người trong chi của bạn',
+      badge: newsReviewCount,
+      onSelect: openTinHo,
     });
   }
   if (store.canManageAccounts) {
@@ -1079,12 +1119,22 @@ export function App() {
             </ToolGroup>
 
             <ToolGroup label="Dòng họ">
-              {/* Lịch sử dòng họ (bảng family_history): Admin viết, mọi người đọc */}
+              {/* Tin hiếu hỷ (bảng family_news): ai đã duyệt cũng đọc; Thành viên gửi chờ duyệt */}
+              {store.isSupabaseConfigured && (
+                <ToolButton
+                  icon={Megaphone}
+                  label="Tin họ"
+                  badge={newsUnseenCount + newsReviewCount}
+                  onClick={openTinHo}
+                  title="Tin hiếu hỷ của họ: tin buồn, đám cưới, thêm cháu, đỗ đạt"
+                />
+              )}
+              {/* Lịch sử dòng họ và Tộc ước (bảng family_history, clan_rules): Admin viết, mọi người đọc */}
               <ToolButton
                 icon={ScrollText}
-                label="Lịch sử họ"
+                label="Lịch sử, tộc ước"
                 onClick={() => setHistoryOpen(true)}
-                title="Lịch sử dòng họ: nguồn gốc, quê gốc, nhà thờ họ, lệ họ"
+                title="Lịch sử dòng họ (nguồn gốc, quê gốc, nhà thờ họ) và Tộc ước (lệ họ từng điều)"
               />
               {/* Sự kiện & Album (bảng family_events, event_photos) */}
               {store.isSupabaseConfigured && (
@@ -1631,6 +1681,8 @@ export function App() {
         grave={selectedMember ? graves.graves.get(selectedMember.id) : undefined}
         graveAvailable={graves.available}
         onSaveGrave={graves.save}
+        onAddGravePhotos={graves.photosAvailable ? graves.addPhotos : undefined}
+        onRemoveGravePhoto={graves.photosAvailable ? graves.removePhoto : undefined}
         eventPhotoCount={
           selectedMember && album.available ? photosOfMember(album.photos, selectedMember.id).length : 0
         }
@@ -1825,6 +1877,41 @@ export function App() {
         }}
         showToast={store.showToast}
         onClose={() => setAlbumStart(null)}
+        tenHo={store.settings.ten_ho?.trim() || ''}
+      />
+
+      <TinHoModal
+        open={tinHoOpen}
+        news={news}
+        viewer={albumViewer}
+        members={store.members}
+        tenHo={store.settings.ten_ho?.trim() || ''}
+        seenBefore={newsSeenAtOpen}
+        canEditMember={store.canEditMember}
+        onOpenMember={(member) => {
+          setTinHoOpen(false);
+          jumpAndFocusMember(member, true);
+        }}
+        onRecordDeath={
+          store.canReviewRequests
+            ? (member, ngayMat, ngayGioAm, source) => {
+                setTinHoOpen(false);
+                setDirectEditState({
+                  open: true,
+                  member: {
+                    ...member,
+                    trang_thai: 'da_mat',
+                    ngay_mat: member.ngay_mat.trim() || ngayMat,
+                    ngay_gio_am: member.ngay_gio_am.trim() || ngayGioAm,
+                  },
+                  isNew: false,
+                  source,
+                });
+              }
+            : undefined
+        }
+        showToast={store.showToast}
+        onClose={() => setTinHoOpen(false)}
       />
 
       <CacCuModal
@@ -1921,6 +2008,7 @@ export function App() {
               store.adminUpdateMembers([updated], label, false, ctx)
             }
             onDelete={store.role === 'admin' ? store.adminDeleteMember : undefined}
+            initialSource={directEditState.source}
             onClose={() => setDirectEditState({ open: false, member: null, isNew: false })}
           />
         </>

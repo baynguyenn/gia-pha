@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { AppSettings, Member } from '../types/genealogy';
 import { PrintView } from './PrintView';
 import { fetchFamilyHistory } from '../lib/familyHistory';
+import { fetchClanRules } from '../lib/tocUoc';
 import { parseHistory, type HistoryBlock } from '../utils/lichSu';
+import { laChuong, tachDieu } from '../utils/tocUoc';
 import { dungSach, soMuc, type MucNguoi, type SachGiaPha, type ThamChieu } from '../utils/sachGiaPha';
 import { searchBranchRoots } from '../utils/printExport';
 import { titleCaseName } from '../utils/genealogyRules';
@@ -10,10 +12,11 @@ import { solarToLunar } from '../utils/lunar';
 import { canChiNam } from '../utils/vanKhan';
 import type { MemberGrave } from '../utils/moPhan';
 
-type PhanId = 'lichSu' | 'phaKy' | 'soDo' | 'lichGio' | 'moPhan' | 'bangVang' | 'ghiChep';
+type PhanId = 'lichSu' | 'tocUoc' | 'phaKy' | 'soDo' | 'lichGio' | 'moPhan' | 'bangVang' | 'ghiChep';
 
 const PHAN: { id: PhanId; ten: string; mo: boolean }[] = [
   { id: 'lichSu', ten: 'Lịch sử dòng họ', mo: true },
+  { id: 'tocUoc', ten: 'Tộc ước', mo: true },
   { id: 'phaKy', ten: 'Phả ký các đời', mo: true },
   { id: 'soDo', ten: 'Sơ đồ các chi', mo: true },
   { id: 'lichGio', ten: 'Lịch giỗ', mo: true },
@@ -56,6 +59,7 @@ export function SachGiaPhaView({
     () => Object.fromEntries(PHAN.map((p) => [p.id, p.mo])) as Record<PhanId, boolean>,
   );
   const [lichSu, setLichSu] = useState<HistoryBlock[]>([]);
+  const [tocUoc, setTocUoc] = useState<{ blocks: HistoryBlock[]; thongQua: string }>({ blocks: [], thongQua: '' });
 
   useEffect(() => {
     let cancelled = false;
@@ -65,6 +69,13 @@ export function SachGiaPhaView({
       })
       .catch(() => {
         if (!cancelled) setLichSu([]);
+      });
+    fetchClanRules()
+      .then((r) => {
+        if (!cancelled) setTocUoc({ blocks: parseHistory(r.noi_dung), thongQua: r.thong_qua });
+      })
+      .catch(() => {
+        /* máy chủ chưa có tộc ước: bỏ phần này */
       });
     return () => {
       cancelled = true;
@@ -77,6 +88,7 @@ export function SachGiaPhaView({
   // Các phần thật sự có nội dung (phần trống không in, không vào mục lục).
   const co: Record<PhanId, boolean> = {
     lichSu: bat.lichSu && lichSu.length > 0,
+    tocUoc: bat.tocUoc && tocUoc.blocks.length > 0,
     phaKy: bat.phaKy && sach.phaKy.length > 0,
     soDo: bat.soDo && sach.soDo.length > 1,
     lichGio: bat.lichGio && sach.lichGio.length > 0,
@@ -220,6 +232,48 @@ export function SachGiaPhaView({
                 </p>
               ),
             )}
+          </div>
+        </section>
+      )}
+
+      {co.tocUoc && (
+        <section className="trang-moi">
+          <TieuDePhan so={soPhan('tocUoc')} ten="Tộc ước" />
+          <div className="text-[12pt] leading-relaxed space-y-2.5">
+            {tocUoc.blocks.map((b, i) =>
+              b.kind === 'heading' ? (
+                <h3 key={i} className="text-[13pt] font-bold text-center mt-4 giu-lien">
+                  {b.text}
+                </h3>
+              ) : b.kind === 'list' ? (
+                <ul key={i} className="list-disc pl-7 space-y-1">
+                  {b.items.map((it, j) => (
+                    <li key={j}>{it}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p key={i} className="text-justify">
+                  {b.lines.map((line, j) => {
+                    const d = tachDieu(line);
+                    return (
+                      <span key={j}>
+                        {j > 0 && <br />}
+                        {d ? (
+                          <>
+                            <b>{d.dau}</b> {d.con}
+                          </>
+                        ) : laChuong(line) ? (
+                          <b>{line}</b>
+                        ) : (
+                          line
+                        )}
+                      </span>
+                    );
+                  })}
+                </p>
+              ),
+            )}
+            {tocUoc.thongQua && <p className="text-right italic mt-4">{tocUoc.thongQua}.</p>}
           </div>
         </section>
       )}

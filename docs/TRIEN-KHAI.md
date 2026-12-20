@@ -446,7 +446,18 @@ Thử trên https://nguyenvandaitoc.com:
     - **Báo cáo**: ghi một phiếu chi thử rồi hủy; tab Báo cáo thấy tồn đầu
       bằng số dư đầu đã đặt. Thành viên chưa thấy báo cáo cho tới khi Admin
       bấm "Công bố cho cả họ"; thử xong bấm "Thôi công bố".
-13. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
+13. **Tin họ, chuẩn bị giỗ Tổ, ảnh mộ, tộc ước** (database 20261222 trở lên):
+    - Thành viên đăng một tin thử; trưởng chi của người được nói tới thấy ở
+      **Quản trị → Duyệt tin họ**, bấm Duyệt; Thành viên khác thấy tin, nút
+      **Tin họ** có số đỏ. Xóa tin thử.
+    - Tạo sự kiện "THỬ" có ngày tuần sau: Thành viên bấm **Báo nhà tôi về dự**,
+      trưởng chi **Ghi hộ một nhà**, thấy tổng người và số mâm; **Thêm việc
+      mẫu**. Xóa sự kiện thử.
+    - Trưởng chi thêm một ảnh mộ cho một cụ trong chi (thấy ảnh hiện), rồi xóa
+      ảnh đó. Với cụ chi khác thì không có nút thêm ảnh.
+    - Admin mở **Lịch sử, tộc ước → Tộc ước → Chèn bản mẫu**, xem rồi Hủy (chỉ
+      lưu khi họ đã họp thông qua).
+14. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
     dụng Gmail, chuỗi kết nối database) không có trong repo, chat, hay ảnh chụp
     màn hình đã gửi người khác.
 

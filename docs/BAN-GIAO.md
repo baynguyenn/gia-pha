@@ -38,6 +38,10 @@ Danh sách dịch vụ và việc của từng dịch vụ:
 3. Tải bản sao lưu mới nhất trên GitHub (tab **Actions**, lần chạy "Sao lưu
    database hằng tuần" gần nhất, mục **Artifacts**) về Drive hoặc OneDrive.
 4. Xem tên miền, các gói trả tiền còn hạn không.
+5. Trước giỗ Tổ vài tuần: tạo sự kiện giỗ Tổ có ngày trong **Sự kiện & Album**,
+   bấm **Chép lời mời báo số người** gửi nhóm Zalo, **Thêm việc mẫu** rồi ghi
+   người phụ trách. Họp họ có sửa lệ họ thì cập nhật **Tộc ước** ngay sau buổi
+   họp (ghi dòng "Thông qua tại buổi họp họ ngày…").
 
 ## 3. Sao lưu tự động báo về app
 

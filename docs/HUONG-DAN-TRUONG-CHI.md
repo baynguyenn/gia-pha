@@ -14,7 +14,12 @@ và cả Admin để biết trưởng chi làm được gì.
 | Duyệt đề xuất của con cháu trong chi | có | không | mọi đề xuất |
 | Duyệt người xin vào chi mình | có (ở vai trò Thành viên) | không | mọi người, mọi vai trò |
 | Khóa tài khoản Thành viên trong chi | có | không | mọi tài khoản |
-| Ghi mộ phần (nơi an táng, vị trí bản đồ) | người trong chi | không (xem) | mọi người |
+| Ghi mộ phần (nơi an táng, vị trí bản đồ, ảnh mộ) | người trong chi | không (xem) | mọi người |
+| Đăng tin hiếu hỷ | hiện ngay (tin về người trong chi); người chi khác thì chờ duyệt | gửi, chờ duyệt | hiện ngay |
+| Duyệt tin hiếu hỷ | tin về người trong chi, hoặc do người trong chi gửi | không | mọi tin |
+| Báo số người về dự giỗ Tổ, họp họ | nhà mình, và ghi hộ nhà trong chi | nhà mình | mọi nhà |
+| Phân công việc, đổi số người một mâm | có | không (xem) | có |
+| Viết tộc ước | không (đọc) | không (đọc) | có |
 | Tạo sự kiện, tải ảnh sự kiện | có, hiện ngay | tải ảnh vào sự kiện có sẵn, chờ duyệt | có |
 | Duyệt ảnh sự kiện | ảnh do người trong chi gửi | không | mọi ảnh |
 | Ghi bài kể, ghi âm lời các cụ | người trong chi | không (nghe, đọc) | mọi người |
@@ -119,7 +124,7 @@ bấm xác nhận.
 
 ## 6b. Mộ phần
 
-Mở thẻ một người đã mất, kéo xuống mục **Mộ phần** → **Thêm mộ phần**:
+Mở thẻ một người đã mất, kéo xuống mục **Mộ phần** → **Ghi nơi an táng**:
 
 - **Nơi an táng**: ví dụ "Nghĩa trang thôn Đông, xã Yên Phú". Ghi cùng một
   cách cho các mộ cùng nghĩa trang để danh sách gom đúng nhóm.
@@ -128,6 +133,10 @@ Mở thẻ một người đã mất, kéo xuống mục **Mộ phần** → **T
   ngón tay trên chỗ mộ, chép tọa độ (hoặc đường dẫn **Chia sẻ**) dán vào ô.
   Ô này chỉ nhận tọa độ hoặc đường dẫn Google Maps.
 - **Ghi chú**: đường đi, hàng thứ mấy, hướng mộ, đã cải táng hay chưa.
+- **Ảnh mộ**: bấm **Thêm ảnh bia, ảnh mộ** (chọn được nhiều ảnh), tối đa 6 ảnh
+  mỗi mộ. Nên có một ảnh chụp rõ chữ trên bia và một ảnh cảnh quanh mộ (cây,
+  hàng mộ bên cạnh) để con cháu đi lần đầu dễ nhận ra. Bấm vào ảnh để xem to;
+  ảnh chụp sai thì bấm **Xóa ảnh**. Ảnh thêm được cả khi chưa ghi nơi an táng.
 
 Nút **Mộ phần** trên thanh đỏ mở danh sách cả họ, gom theo nghĩa trang, có
 nút **Bản đồ** cho từng mộ và **Chép danh sách** để gửi Zalo trước Thanh minh
@@ -185,6 +194,52 @@ Nút **Mừng thọ** (nhóm "Dòng họ" trên thanh đỏ) mở màn **Các c�
   thêm bài, ghi âm trực tiếp hoặc tải tệp ghi âm từ điện thoại lên. Bạn ghi
   được cho người trong chi mình; người chi khác thì nhờ trưởng chi đó hoặc
   Admin.
+
+## 6f. Tin hiếu hỷ
+
+Nút **Tin họ** (nhóm "Dòng họ") mở bảng tin của họ: tin buồn, tin cưới, thêm
+cháu, đỗ đạt. Số đỏ trên nút là tin mới từ lần mở trước, cộng tin đang chờ
+bạn duyệt.
+
+- **Đăng tin**: chọn loại tin, chọn người trên cây (gõ tên không cần dấu), app
+  điền sẵn tiêu đề. Ghi ngày, giờ, nơi tổ chức, nội dung. Tin về người trong
+  chi bạn (hoặc không gắn người) hiện ngay cho cả họ; tin về người chi khác thì
+  chờ trưởng chi đó hoặc Admin duyệt.
+- **Tin buồn**: ghi ngày mất, app tự tính ngày giỗ âm lịch, lễ 49 ngày, 100
+  ngày, giỗ đầu, giỗ hết (tính cả ngày mất là ngày thứ nhất; mỗi nơi tính một
+  khác, nên hỏi các cụ trước khi làm). Nếu trên cây vẫn ghi người đó còn sống,
+  bấm **Ghi đã mất lên cây**: form sửa mở sẵn tình trạng "Đã mất", ngày mất,
+  ngày giỗ và nguồn "Theo tin buồn…", bạn xem lại rồi bấm Lưu. Lịch giỗ của họ
+  sẽ tự nhắc từ năm sau.
+- **Chép tin gửi Zalo**: tin soạn sẵn (có ngày âm lịch) để dán vào nhóm Zalo.
+- **Duyệt tin**: con cháu gửi tin thì tin chờ duyệt, hiện ở **Quản trị → Duyệt
+  tin họ** và mục **Chờ duyệt** trong Tin họ. Mở tin, bấm **Duyệt, cho hiện**
+  hoặc **Từ chối, xóa**. Duyệt xong mọi người mới thấy.
+
+## 6g. Chuẩn bị giỗ Tổ, họp họ
+
+Mở **Sự kiện & Album**, tạo sự kiện có ngày (ví dụ "Giỗ Tổ năm Đinh Mùi").
+Sự kiện chưa qua quá 7 ngày có thêm khung **Chuẩn bị** (album Tư liệu thì không):
+
+- **Báo nhà tôi về dự**: mỗi tài khoản báo số người lớn, trẻ em của nhà mình,
+  sửa lại hay báo **Không về được nữa** lúc nào cũng được.
+- **Ghi hộ một nhà**: nhà không dùng điện thoại thì bạn ghi hộ (tên nhà, số
+  người, chọn chủ nhà trên cây nếu có). Bạn sửa, xóa được dòng mình ghi và
+  dòng của nhà trong chi.
+- App cộng số nhà, số người và tính **số mâm** (trẻ em tính nửa suất, chọn 4
+  đến 12 người một mâm, mặc định 6). Nên đặt thêm 1–2 mâm dự phòng.
+- **Phân công việc**: bấm **Thêm việc mẫu** để có sẵn 9 việc (quét dọn nhà
+  thờ, sắm lễ, làm cỗ, chủ tế, đón khách, thu quỹ, bàn ghế, chụp ảnh, dọn
+  dẹp), rồi bấm bút chì ghi người phụ trách. Xong việc nào thì tích ô việc đó.
+- **Chép lời mời báo số người** gửi nhóm Zalo trước ngày lễ vài tuần;
+  **Chép bảng phân công** gửi cho các chi.
+
+## 6h. Tộc ước
+
+Nút **Lịch sử, tộc ước** → thẻ **Tộc ước**: lệ họ viết thành từng điều, có
+dòng "Thông qua tại buổi họp họ…". Chỉ Admin viết, sửa (mỗi lần lưu giữ lại
+bản cũ); mọi người đọc. Tộc ước cũng in trong **Sách gia phả**. Con cháu hỏi
+lệ họ (đóng góp, khuyến học, hôn nhân trong họ…) thì chỉ vào đây.
 
 ## 7. Thu tiền giỗ họ (Quỹ họ)
 

@@ -347,6 +347,9 @@ create table if not exists public.member_graves (
   updated_by text not null default '',
   updated_at timestamptz not null default now()
 );
+-- anh: ảnh chụp mộ (đường dẫn trong kho: <mã người>/mo-<tên tệp>), tối đa 6
+-- ảnh, để đi tảo mộ nhận đúng mộ. Ghi qua set_grave_photos().
+alter table public.member_graves add column if not exists anh text[] not null default '{}';
 
 -- 1.13 client_errors: lỗi giao diện trên máy người dùng, để Admin biết mà
 -- sửa (người lớn tuổi ít khi báo lỗi). Ghi qua hàm log_client_error (có
@@ -398,6 +401,10 @@ create table if not exists public.family_events (
   sua_luc timestamptz not null default now()
 );
 create index if not exists family_events_nam_idx on public.family_events (nam desc, ngay desc);
+-- Số người một mâm cỗ (phần Chuẩn bị của sự kiện sắp tới); đặt qua
+-- set_event_meal_size().
+alter table public.family_events add column if not exists nguoi_moi_mam smallint not null default 6
+  check (nguoi_moi_mam between 2 and 20);
 
 -- 1.16 event_photos: ảnh trong một sự kiện hoặc album tư liệu. url, url_nho:
 -- đường dẫn trong kho gia-pha-media (su-kien/<mã sự kiện>/<tên tệp>); url_nho
@@ -440,6 +447,83 @@ create table if not exists public.backup_log (
   luc timestamptz not null default now()
 );
 create index if not exists backup_log_loai_idx on public.backup_log (loai, luc desc);
+
+-- 1.18 family_news: tin hiếu hỷ của họ. loai 'hieu' (tin buồn), 'sinh' (sinh
+-- con), 'cuoi' (cưới hỏi), 'do_dat' (đỗ đạt, khen thưởng), 'khac'.
+-- member_id: người được nói tới (người mất, bố hoặc mẹ của cháu mới sinh,
+-- người cưới, người đỗ đạt), '' nếu không gắn. ngay: ngày mất, ngày sinh,
+-- ngày cưới… thoi_gian, dia_diem: giờ và nơi lễ (tang lễ, lễ cưới).
+-- trang_thai 'cho_duyet': Thành viên gửi, chờ Admin hoặc trưởng chi duyệt.
+-- Mọi người đã duyệt đọc tin đã duyệt; ghi qua save_family_news(),
+-- approve_family_news(), delete_family_news().
+create table if not exists public.family_news (
+  id uuid primary key default gen_random_uuid(),
+  loai text not null check (loai in ('hieu', 'sinh', 'cuoi', 'do_dat', 'khac')),
+  tieu_de text not null default '',
+  noi_dung text not null default '',
+  member_id text not null default '',
+  ngay date,
+  thoi_gian text not null default '',
+  dia_diem text not null default '',
+  trang_thai text not null default 'da_duyet' check (trang_thai in ('da_duyet', 'cho_duyet')),
+  dang_boi text not null default '',
+  dang_boi_uid uuid,
+  dang_boi_member text not null default '',
+  dang_luc timestamptz not null default now(),
+  sua_luc timestamptz not null default now(),
+  duyet_boi text not null default '',
+  duyet_luc timestamptz
+);
+create index if not exists family_news_dang_luc_idx on public.family_news (dang_luc desc);
+
+-- 1.19 event_rsvp: các nhà báo số người về dự một sự kiện (giỗ Tổ, họp
+-- họ…). user_id: tài khoản tự báo (mỗi tài khoản một dòng mỗi sự kiện);
+-- null khi Admin hoặc trưởng chi ghi hộ nhà không dùng app. member_id: người
+-- trên cây đại diện nhà đó (để biết chi). Ghi qua rsvp_family_event(),
+-- save_event_rsvp(), delete_event_rsvp().
+create table if not exists public.event_rsvp (
+  id uuid primary key default gen_random_uuid(),
+  event_id uuid not null references public.family_events (id) on delete cascade,
+  user_id uuid,
+  ten text not null default '',
+  member_id text not null default '',
+  nguoi_lon integer not null default 0 check (nguoi_lon between 0 and 500),
+  tre_em integer not null default 0 check (tre_em between 0 and 500),
+  ghi_chu text not null default '',
+  ghi_boi text not null default '',
+  ghi_boi_uid uuid,
+  luc timestamptz not null default now()
+);
+create unique index if not exists event_rsvp_user_idx on public.event_rsvp (event_id, user_id)
+  where user_id is not null;
+create index if not exists event_rsvp_event_idx on public.event_rsvp (event_id);
+
+-- 1.20 event_tasks: phân công việc cho một sự kiện (ai lo cỗ, ai đọc văn
+-- tế…). Admin, trưởng chi ghi qua save_event_task(), delete_event_task().
+create table if not exists public.event_tasks (
+  id uuid primary key default gen_random_uuid(),
+  event_id uuid not null references public.family_events (id) on delete cascade,
+  thu_tu integer not null default 0,
+  viec text not null default '',
+  phu_trach text not null default '',
+  ghi_chu text not null default '',
+  xong boolean not null default false,
+  sua_boi text not null default '',
+  sua_luc timestamptz not null default now()
+);
+create index if not exists event_tasks_event_idx on public.event_tasks (event_id, thu_tu);
+
+-- 1.21 clan_rules: Tộc ước (lệ họ thành văn: từng điều, ngày thông qua ở
+-- buổi họp họ). Giống family_history: mỗi lần lưu thêm một dòng, dòng mới
+-- nhất là bản đang dùng, giữ 30 bản. Không cấp quyền bảng: đọc, ghi qua
+-- clan_rules(), clan_rules_versions(), save_clan_rules().
+create table if not exists public.clan_rules (
+  id bigint generated always as identity primary key,
+  noi_dung text not null default '',
+  thong_qua text not null default '',
+  luu_boi text not null default '',
+  luu_luc timestamptz not null default now()
+);
 
 -- ---------------------------------------------------------------------
 -- 2. HÀM VAI TRÒ VÀ PHẠM VI CHI
@@ -2194,7 +2278,7 @@ end;
 $$;
 
 -- 5.8 save_member_grave: lưu mộ phần của một người (Admin; trưởng chi với
--- người trong chi). Ba ô đều trống thì xóa dòng. Mỗi ô đổi ghi một dòng
+-- người trong chi). Ba ô đều trống (và không còn ảnh mộ) thì xóa dòng. Mỗi ô đổi ghi một dòng
 -- nhật ký sửa (field mo_noi_an_tang / mo_vi_tri / mo_ghi_chu).
 -- Vị trí chỉ nhận tọa độ hoặc đường dẫn Google Maps: mọi người trong họ sẽ
 -- bấm vào đường dẫn này, nên không nhận địa chỉ trang lạ.
@@ -2247,7 +2331,7 @@ begin
     v_old.ghi_chu := '';
   end if;
 
-  if v_noi = '' and v_vi_tri = '' and v_ghi = '' then
+  if v_noi = '' and v_vi_tri = '' and v_ghi = '' and cardinality(coalesce(v_old.anh, '{}'::text[])) = 0 then
     delete from public.member_graves g where g.member_id = p_member_id;
     v_out := null;
   else
@@ -2823,12 +2907,574 @@ begin
 end;
 $$;
 
+-- 5.13 Tin hiếu hỷ (bảng family_news).
+-- Quyền:
+--   đăng tin   : Admin; trưởng chi (tin về người trong chi hoặc không gắn
+--                người thì hiện ngay, người chi khác thì chờ duyệt); Thành
+--                viên (chờ duyệt, tối đa 20 tin đang chờ); tài khoản dùng
+--                chung không đăng.
+--   duyệt tin  : Admin; trưởng chi khi người được nói tới hoặc người gửi
+--                thuộc chi mình.
+--   sửa, xóa   : Admin; người duyệt được (như trên); người đăng (Thành viên
+--                chỉ khi tin còn chờ duyệt).
+create or replace function public.news_types() returns text[]
+language sql immutable as $$
+  select array['hieu', 'sinh', 'cuoi', 'do_dat', 'khac']
+$$;
+
+create or replace function public.can_review_news(p_member_id text, p_sender_member text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_role text := public.my_role();
+begin
+  if v_role = 'admin' then
+    return true;
+  end if;
+  return v_role = 'truong_chi'
+     and ((coalesce(p_member_id, '') <> '' and public.in_my_branch(p_member_id))
+          or (coalesce(p_sender_member, '') <> '' and public.in_my_branch(p_sender_member)));
+end;
+$$;
+
+create or replace function public.can_manage_news(p_id uuid) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_role text := public.my_role();
+  v_row public.family_news%rowtype;
+begin
+  if v_role = '' or public.is_shared_account() then
+    return false;
+  end if;
+  select * into v_row from public.family_news n where n.id = p_id;
+  if not found then
+    return false;
+  end if;
+  if v_role = 'admin' then
+    return true;
+  end if;
+  if v_row.dang_boi_uid = auth.uid()
+     and (v_role = 'truong_chi' or v_row.trang_thai = 'cho_duyet') then
+    return true;
+  end if;
+  return public.can_review_news(v_row.member_id, v_row.dang_boi_member);
+end;
+$$;
+
+-- Đăng (p_id null) hoặc sửa một tin. Trả về dòng đã lưu.
+create or replace function public.save_family_news(
+  p_id uuid, p_loai text, p_tieu_de text, p_noi_dung text, p_member_id text,
+  p_ngay date, p_thoi_gian text, p_dia_diem text)
+returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_role text := public.my_role();
+  v_loai text := coalesce(p_loai, '');
+  v_tieu_de text := trim(coalesce(p_tieu_de, ''));
+  v_noi_dung text := regexp_replace(replace(coalesce(p_noi_dung, ''), E'\r\n', E'\n'), '\s+$', '');
+  v_member text := trim(coalesce(p_member_id, ''));
+  v_thoi_gian text := trim(coalesce(p_thoi_gian, ''));
+  v_dia_diem text := trim(coalesce(p_dia_diem, ''));
+  v_name text;
+  v_direct boolean;
+  v_old public.family_news%rowtype;
+  v_row public.family_news%rowtype;
+begin
+  if v_role not in ('admin', 'truong_chi', 'member') then
+    raise exception 'Chua dang nhap';
+  end if;
+  if public.is_shared_account() then
+    raise exception 'Tai khoan dung chung khong dang tin duoc';
+  end if;
+  if not (v_loai = any (public.news_types())) then
+    raise exception 'Loai tin khong hop le';
+  end if;
+  if v_tieu_de = '' then
+    raise exception 'Phai co tieu de tin';
+  end if;
+  if char_length(v_tieu_de) > 200 then
+    raise exception 'Tieu de dai qua 200 ky tu';
+  end if;
+  if char_length(v_noi_dung) > 3000 then
+    raise exception 'Noi dung tin dai qua 3000 ky tu';
+  end if;
+  if char_length(v_thoi_gian) > 300 or char_length(v_dia_diem) > 300 then
+    raise exception 'Thoi gian, dia diem dai qua 300 ky tu';
+  end if;
+  if v_member <> '' and not exists (select 1 from public.members m where m.id = v_member) then
+    raise exception 'Khong co nguoi nay tren cay';
+  end if;
+  if p_ngay is not null
+     and (p_ngay < date '1900-01-01' or p_ngay > (now() + interval '1 year')::date) then
+    raise exception 'Ngay cua tin khong hop le';
+  end if;
+  v_name := coalesce(nullif(public.my_display_name(), ''),
+                     case v_role when 'admin' then 'Admin'
+                                 when 'truong_chi' then 'Trưởng chi'
+                                 else 'Thành viên' end);
+  v_direct := v_role = 'admin'
+           or (v_role = 'truong_chi' and (v_member = '' or public.in_my_branch(v_member)));
+
+  if p_id is null then
+    if not v_direct
+       and (select count(*) from public.family_news n
+             where n.dang_boi_uid = auth.uid() and n.trang_thai = 'cho_duyet') >= 20 then
+      raise exception 'Ban da gui 20 tin dang cho duyet, hay doi duyet bot roi gui tiep';
+    end if;
+    insert into public.family_news as n
+      (loai, tieu_de, noi_dung, member_id, ngay, thoi_gian, dia_diem, trang_thai,
+       dang_boi, dang_boi_uid, dang_boi_member, duyet_boi, duyet_luc)
+    values (v_loai, v_tieu_de, v_noi_dung, v_member, p_ngay, v_thoi_gian, v_dia_diem,
+            case when v_direct then 'da_duyet' else 'cho_duyet' end,
+            v_name, auth.uid(), public.my_member_id(),
+            case when v_direct then v_name else '' end,
+            case when v_direct then now() end)
+    returning * into v_row;
+  else
+    if not public.can_manage_news(p_id) then
+      raise exception 'Ban khong duoc sua tin nay';
+    end if;
+    select * into v_old from public.family_news n where n.id = p_id for update;
+    -- Trưởng chi không chuyển tin đã hiện sang nói về người chi khác.
+    if v_role = 'truong_chi' and v_member <> '' and not public.in_my_branch(v_member)
+       and not (v_old.trang_thai = 'cho_duyet' and v_old.dang_boi_uid = auth.uid()) then
+      raise exception 'Nguoi nay khong thuoc chi cua ban';
+    end if;
+    update public.family_news n
+       set loai = v_loai, tieu_de = v_tieu_de, noi_dung = v_noi_dung, member_id = v_member,
+           ngay = p_ngay, thoi_gian = v_thoi_gian, dia_diem = v_dia_diem, sua_luc = now()
+     where n.id = p_id
+    returning * into v_row;
+  end if;
+  return to_jsonb(v_row);
+end;
+$$;
+
+create or replace function public.approve_family_news(p_id uuid) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_row public.family_news%rowtype;
+begin
+  if public.is_shared_account() then
+    raise exception 'Tai khoan dung chung khong duyet tin';
+  end if;
+  select * into v_row from public.family_news n where n.id = p_id for update;
+  if not found then
+    raise exception 'Khong co tin nay';
+  end if;
+  if v_row.trang_thai <> 'cho_duyet' then
+    raise exception 'Tin nay da duoc duyet';
+  end if;
+  if not public.can_review_news(v_row.member_id, v_row.dang_boi_member) then
+    raise exception 'Ban khong duoc duyet tin nay';
+  end if;
+  update public.family_news n
+     set trang_thai = 'da_duyet',
+         duyet_boi = coalesce(nullif(public.my_display_name(), ''),
+                              case public.my_role() when 'admin' then 'Admin' else 'Trưởng chi' end),
+         duyet_luc = now()
+   where n.id = p_id
+  returning * into v_row;
+  return to_jsonb(v_row);
+end;
+$$;
+
+create or replace function public.delete_family_news(p_id uuid) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.can_manage_news(p_id) then
+    raise exception 'Ban khong duoc xoa tin nay';
+  end if;
+  delete from public.family_news n where n.id = p_id;
+end;
+$$;
+
+-- 5.14 Chuẩn bị sự kiện (bảng event_rsvp, event_tasks; cột
+-- family_events.nguoi_moi_mam). Mọi sự kiện trừ album tư liệu.
+--   tự báo số người : mọi tài khoản đã duyệt trừ tài khoản dùng chung.
+--   ghi hộ, sửa, xóa: Admin; trưởng chi với dòng mình ghi, hoặc nhà thuộc
+--                     chi mình. Người tự báo sửa, xóa dòng của mình.
+--   phân công việc  : Admin, trưởng chi.
+create or replace function public.event_accepts_prep(p_event_id uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.family_events e
+                  where e.id = p_event_id and e.loai <> 'tu_lieu')
+$$;
+
+create or replace function public.can_manage_rsvp(p_id uuid) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_role text := public.my_role();
+  v_row public.event_rsvp%rowtype;
+begin
+  if v_role = '' or public.is_shared_account() then
+    return false;
+  end if;
+  select * into v_row from public.event_rsvp r where r.id = p_id;
+  if not found then
+    return false;
+  end if;
+  if v_role = 'admin' or v_row.user_id = auth.uid() then
+    return true;
+  end if;
+  return v_role = 'truong_chi'
+     and (v_row.ghi_boi_uid = auth.uid()
+          or (v_row.member_id <> '' and public.in_my_branch(v_row.member_id)));
+end;
+$$;
+
+-- Tự báo nhà mình về dự. Người lớn và trẻ em đều 0 là báo không về (xóa dòng).
+create or replace function public.rsvp_family_event(
+  p_event_id uuid, p_ten text, p_nguoi_lon integer, p_tre_em integer, p_ghi_chu text)
+returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_role text := public.my_role();
+  v_ten text := trim(coalesce(p_ten, ''));
+  v_ghi text := trim(coalesce(p_ghi_chu, ''));
+  v_lon integer := coalesce(p_nguoi_lon, 0);
+  v_tre integer := coalesce(p_tre_em, 0);
+  v_name text;
+  v_row public.event_rsvp%rowtype;
+begin
+  if v_role not in ('admin', 'truong_chi', 'member') then
+    raise exception 'Chua dang nhap';
+  end if;
+  if public.is_shared_account() then
+    raise exception 'Tai khoan dung chung khong bao so nguoi duoc, nho truong chi ghi ho';
+  end if;
+  if not public.event_accepts_prep(p_event_id) then
+    raise exception 'Su kien nay khong nhan bao so nguoi';
+  end if;
+  if v_lon < 0 or v_lon > 500 or v_tre < 0 or v_tre > 500 then
+    raise exception 'So nguoi khong hop le';
+  end if;
+  if char_length(v_ten) > 120 or char_length(v_ghi) > 300 then
+    raise exception 'Ten hoac ghi chu dai qua';
+  end if;
+  v_name := coalesce(nullif(public.my_display_name(), ''), 'Thành viên');
+  if v_ten = '' then
+    v_ten := v_name;
+  end if;
+  if v_lon = 0 and v_tre = 0 then
+    delete from public.event_rsvp r where r.event_id = p_event_id and r.user_id = auth.uid();
+    return null;
+  end if;
+  insert into public.event_rsvp as r
+    (event_id, user_id, ten, member_id, nguoi_lon, tre_em, ghi_chu, ghi_boi, ghi_boi_uid)
+  values (p_event_id, auth.uid(), v_ten, public.my_member_id(), v_lon, v_tre, v_ghi, v_name, auth.uid())
+  on conflict (event_id, user_id) where user_id is not null do update
+    set ten = excluded.ten, member_id = excluded.member_id,
+        nguoi_lon = excluded.nguoi_lon, tre_em = excluded.tre_em, ghi_chu = excluded.ghi_chu,
+        ghi_boi = excluded.ghi_boi, ghi_boi_uid = excluded.ghi_boi_uid, luc = now()
+  returning * into v_row;
+  return to_jsonb(v_row);
+end;
+$$;
+
+-- Admin, trưởng chi ghi hộ (p_id null) hoặc sửa một dòng báo số người.
+create or replace function public.save_event_rsvp(
+  p_id uuid, p_event_id uuid, p_ten text, p_member_id text,
+  p_nguoi_lon integer, p_tre_em integer, p_ghi_chu text)
+returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_role text := public.my_role();
+  v_ten text := trim(coalesce(p_ten, ''));
+  v_member text := trim(coalesce(p_member_id, ''));
+  v_ghi text := trim(coalesce(p_ghi_chu, ''));
+  v_lon integer := coalesce(p_nguoi_lon, 0);
+  v_tre integer := coalesce(p_tre_em, 0);
+  v_name text;
+  v_row public.event_rsvp%rowtype;
+begin
+  if p_id is null then
+    if v_role not in ('admin', 'truong_chi') or public.is_shared_account() then
+      raise exception 'Chi Admin hoac truong chi ghi ho so nguoi';
+    end if;
+    if not public.event_accepts_prep(p_event_id) then
+      raise exception 'Su kien nay khong nhan bao so nguoi';
+    end if;
+  elsif not public.can_manage_rsvp(p_id) then
+    raise exception 'Ban khong duoc sua dong nay';
+  end if;
+  if v_ten = '' then
+    raise exception 'Phai ghi ten nha bao so nguoi';
+  end if;
+  if char_length(v_ten) > 120 or char_length(v_ghi) > 300 then
+    raise exception 'Ten hoac ghi chu dai qua';
+  end if;
+  if v_lon < 0 or v_lon > 500 or v_tre < 0 or v_tre > 500 or v_lon + v_tre = 0 then
+    raise exception 'So nguoi khong hop le';
+  end if;
+  if v_member <> '' and not exists (select 1 from public.members m where m.id = v_member) then
+    raise exception 'Khong co nguoi nay tren cay';
+  end if;
+  if v_role = 'truong_chi' and v_member <> '' and not public.in_my_branch(v_member) then
+    raise exception 'Nguoi nay khong thuoc chi cua ban';
+  end if;
+  v_name := coalesce(nullif(public.my_display_name(), ''),
+                     case v_role when 'admin' then 'Admin' when 'truong_chi' then 'Trưởng chi' else 'Thành viên' end);
+  if p_id is null then
+    if (select count(*) from public.event_rsvp r where r.event_id = p_event_id) >= 1000 then
+      raise exception 'Su kien da co 1000 dong bao so nguoi';
+    end if;
+    insert into public.event_rsvp as r
+      (event_id, user_id, ten, member_id, nguoi_lon, tre_em, ghi_chu, ghi_boi, ghi_boi_uid)
+    values (p_event_id, null, v_ten, v_member, v_lon, v_tre, v_ghi, v_name, auth.uid())
+    returning * into v_row;
+  else
+    update public.event_rsvp r
+       set ten = v_ten,
+           member_id = case when r.user_id is null then v_member else r.member_id end,
+           nguoi_lon = v_lon, tre_em = v_tre, ghi_chu = v_ghi,
+           ghi_boi = v_name, ghi_boi_uid = case when r.user_id is null then auth.uid() else r.ghi_boi_uid end,
+           luc = now()
+     where r.id = p_id
+    returning * into v_row;
+  end if;
+  return to_jsonb(v_row);
+end;
+$$;
+
+create or replace function public.delete_event_rsvp(p_id uuid) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if not public.can_manage_rsvp(p_id) then
+    raise exception 'Ban khong duoc xoa dong nay';
+  end if;
+  delete from public.event_rsvp r where r.id = p_id;
+end;
+$$;
+
+-- Thêm (p_id null) hoặc sửa một việc cần làm. Tối đa 100 việc mỗi sự kiện.
+create or replace function public.save_event_task(
+  p_id uuid, p_event_id uuid, p_viec text, p_phu_trach text, p_ghi_chu text, p_xong boolean)
+returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_role text := public.my_role();
+  v_viec text := trim(coalesce(p_viec, ''));
+  v_phu_trach text := trim(coalesce(p_phu_trach, ''));
+  v_ghi text := trim(coalesce(p_ghi_chu, ''));
+  v_name text;
+  v_row public.event_tasks%rowtype;
+begin
+  if v_role not in ('admin', 'truong_chi') or public.is_shared_account() then
+    raise exception 'Chi Admin hoac truong chi duoc phan cong viec';
+  end if;
+  if v_viec = '' then
+    raise exception 'Phai ghi ten viec';
+  end if;
+  if char_length(v_viec) > 200 or char_length(v_phu_trach) > 200 or char_length(v_ghi) > 500 then
+    raise exception 'Ten viec, nguoi phu trach hoac ghi chu dai qua';
+  end if;
+  v_name := coalesce(nullif(public.my_display_name(), ''),
+                     case v_role when 'admin' then 'Admin' else 'Trưởng chi' end);
+  if p_id is null then
+    if not public.event_accepts_prep(p_event_id) then
+      raise exception 'Su kien nay khong nhan phan cong';
+    end if;
+    if (select count(*) from public.event_tasks t where t.event_id = p_event_id) >= 100 then
+      raise exception 'Moi su kien toi da 100 viec';
+    end if;
+    insert into public.event_tasks as t (event_id, thu_tu, viec, phu_trach, ghi_chu, xong, sua_boi)
+    values (p_event_id,
+            coalesce((select max(t2.thu_tu) from public.event_tasks t2 where t2.event_id = p_event_id), 0) + 1,
+            v_viec, v_phu_trach, v_ghi, coalesce(p_xong, false), v_name)
+    returning * into v_row;
+  else
+    update public.event_tasks t
+       set viec = v_viec, phu_trach = v_phu_trach, ghi_chu = v_ghi,
+           xong = coalesce(p_xong, false), sua_boi = v_name, sua_luc = now()
+     where t.id = p_id
+    returning * into v_row;
+    if not found then
+      raise exception 'Khong co viec nay';
+    end if;
+  end if;
+  return to_jsonb(v_row);
+end;
+$$;
+
+create or replace function public.delete_event_task(p_id uuid) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if public.my_role() not in ('admin', 'truong_chi') or public.is_shared_account() then
+    raise exception 'Chi Admin hoac truong chi duoc phan cong viec';
+  end if;
+  delete from public.event_tasks t where t.id = p_id;
+end;
+$$;
+
+create or replace function public.set_event_meal_size(p_event_id uuid, p_nguoi integer) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_row public.family_events%rowtype;
+begin
+  if public.my_role() not in ('admin', 'truong_chi') or public.is_shared_account() then
+    raise exception 'Chi Admin hoac truong chi doi so nguoi mot mam';
+  end if;
+  if p_nguoi is null or p_nguoi < 2 or p_nguoi > 20 then
+    raise exception 'So nguoi mot mam phai tu 2 den 20';
+  end if;
+  update public.family_events e set nguoi_moi_mam = p_nguoi
+   where e.id = p_event_id and e.loai <> 'tu_lieu'
+  returning * into v_row;
+  if not found then
+    raise exception 'Khong co su kien nay';
+  end if;
+  return to_jsonb(v_row);
+end;
+$$;
+
+-- 5.15 Ảnh mộ phần (cột member_graves.anh). Admin; trưởng chi với người trong
+-- chi. Tệp tải lên kho trước (<mã người>/mo-<tên tệp>), rồi gọi hàm này với
+-- cả danh sách ảnh muốn giữ (tối đa 6). Ảnh mới phải có trong kho; ảnh bỏ ra
+-- thì máy người sửa xóa tệp SAU khi hàm chạy xong.
+create or replace function public.set_grave_photos(p_member_id text, p_anh text[]) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_role text := public.my_role();
+  v_id text := coalesce(p_member_id, '');
+  v_prefix text := coalesce(p_member_id, '') || '/mo-';
+  v_anh text[];
+  v_old text[];
+  v_exists boolean;
+  v_name text;
+  v_out jsonb;
+begin
+  if v_role not in ('admin', 'truong_chi') then
+    raise exception 'Chi Admin hoac truong chi duoc sua anh mo';
+  end if;
+  if not exists (select 1 from public.members where id = v_id) then
+    raise exception 'Khong co nguoi nay';
+  end if;
+  if v_role = 'truong_chi' and not public.in_my_branch(v_id) then
+    raise exception 'Nguoi nay khong thuoc chi cua ban';
+  end if;
+  select coalesce(array_agg(x.p order by x.pos), '{}'::text[]) into v_anh
+    from (select t.p, min(t.pos) as pos
+            from unnest(coalesce(p_anh, '{}'::text[])) with ordinality as t(p, pos)
+           where coalesce(t.p, '') <> ''
+           group by t.p) x;
+  if cardinality(v_anh) > 6 then
+    raise exception 'Moi mo toi da 6 anh';
+  end if;
+  select exists (select 1 from public.member_graves g where g.member_id = v_id) into v_exists;
+  select g.anh into v_old from public.member_graves g where g.member_id = v_id;
+  v_old := coalesce(v_old, '{}'::text[]);
+  if exists (select 1 from unnest(v_anh) a
+              where left(a, length(v_prefix)) <> v_prefix
+                 or substr(a, length(v_prefix) + 1) !~ '^[A-Za-z0-9._-]+$'
+                 or (not (a = any (v_old))
+                     and not exists (select 1 from storage.objects o
+                                      where o.bucket_id = 'gia-pha-media' and o.name = a))) then
+    raise exception 'Anh mo phai la file da tai len kho anh cua nguoi nay';
+  end if;
+  v_name := coalesce(nullif(public.my_display_name(), ''),
+                     case v_role when 'admin' then 'Admin' else 'Trưởng chi' end);
+  if not v_exists then
+    if cardinality(v_anh) = 0 then
+      return null;
+    end if;
+    insert into public.member_graves as g (member_id, anh, updated_by, updated_at)
+    values (v_id, v_anh, v_name, now())
+    returning to_jsonb(g) into v_out;
+  else
+    update public.member_graves g
+       set anh = v_anh, updated_by = v_name, updated_at = now()
+     where g.member_id = v_id
+    returning to_jsonb(g) into v_out;
+    if cardinality(v_anh) = 0 and v_out ->> 'noi_an_tang' = '' and v_out ->> 'vi_tri' = ''
+       and v_out ->> 'ghi_chu' = '' then
+      delete from public.member_graves g where g.member_id = v_id;
+      v_out := null;
+    end if;
+  end if;
+  if v_old is distinct from v_anh then
+    insert into public.member_changes(member_id, field, old_value, new_value, changed_by, source)
+    values (v_id, 'mo_anh', cardinality(v_old) || ' ảnh', cardinality(v_anh) || ' ảnh',
+            v_name, 'mo_phan-' || v_role);
+  end if;
+  return v_out;
+end;
+$$;
+
+-- 5.16 Tộc ước (bảng clan_rules). Mọi người đã duyệt đọc; Admin sửa.
+create or replace function public.clan_rules() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_out jsonb;
+begin
+  if public.current_role_name() not in ('admin', 'member') then
+    return null;
+  end if;
+  select jsonb_build_object('id', r.id, 'noi_dung', r.noi_dung, 'thong_qua', r.thong_qua,
+                            'luu_boi', r.luu_boi, 'luu_luc', r.luu_luc)
+    into v_out
+    from public.clan_rules r
+   order by r.id desc
+   limit 1;
+  return coalesce(v_out, jsonb_build_object('id', null, 'noi_dung', '', 'thong_qua', '',
+                                            'luu_boi', '', 'luu_luc', null));
+end;
+$$;
+
+create or replace function public.clan_rules_versions() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if public.my_role() <> 'admin' then
+    raise exception 'Chi Admin xem duoc cac ban da luu cua toc uoc';
+  end if;
+  return coalesce(
+    (select jsonb_agg(jsonb_build_object('id', r.id, 'noi_dung', r.noi_dung, 'thong_qua', r.thong_qua,
+                                         'luu_boi', r.luu_boi, 'luu_luc', r.luu_luc)
+                      order by r.id desc)
+       from public.clan_rules r),
+    '[]'::jsonb);
+end;
+$$;
+
+-- Admin lưu tộc ước: thêm một bản, giữ 30 bản. Tối đa 20.000 ký tự; dòng
+-- "thông qua" (họp họ ngày nào) tối đa 300 ký tự.
+create or replace function public.save_clan_rules(p_noi_dung text, p_thong_qua text) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_text text := regexp_replace(replace(coalesce(p_noi_dung, ''), E'\r\n', E'\n'), '\s+$', '');
+  v_tq text := trim(coalesce(p_thong_qua, ''));
+  v_last record;
+  v_row public.clan_rules;
+begin
+  if public.my_role() <> 'admin' then
+    raise exception 'Chi Admin duoc sua toc uoc';
+  end if;
+  if char_length(v_text) > 20000 then
+    raise exception 'Toc uoc dai qua 20000 ky tu';
+  end if;
+  if char_length(v_tq) > 300 then
+    raise exception 'Dong thong qua dai qua 300 ky tu';
+  end if;
+  select r.noi_dung, r.thong_qua into v_last from public.clan_rules r order by r.id desc limit 1;
+  if (found and v_last.noi_dung = v_text and v_last.thong_qua = v_tq)
+     or (not found and v_text = '' and v_tq = '') then
+    return public.clan_rules();
+  end if;
+  insert into public.clan_rules (noi_dung, thong_qua, luu_boi)
+  values (v_text, v_tq, coalesce(nullif(public.my_display_name(), ''), 'Admin'))
+  returning * into v_row;
+  delete from public.clan_rules r
+   where r.id not in (select r2.id from public.clan_rules r2 order by r2.id desc limit 30);
+  return jsonb_build_object('id', v_row.id, 'noi_dung', v_row.noi_dung, 'thong_qua', v_row.thong_qua,
+                            'luu_boi', v_row.luu_boi, 'luu_luc', v_row.luu_luc);
+end;
+$$;
+
 -- 5.10 schema_version: số phiên bản của tệp này (năm tháng ngày). App và
 -- scripts/trien-khai.mjs so với SCHEMA_VERSION trong src/schemaVersion.ts
 -- để biết database đã chạy bản SQL mới chưa. Sửa tệp này thì tăng số ở cả
 -- hai nơi (test kiểm hai số khớp nhau).
 create or replace function public.schema_version() returns integer
-language sql immutable as $$ select 20261221 $$;
+language sql immutable as $$ select 20261222 $$;
 
 -- ---------------------------------------------------------------------
 -- 6. QUYỀN BẢNG + RLS
@@ -2851,7 +3497,8 @@ begin
                         'member_media', 'member_stories', 'member_changes', 'exports',
                         'member_confirmations', 'accounts', 'gio_reminder_log', 'gio_reminder_log_chi',
                         'member_graves', 'client_errors', 'family_history',
-                        'family_events', 'event_photos', 'backup_log')
+                        'family_events', 'event_photos', 'backup_log', 'family_news',
+                        'event_rsvp', 'event_tasks', 'clan_rules')
   loop
     execute format('drop policy if exists %I on public.%I', r.policyname, r.tablename);
   end loop;
@@ -2891,6 +3538,10 @@ grant select, delete on public.client_errors to authenticated;
 -- Sự kiện & Album: đọc thẳng bảng, ghi qua các hàm ở mục 5.11.
 grant select on public.family_events to authenticated;
 grant select on public.event_photos to authenticated;
+-- Tin họ, báo số người, phân công: đọc thẳng bảng, ghi qua hàm (mục 5.13, 5.14).
+grant select on public.family_news to authenticated;
+grant select on public.event_rsvp to authenticated;
+grant select on public.event_tasks to authenticated;
 -- gio_reminder_log, gio_reminder_log_chi, backup_log: không cấp gì cho người dùng app; chỉ khóa service dùng.
 -- Khóa service (các hàm /api/* trên Vercel) cần đọc/ghi mọi bảng.
 do $$
@@ -2980,13 +3631,13 @@ create policy ms_admin on public.member_stories for all to authenticated
 create policy ms_branch_insert on public.member_stories for insert to authenticated
   with check ((select public.my_role()) = 'truong_chi'
               and member_id in (select public.my_branch_ids())
-              and (audio_url = '' or audio_url like member_id || '/audio-%'));
+              and (audio_url = '' or left(audio_url, length(member_id) + 7) = member_id || '/audio-'));
 create policy ms_branch_update on public.member_stories for update to authenticated
   using ((select public.my_role()) = 'truong_chi'
          and member_id in (select public.my_branch_ids()))
   with check ((select public.my_role()) = 'truong_chi'
               and member_id in (select public.my_branch_ids())
-              and (audio_url = '' or audio_url like member_id || '/audio-%'));
+              and (audio_url = '' or left(audio_url, length(member_id) + 7) = member_id || '/audio-'));
 create policy ms_branch_delete on public.member_stories for delete to authenticated
   using ((select public.my_role()) = 'truong_chi'
          and member_id in (select public.my_branch_ids()));
@@ -3055,6 +3706,29 @@ create policy ep_read on public.event_photos for select to authenticated
                   and tai_boi_member <> ''
                   and tai_boi_member in (select public.my_branch_ids()))));
 
+-- Tin họ: tin đã duyệt ai cũng đọc; tin chờ duyệt chỉ người gửi, Admin và
+-- trưởng chi duyệt được (cùng điều kiện với can_review_news).
+alter table public.family_news enable row level security;
+create policy fn_read on public.family_news for select to authenticated
+  using ((select public.current_role_name()) in ('admin', 'member')
+         and (trang_thai = 'da_duyet'
+              or (select public.my_role()) = 'admin'
+              or (dang_boi_uid = (select auth.uid()) and not (select public.is_shared_account()))
+              or ((select public.my_role()) = 'truong_chi'
+                  and ((member_id <> '' and member_id in (select public.my_branch_ids()))
+                       or (dang_boi_member <> '' and dang_boi_member in (select public.my_branch_ids()))))));
+
+-- Báo số người, phân công: mọi người đã duyệt đọc.
+alter table public.event_rsvp enable row level security;
+create policy er_read on public.event_rsvp for select to authenticated
+  using ((select public.current_role_name()) in ('admin', 'member'));
+alter table public.event_tasks enable row level security;
+create policy et_read on public.event_tasks for select to authenticated
+  using ((select public.current_role_name()) in ('admin', 'member'));
+
+-- Không policy nào: tộc ước chỉ đọc, ghi qua hàm.
+alter table public.clan_rules enable row level security;
+
 -- Quyền gọi hàm: chỉ những hàm app cần. Hàm trigger và hàm nội bộ không
 -- cấp cho ai (trigger vẫn chạy; hàm security definer gọi nhau bằng quyền
 -- chủ hàm).
@@ -3105,6 +3779,24 @@ grant execute on function public.approve_event_photo(uuid) to authenticated;
 grant execute on function public.delete_event_photo(uuid) to authenticated;
 grant execute on function public.media_storage_usage() to authenticated;
 grant execute on function public.system_status() to authenticated;
+grant execute on function public.news_types() to authenticated;
+grant execute on function public.can_review_news(text, text) to authenticated;
+grant execute on function public.can_manage_news(uuid) to authenticated;
+grant execute on function public.save_family_news(uuid, text, text, text, text, date, text, text) to authenticated;
+grant execute on function public.approve_family_news(uuid) to authenticated;
+grant execute on function public.delete_family_news(uuid) to authenticated;
+grant execute on function public.event_accepts_prep(uuid) to authenticated;
+grant execute on function public.can_manage_rsvp(uuid) to authenticated;
+grant execute on function public.rsvp_family_event(uuid, text, integer, integer, text) to authenticated;
+grant execute on function public.save_event_rsvp(uuid, uuid, text, text, integer, integer, text) to authenticated;
+grant execute on function public.delete_event_rsvp(uuid) to authenticated;
+grant execute on function public.save_event_task(uuid, uuid, text, text, text, boolean) to authenticated;
+grant execute on function public.delete_event_task(uuid) to authenticated;
+grant execute on function public.set_event_meal_size(uuid, integer) to authenticated;
+grant execute on function public.set_grave_photos(text, text[]) to authenticated;
+grant execute on function public.clan_rules() to authenticated;
+grant execute on function public.clan_rules_versions() to authenticated;
+grant execute on function public.save_clan_rules(text, text) to authenticated;
 -- record_backup: không cấp cho người dùng app, chỉ khóa service (khối do $$ ở trên).
 grant execute on function public.schema_version() to anon, authenticated;
 -- provision_account: không cấp cho ai, chỉ khóa service (khối do $$ ở trên).
@@ -3116,7 +3808,8 @@ grant execute on function public.schema_version() to anon, authenticated;
 -- Người đã được duyệt đọc; Thành viên, trưởng chi (không tính tài khoản dùng
 -- chung) tải file mới vào avatars/ và su-kien/<mã sự kiện có thật>/, xóa tệp
 -- trong su-kien/ theo can_delete_event_file(); trưởng chi tải, xóa ghi âm bài
--- kể <mã người trong chi>/audio-*; Admin toàn quyền.
+-- kể <mã người trong chi>/audio-* và ảnh mộ <mã người trong chi>/mo-*; Admin
+-- toàn quyền.
 insert into storage.buckets (id, name, public)
 values ('gia-pha-media', 'gia-pha-media', false)
 on conflict (id) do update set public = false;
@@ -3171,19 +3864,21 @@ create policy "gia-pha-media su-kien delete" on storage.objects
   using (bucket_id = 'gia-pha-media'
          and (storage.foldername(name))[1] = 'su-kien'
          and public.can_delete_event_file(name));
-create policy "gia-pha-media truong-chi audio insert" on storage.objects
+create policy "gia-pha-media truong-chi member files insert" on storage.objects
   for insert to authenticated
   with check (bucket_id = 'gia-pha-media'
               and (select public.my_role()) = 'truong_chi'
               and cardinality(storage.foldername(name)) = 1
-              and name like (storage.foldername(name))[1] || '/audio-%'
+              and split_part(split_part(name, '/', 2), '-', 1) in ('audio', 'mo')
+              and position('-' in split_part(name, '/', 2)) > 0
               and (storage.foldername(name))[1] in (select public.my_branch_ids()));
-create policy "gia-pha-media truong-chi audio delete" on storage.objects
+create policy "gia-pha-media truong-chi member files delete" on storage.objects
   for delete to authenticated
   using (bucket_id = 'gia-pha-media'
          and (select public.my_role()) = 'truong_chi'
          and cardinality(storage.foldername(name)) = 1
-         and name like (storage.foldername(name))[1] || '/audio-%'
+         and split_part(split_part(name, '/', 2), '-', 1) in ('audio', 'mo')
+         and position('-' in split_part(name, '/', 2)) > 0
          and (storage.foldername(name))[1] in (select public.my_branch_ids()));
 create policy "gia-pha-media admin write" on storage.objects
   for all to authenticated
