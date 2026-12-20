@@ -47,11 +47,12 @@ const headers = rows[0];
 const errors = [];
 const warnings = [];
 
-// Chuẩn 24 cột: 23 cột cũ + ten_khac (tên khác) ở cuối. Tệp 23 cột cũ vẫn hợp lệ.
-const FULL_HEADERS = [...EXPECTED_HEADERS, 'ten_khac'];
+// Chuẩn 26 cột: 23 cột cũ + ten_khac (tên khác) + loai_con, id_bo_de (con
+// nuôi, thừa tự, con riêng) ở cuối. Tệp cũ 23 hoặc 24 cột vẫn hợp lệ.
+const FULL_HEADERS = [...EXPECTED_HEADERS, 'ten_khac', 'loai_con', 'id_bo_de'];
 const headersMatch = (want) => headers.length === want.length && headers.every((h, i) => h === want[i]);
-if (!headersMatch(FULL_HEADERS) && !headersMatch(EXPECTED_HEADERS)) {
-  errors.push(`Header CSV không khớp chuẩn 24 cột (tệp cũ 23 cột, thiếu ten_khac, vẫn được).`);
+if (![23, 24, 26].some((n) => headersMatch(FULL_HEADERS.slice(0, n)))) {
+  errors.push(`Header CSV không khớp chuẩn 26 cột (tệp cũ 23 hoặc 24 cột vẫn được).`);
 }
 
 const members = rows.slice(1).map((r, idx) => {
@@ -148,6 +149,23 @@ for (const m of members) {
     }
     if (m.vai_tro === 'vo_dau') {
       warnings.push(`Vợ/con dâu có id_me (thường để trống): ${m.ho_ten} (${m.id}) -> ${m.id_me}.`);
+    }
+  }
+
+  // Con nuôi, thừa tự, con riêng (loai_con) và bố đẻ (id_bo_de).
+  if (m.loai_con && !['nuoi', 'thua_tu', 'rieng'].includes(m.loai_con)) {
+    errors.push(`Dòng ${m._line} (${m.id}): loai_con "${m.loai_con}" không hợp lệ (để trống, nuoi, thua_tu, rieng).`);
+  } else if (m.loai_con && (m.vai_tro === 'vo_dau' || !m.id_bo)) {
+    errors.push(`Dòng ${m._line} (${m.id}): loai_con chỉ ghi cho người con có bố trên cây (không ghi cho vợ, con dâu).`);
+  }
+  if (m.id_bo_de) {
+    const de = byId.get(m.id_bo_de);
+    if (!['nuoi', 'thua_tu'].includes(m.loai_con)) {
+      errors.push(`Dòng ${m._line} (${m.id}): id_bo_de chỉ ghi cho con nuôi, con thừa tự.`);
+    } else if (!de) {
+      errors.push(`Dòng ${m._line} (${m.id}): id_bo_de "${m.id_bo_de}" không tồn tại trong danh sách.`);
+    } else if (de.id === m.id || de.id === m.id_bo || de.vai_tro === 'vo_dau') {
+      errors.push(`Dòng ${m._line} (${m.id}): id_bo_de phải là người khác bố trên cây và không phải vợ, con dâu.`);
     }
   }
 

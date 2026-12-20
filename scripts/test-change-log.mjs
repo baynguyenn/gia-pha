@@ -9,6 +9,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const src = readFileSync(join(here, '../src/utils/changeLog.ts'), 'utf8');
 const typesSrc = readFileSync(join(here, '../src/types/genealogy.ts'), 'utf8');
 const cellSrc = readFileSync(join(here, '../src/utils/csvCell.ts'), 'utf8');
+const loaiConSrc = readFileSync(join(here, '../src/utils/loaiCon.ts'), 'utf8');
 
 // Transpile các file TS thành JS và nạp qua data URL (changeLog import labels từ types).
 // Dùng esbuild: TypeScript 7 (bản viết bằng Go) không còn API JavaScript transpileModule.
@@ -19,9 +20,12 @@ const typesUrl =
   'data:text/javascript;base64,' + Buffer.from(transpile(typesSrc)).toString('base64');
 const cellUrl =
   'data:text/javascript;base64,' + Buffer.from(transpile(cellSrc)).toString('base64');
+const loaiConUrl =
+  'data:text/javascript;base64,' + Buffer.from(transpile(loaiConSrc)).toString('base64');
 const changeLogJs = transpile(src)
   .replace(/from\s+['"]\.\.\/types\/genealogy['"]/, `from '${typesUrl}'`)
-  .replace(/from\s+['"]\.\/csvCell['"]/, `from '${cellUrl}'`);
+  .replace(/from\s+['"]\.\/csvCell['"]/, `from '${cellUrl}'`)
+  .replace(/from\s+['"]\.\/loaiCon['"]/, `from '${loaiConUrl}'`);
 const cell = await import(cellUrl);
 const cl = await import(
   'data:text/javascript;base64,' + Buffer.from(changeLogJs).toString('base64')
@@ -120,6 +124,11 @@ check('CSV nhật ký escape dấu phẩy/ngoặc kép', csv.includes('"MẪU V�
 check('nhãn nguồn admin_direct', cl.changeSourceLabel('admin_direct') === 'Admin sửa trực tiếp');
 check('nhãn nguồn import_csv', cl.changeSourceLabel('import_csv') === 'Nhập CSV');
 check('nhãn nguồn undo', cl.changeSourceLabel('undo') === 'Hoàn tác');
+
+// Giá trị loại con hiện bằng chữ (con nuôi, thừa tự, con riêng)
+check('loại con: trống là "Con đẻ"', cl.formatChangeValue('loai_con', '') === 'Con đẻ');
+check('loại con: thua_tu là "Con thừa tự"', cl.formatChangeValue('loai_con', 'thua_tu') === 'Con thừa tự');
+check('bố đẻ: không lộ mã người', cl.formatChangeValue('id_bo_de', 'D2_001') === '(đã nối người thân)');
 
 if (failed > 0) {
   console.error(`\n${failed} test FAIL`);

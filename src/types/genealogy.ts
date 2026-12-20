@@ -25,11 +25,22 @@ export const CSV_COLUMNS = [
   // Thêm sau (12/2026), đặt cuối để tệp cũ 23 cột vẫn đúng vị trí; tệp thiếu
   // cột này vẫn nhập được.
   'ten_khac',
+  // Con nuôi, thừa tự, con riêng (12/2026): cũng đặt cuối, tệp cũ thiếu vẫn nhập được.
+  'loai_con',
+  'id_bo_de',
 ] as const;
 
 export type CsvColumnKey = (typeof CSV_COLUMNS)[number];
 
 export type VaiTro = 'xuat_dinh' | 'vo_dau' | 'con_gai';
+
+/**
+ * Loại con (12/2026): '' con đẻ; 'nuoi' con nuôi; 'thua_tu' con thừa tự (nhận
+ * về để nối dõi, lo thờ cúng); 'rieng' con riêng của vợ. Con nuôi, thừa tự:
+ * id_bo / id_me là bố mẹ nuôi, id_bo_de là bố (mẹ) đẻ nếu có trên cây. Con
+ * riêng của vợ: id_bo là cha dượng, id_me là mẹ đẻ. Xem utils/loaiCon.ts.
+ */
+export type LoaiCon = '' | 'nuoi' | 'thua_tu' | 'rieng';
 
 /** Mục 4 (12/12/2026): trạng thái xác nhận cả họ của một người. */
 export type XacNhanStatus = 'chua' | 'cho_duyet' | 'da_xac_nhan' | 'tranh_chap';
@@ -71,6 +82,10 @@ export interface Member {
   chua_xac_minh: boolean;
   /** Mã mẹ (id_me): vợ của bố, hoặc mẹ con_gai trong trường hợp nối theo mẹ. Trống = chưa gán/chưa rõ. */
   id_me: string;
+  /** Loại con: '' con đẻ, 'nuoi', 'thua_tu', 'rieng' (xem LoaiCon). */
+  loai_con: LoaiCon;
+  /** Bố (mẹ) đẻ trên cây của con nuôi, con thừa tự; trống = không có trên cây. */
+  id_bo_de: string;
   /** Mục 4: xác nhận cả họ. Khác chua_xac_minh (dấu "?" trên cây/in). */
   xac_nhan: XacNhanStatus;
   /** Admin đã duyệt da_xac_nhan (trống nếu chưa). */
@@ -105,6 +120,8 @@ export interface NewMemberInput {
   ghi_chu: string;
   chua_xac_minh: boolean;
   id_me: string;
+  loai_con: LoaiCon;
+  id_bo_de: string;
 }
 
 export interface ImportResult {
@@ -227,6 +244,8 @@ export const FIELD_LABELS: Record<CsvColumnKey, string> = {
   chua_xac_minh: 'Chưa xác minh (hiện dấu "?")',
   id_me: 'Mẹ',
   ten_khac: 'Tên khác (húy, tự, thường gọi…)',
+  loai_con: 'Loại con (đẻ, nuôi, thừa tự, con riêng)',
+  id_bo_de: 'Bố đẻ (của con nuôi, con thừa tự)',
 };
 
 export const VAI_TRO_LABELS: Record<VaiTro, string> = {

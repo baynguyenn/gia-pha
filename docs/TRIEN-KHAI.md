@@ -393,7 +393,7 @@ database Postgres trống (không phải Supabase).
 
 ### G2. Lớp thứ hai: nút xuất trong app
 
-Admin đăng nhập, bấm **Quản trị → Sao lưu và nhập dữ liệu**, dùng nút xuất tệp CSV 24 cột (mở được
+Admin đăng nhập, bấm **Quản trị → Sao lưu và nhập dữ liệu**, dùng nút xuất tệp CSV 26 cột (mở được
 bằng Excel) hoặc xuất tệp JSON sao lưu (bản đầy đủ, nhập lại được). Nên xuất
 một lần mỗi quý và trước mỗi lần chỉnh sửa lớn, cất vào ổ cá nhân. File này dễ đọc cho người không chuyên kỹ thuật, nhưng
 không gồm ảnh (ảnh nằm trong bản sao lưu ở G1).
@@ -465,11 +465,19 @@ Thử trên https://nguyenvandaitoc.com:
       app báo cần chạy.
     - Thẻ **Người ngoài cây**: gõ họ tên bố là tên một người trên cây, thấy
       gợi ý; đóng hộp mở lại thì các ô đã trống.
-15. **Trang đầu cho các cụ**: đăng nhập Thành viên trên điện thoại, vào là
+15. **Con nuôi, con thừa tự, con riêng** (database 20261225 trở lên):
+    - Admin mở **Sửa** một người con trai đời giữa, chọn "Con thừa tự", chọn
+      bố đẻ là một người anh em của bố; lưu. Thẻ trên cây có nhãn "Thừa tự",
+      bảng chi tiết có dòng "Bố đẻ", thẻ bố đẻ có dòng "Con đẻ đã làm con thừa
+      tự, con nuôi nhà khác".
+    - **Trước khi cưới** giữa người đó và con của bố đẻ: báo **Pháp luật cấm**
+      (anh chị em ruột theo máu). Đặt lại "Con đẻ" rồi lưu để trả như cũ.
+    - Chưa chạy SQL mới thì lưu loại con báo cần chạy lại `schema.sql`.
+16. **Trang đầu cho các cụ**: đăng nhập Thành viên trên điện thoại, vào là
     thấy trang đầu; gõ tên không dấu, bấm vào một người thì tới người đó trên
     cây; bấm **Trang đầu** trên thanh đầu để quay lại. Đăng nhập Admin thì vào
     thẳng cây.
-16. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
+17. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
     dụng Gmail, chuỗi kết nối database) không có trong repo, chat, hay ảnh chụp
     màn hình đã gửi người khác.
 

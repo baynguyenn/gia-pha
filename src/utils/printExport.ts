@@ -32,6 +32,7 @@ import {
   normalizeHoTen,
 } from './genealogyRules';
 import { soNhieuVo } from './nhieuVo';
+import { chuanLoaiCon, LOAI_CON_INFO } from './loaiCon';
 
 // ---------------------------------------------------------------------------
 // In ấn gia phả (nhóm B, chốt 11/12/2026; anh dặn 11/12 13:51: bản in phải
@@ -671,7 +672,9 @@ function drawFamilyCard(
   ctx.textAlign = 'left';
   // Ngày giỗ không hiện trên thanh tiêu đề — chuẩn hóa pill "Giỗ X" bên phải
   // dòng tên như dòng vợ (anh dặn 11/12).
-  const headerText = `Đời ${m.doi} • ${card.isFounder ? 'CỤ TỔ' : standalone ? 'Con dâu' : m.vai_tro === 'vo_dau' ? 'Vợ/Dâu' : `Thứ ${m.thu_tu}`}`;
+  // Con nuôi, thừa tự, con riêng: thêm nhãn chữ sau "Thứ Y" (như thẻ trên cây).
+  const loaiNgan = !card.isFounder && !standalone && m.vai_tro !== 'vo_dau' ? LOAI_CON_INFO[chuanLoaiCon(m.loai_con)].ngan : '';
+  const headerText = `Đời ${m.doi} • ${card.isFounder ? 'CỤ TỔ' : standalone ? 'Con dâu' : m.vai_tro === 'vo_dau' ? 'Vợ/Dâu' : `Thứ ${m.thu_tu}`}${loaiNgan ? ` • ${loaiNgan}` : ''}`;
   const headerAvail = hw - 16 * k;
   ctx.fillText(truncateTo(ctx, headerText, headerAvail), hx + 8 * k, hy + hh / 2);
   ctx.textAlign = 'left';

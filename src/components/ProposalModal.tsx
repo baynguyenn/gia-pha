@@ -11,6 +11,8 @@ import {
 } from '../types/genealogy';
 import { isCreateRequest } from '../utils/confirmation';
 import { gioAmHint } from '../utils/lunar';
+import { chuanLoaiCon } from '../utils/loaiCon';
+import { LoaiConFields } from './LoaiConFields';
 
 type ProposalMode = 'edit' | 'add_child' | 'add_spouse';
 
@@ -218,6 +220,11 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
     [hidePrivateFields],
   );
   const isNewPerson = mode === 'add_child' || mode === 'add_spouse';
+  // Loại con (con nuôi, thừa tự, con riêng): khi thêm con, hoặc sửa người
+  // đang treo dưới một bố trên cây (không phải vợ / con dâu).
+  const canEditLoaiCon =
+    mode === 'add_child' ||
+    (mode === 'edit' && Boolean(targetMember?.id_bo) && targetMember?.vai_tro !== 'vo_dau');
   const isContactField = (col: CsvColumnKey) => col === 'so_dien_thoai' || col === 'dia_chi';
 
   // Những ô thay đổi so với hiện tại (thêm người: mọi ô đã điền).
@@ -239,13 +246,14 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
       }
       return changes;
     }
-    for (const col of editableFields) {
+    const cols: CsvColumnKey[] = canEditLoaiCon ? [...editableFields, 'loai_con', 'id_bo_de'] : editableFields;
+    for (const col of cols) {
       const oldVal = String(targetMember[col] ?? '').trim();
       const newVal = String(draft[col] ?? '').trim();
       if (oldVal !== newVal) changes[col] = { old: oldVal, new: newVal };
     }
     return changes;
-  }, [draft, editableFields, hidePrivateFields, isNewPerson, targetMember]);
+  }, [canEditLoaiCon, draft, editableFields, hidePrivateFields, isNewPerson, targetMember]);
 
   if (!open || !targetMember) return null;
 
@@ -465,6 +473,23 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
                   />
                 </div>
               </div>
+            )}
+
+            {canEditLoaiCon && (
+              <LoaiConFields
+                loaiCon={chuanLoaiCon(draft.loai_con)}
+                idBoDe={String(draft.id_bo_de ?? '')}
+                onChange={(next) => setDraft((prev) => ({ ...prev, ...next }))}
+                members={allMembers}
+                selfId={mode === 'edit' ? targetMember.id : String(draft.id ?? '')}
+                fatherId={mode === 'edit' ? targetMember.id_bo : targetMember.id}
+                changed={
+                  mode === 'edit' &&
+                  (chuanLoaiCon(targetMember.loai_con) !== chuanLoaiCon(draft.loai_con) ||
+                    String(targetMember.id_bo_de ?? '') !== String(draft.id_bo_de ?? ''))
+                }
+                inputCls={`${INPUT_BASE} border-stone-300`}
+              />
             )}
 
             {mode === 'add_spouse' && (

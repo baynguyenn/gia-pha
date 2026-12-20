@@ -34,6 +34,7 @@ import { ChangeContextFields } from './ChangeContextFields';
 import { DataHealthPanel } from './DataHealthPanel';
 import { canSaveWithChangeContext, changeContextLockReason } from '../utils/changeLog';
 import { matchesQuery } from '../utils/search';
+import { coBoDe, LOAI_CON_INFO, LOAI_CON_LIST } from '../utils/loaiCon';
 
 interface AdminBranchEditorTabProps {
   /** Thông báo nhanh của app (thay hộp alert của trình duyệt). */
@@ -69,6 +70,8 @@ const EXCEL_EDIT_COLUMNS: CsvColumnKey[] = [
   'id_bo',
   'id_chong',
   'id_me',
+  'loai_con',
+  'id_bo_de',
   'thu_tu',
   'trang_thai',
   'nam_sinh',
@@ -380,6 +383,9 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       id_chong: member.vai_tro === 'vo_dau' ? '' : member.id_chong,
       // Ngắt khỏi bố thì gỡ luôn gán mẹ để tránh mẹ của nhà cũ còn dính lại.
       id_me: member.vai_tro === 'vo_dau' ? member.id_me : '',
+      // Con nuôi / thừa tự / con riêng là quan hệ với nhà vừa ngắt: bỏ luôn.
+      loai_con: member.vai_tro === 'vo_dau' ? member.loai_con : '',
+      id_bo_de: member.vai_tro === 'vo_dau' ? member.id_bo_de : '',
     };
     await requestCompare([updated], `Ngắt nhánh ${member.ho_ten}`);
   };
@@ -400,6 +406,8 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
         id_chong: targetRed.id,
         id_bo: '',
         id_me: '',
+        loai_con: '',
+        id_bo_de: '',
         doi: targetRed.doi,
         thu_tu: nextOrder,
       };
@@ -441,6 +449,8 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
             : targetWives.some((w) => w.id === source.id_me)
               ? source.id_me
               : '',
+        // Nối về đúng bố đẻ đã ghi: thành con đẻ, bỏ ghi con nuôi / thừa tự.
+        ...(source.id_bo_de === targetRed.id ? { loai_con: '' as const, id_bo_de: '' } : {}),
         doi: targetRed.doi + 1,
         thu_tu: nextOrder,
       };
@@ -706,6 +716,8 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                   ghi_chu: '',
                   chua_xac_minh: false,
                   id_me: '',
+                  loai_con: '',
+                  id_bo_de: '',
                   xac_nhan: 'chua',
                   xac_nhan_boi: '',
                   xac_nhan_luc: null,
@@ -1221,6 +1233,51 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                                     {c.ho_ten}
                                   </option>
                                 ))}
+                              </select>
+                            </td>
+                          );
+                        }
+
+                        if (col === 'loai_con') {
+                          return (
+                            <td key={col} className="p-0.5 border-r border-stone-200">
+                              <select
+                                value={String(val ?? '')}
+                                disabled={merged.vai_tro === 'vo_dau'}
+                                onChange={(e) => updateExcelCell(row.id, col, e.target.value)}
+                                className="w-36 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700 disabled:text-stone-400"
+                                title="Con đẻ, con thừa tự, con nuôi hay con riêng của vợ"
+                              >
+                                {LOAI_CON_LIST.map((l) => (
+                                  <option key={l} value={l}>
+                                    {LOAI_CON_INFO[l].label}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                          );
+                        }
+
+                        if (col === 'id_bo_de') {
+                          const current = val ? byId.get(String(val)) : undefined;
+                          return (
+                            <td key={col} className="p-0.5 border-r border-stone-200">
+                              <select
+                                value={String(val ?? '')}
+                                disabled={!coBoDe(merged.loai_con)}
+                                onChange={(e) => updateExcelCell(row.id, col, e.target.value)}
+                                className="w-44 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700 disabled:text-stone-400"
+                                title="Bố (mẹ) đẻ của con nuôi, con thừa tự"
+                              >
+                                <option value="">-- Không có trên cây --</option>
+                                {val && !current && <option value={String(val)}>{String(val)} — không còn trên cây</option>}
+                                {members
+                                  .filter((c) => c.vai_tro !== 'vo_dau' && c.id !== row.id)
+                                  .map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                      [Đời {c.doi}] {c.ho_ten}
+                                    </option>
+                                  ))}
                               </select>
                             </td>
                           );

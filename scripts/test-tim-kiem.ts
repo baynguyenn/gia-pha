@@ -92,12 +92,26 @@ ok(searchMembers(people, 'd3_001').map((m) => m.id).join() === 'D3_001', 'ô tì
 ok(matchesQuery('tran lan', 'TRẦN THỊ LAN') && !matchesQuery('tran binh', 'TRẦN THỊ LAN', ''), 'lọc theo nhiều ô (không dấu)');
 
 // --- 3. CSV ---------------------------------------------------------------
-ok(CSV_COLUMNS.length === 24 && CSV_COLUMNS[23] === 'ten_khac', 'CSV 24 cột, ten_khac ở cuối');
+ok(
+  CSV_COLUMNS.length === 26 && CSV_COLUMNS[23] === 'ten_khac' && CSV_COLUMNS[24] === 'loai_con' && CSV_COLUMNS[25] === 'id_bo_de',
+  'CSV 26 cột: ten_khac, rồi loai_con, id_bo_de ở cuối',
+);
 const csv = serializeMembersCsv(people);
 const header = csv.replace(/^\uFEFF/, '').split('\n')[0];
-ok(header.endsWith(',id_me,ten_khac'), 'tệp xuất có cột ten_khac ở cuối');
+ok(header.endsWith(',id_me,ten_khac,loai_con,id_bo_de'), 'tệp xuất có cột ten_khac, loai_con, id_bo_de ở cuối');
 const back = parseCSVToMembers(csv);
-ok(back.errors.length === 0 && back.hasTenKhacColumn, 'đọc lại tệp vừa xuất không lỗi');
+ok(back.errors.length === 0 && back.hasTenKhacColumn && back.hasLoaiConColumn, 'đọc lại tệp vừa xuất không lỗi');
+const old24 = csv
+  .replace(/^\uFEFF/, '')
+  .split('\n')
+  .map((line) => line.split(',').slice(0, 24).join(','))
+  .join('\n');
+const parsed24 = parseCSVToMembers(old24);
+ok(
+  parsed24.errors.length === 0 && parsed24.hasTenKhacColumn && !parsed24.hasLoaiConColumn,
+  'tệp 24 cột (chưa có loai_con) vẫn nhập được',
+);
+ok(parsed24.members.every((m) => m.loai_con === '' && m.id_bo_de === ''), 'tệp 24 cột: loại con để trống');
 ok(back.members[0].ten_khac === 'húy Tý; tự Bình', 'tên khác giữ nguyên (có dấu chấm phẩy)');
 const old23 = csv
   .replace(/^\uFEFF/, '')

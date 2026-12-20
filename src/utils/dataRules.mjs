@@ -1,4 +1,5 @@
-// Kiểm tra dữ liệu tự động R1–R9 (mục 3 cải tiến 12/12/2026).
+// Kiểm tra dữ liệu tự động R1–R10 (mục 3 cải tiến 12/12/2026; R10 con nuôi,
+// thừa tự, con riêng thêm 20/12/2026).
 // Module dùng chung cho app (import qua dataRules.d.ts), script
 // scripts/validate-csv.mjs và bước kiểm tra trước khi xuất/in.
 // Thuần logic, không phụ thuộc React/Supabase: nhận mảng member dạng
@@ -22,7 +23,10 @@ export const DATA_RULES = [
   { code: 'R7', level: 'block', short: 'Vòng lặp bố – con', label: 'Không vòng lặp bố–con' },
   { code: 'R8', level: 'block', short: 'Số liệu bản in', label: 'Số liệu đầu trang/ảnh in khớp dữ liệu tại lúc in' },
   { code: 'R9', level: 'warn', short: 'Ghi chú "vợ của…"', label: 'Ghi chú "vợ của …" khớp tên chồng' },
+  { code: 'R10', level: 'block', short: 'Con nuôi, thừa tự', label: 'Con nuôi, thừa tự, con riêng ghi đúng: có bố nuôi dưỡng; bố đẻ có thật, khác bố nuôi' },
 ];
+
+const LOAI_CON_HOP_LE = ['', 'nuoi', 'thua_tu', 'rieng'];
 
 const RULE_LEVEL = Object.fromEntries(DATA_RULES.map((r) => [r.code, r.level]));
 
@@ -247,6 +251,49 @@ export function checkDataRules(members, opts = {}) {
       }
     }
 
+    // --- R10: con nuôi, thừa tự, con riêng + bố đẻ (id_bo_de) ---
+    const loaiCon = String(m.loai_con ?? '');
+    const boDeId = String(m.id_bo_de ?? '');
+    if (!LOAI_CON_HOP_LE.includes(loaiCon)) {
+      push('R10', m, `Loại con "${loaiCon}" không hợp lệ.`);
+    } else if (loaiCon && m.vai_tro === 'vo_dau') {
+      push('R10', m, 'Vợ / con dâu không ghi loại con (con nuôi, thừa tự, con riêng).');
+    } else if (loaiCon && !m.id_bo) {
+      push('R10', m, 'Con nuôi, thừa tự, con riêng phải nối bố (mẹ) nuôi dưỡng.');
+    }
+    if (boDeId) {
+      const boDe = byId.get(boDeId);
+      if (loaiCon !== 'nuoi' && loaiCon !== 'thua_tu')
+        push('R10', m, 'Chỉ con nuôi, con thừa tự mới ghi bố đẻ.');
+      else if (boDeId === m.id) push('R2', m, 'Bố đẻ đang nối về chính mình.');
+      else if (boDeId === m.id_bo) push('R10', m, 'Bố đẻ trùng bố nuôi: là con đẻ thì bỏ ghi con nuôi / thừa tự.');
+      else if (!boDe) push('R2', m, 'Bố đẻ đã nối không còn trong danh sách (có thể đã bị xóa).');
+      else if (boDe.vai_tro === 'vo_dau')
+        push('R2', m, `Bố đẻ đã nối ${boDe.ho_ten} (${boDe.id}) là Vợ / Con dâu nên không làm bố đẻ được.`);
+      else {
+        // Bố đẻ là con cháu của chính người này: vòng lặp.
+        const seen = new Set([boDe.id]);
+        let cur = boDe.id_bo ? byId.get(boDe.id_bo) : undefined;
+        let guard = 0;
+        while (cur && guard++ < members.length + 1 && !seen.has(cur.id)) {
+          if (cur.id === m.id) {
+            push('R7', m, `Vòng lặp: bố đẻ ${boDe.ho_ten} lại là con cháu của ${m.ho_ten}.`);
+            break;
+          }
+          seen.add(cur.id);
+          cur = cur.id_bo ? byId.get(cur.id_bo) : undefined;
+        }
+      }
+    } else if (loaiCon === 'thua_tu') {
+      issues.push({
+        rule: 'R10',
+        level: 'warn',
+        memberId: m.id,
+        memberName: m.ho_ten,
+        message: 'Con thừa tự chưa ghi bố đẻ: nếu bố đẻ có trên cây thì nên ghi để tính đúng máu mủ khi xét cưới hỏi.',
+      });
+    }
+
     // --- R4: bố ≥2 vợ, con chưa có mẹ ---
     if (m.vai_tro !== 'vo_dau' && m.id_bo && !m.id_me) {
       const father = byId.get(m.id_bo);
@@ -291,8 +338,12 @@ export function checkDataRules(members, opts = {}) {
     if (birthYear && deathYear && deathYear < birthYear) {
       push('R6', m, `Năm mất (${deathYear}) nhỏ hơn năm sinh (${birthYear}).`);
     }
-    if (m.vai_tro !== 'vo_dau' && m.id_bo && birthYear) {
-      const father = byId.get(m.id_bo);
+    // Tuổi bố khi sinh con: tính theo bố đẻ (con nuôi, thừa tự: id_bo_de;
+    // con riêng của vợ: bố đẻ ngoài họ, không xét).
+    const bioFatherId =
+      loaiCon === '' ? m.id_bo : loaiCon === 'nuoi' || loaiCon === 'thua_tu' ? boDeId : '';
+    if (m.vai_tro !== 'vo_dau' && bioFatherId && birthYear) {
+      const father = byId.get(bioFatherId);
       if (father && father.vai_tro === 'xuat_dinh') {
         const fy = extractYear(father.nam_sinh);
         if (fy && birthYear - fy < 15) {

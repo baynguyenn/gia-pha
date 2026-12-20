@@ -1,12 +1,12 @@
 import type { Member } from '../types/genealogy';
 
-export type DataRuleCode = 'R1' | 'R2' | 'R3' | 'R4' | 'R5a' | 'R5b' | 'R6' | 'R7' | 'R8' | 'R9';
+export type DataRuleCode = 'R1' | 'R2' | 'R3' | 'R4' | 'R5a' | 'R5b' | 'R6' | 'R7' | 'R8' | 'R9' | 'R10';
 export type DataRuleLevel = 'block' | 'warn';
 
 export interface DataRuleDef {
   code: DataRuleCode;
   level: DataRuleLevel;
-  /** Tên ngắn, dễ hiểu để hiện trên nút (thay cho mã R1…R9). */
+  /** Tên ngắn, dễ hiểu để hiện trên nút (thay cho mã R1…R10). */
   short: string;
   label: string;
 }

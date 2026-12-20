@@ -28,7 +28,30 @@ const PHAN: { id: PhanId; ten: string; mo: boolean }[] = [
 const LA_MA = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
 const ten = (t: string) => titleCaseName(t);
-const thamChieu = (r: ThamChieu) => `${r.so ? `${soMuc(r.so)} ` : ''}${ten(r.ten)}`;
+const thamChieu = (r: ThamChieu) => `${r.so ? `${soMuc(r.so)} ` : ''}${ten(r.ten)}${r.ghi ? ` (${r.ghi})` : ''}`;
+
+/**
+ * Dòng "con của" trong phả ký. Con đẻ: "Con thứ 2 của ông X và bà Y". Con
+ * thừa tự / con nuôi: "Con thừa tự của ông X (con thứ 2). Con đẻ của ông Z."
+ * Con riêng của vợ: "Con riêng của bà Y, cha dượng là ông X."
+ */
+function dongConCua(m: MucNguoi): string {
+  if (!m.cha) return '';
+  const xungCha = m.chaLaMe ? 'bà' : 'ông';
+  const me = m.me ? ` và bà ${ten(m.me)}${m.meBa ? ` (${m.meBa})` : ''}` : '';
+  if (m.loaiCon === 'rieng') {
+    return m.me
+      ? `Con riêng của bà ${ten(m.me)}, cha dượng là ${xungCha} ${thamChieu(m.cha)}.`
+      : `Con riêng của vợ ${xungCha} ${thamChieu(m.cha)}.`;
+  }
+  if (m.loaiCon === 'thua_tu' || m.loaiCon === 'nuoi') {
+    const nhan = m.loaiCon === 'thua_tu' ? 'Con thừa tự' : 'Con nuôi';
+    const thu = m.thuTu ? ` (${m.thuTu.toLowerCase()})` : '';
+    const de = m.boDe ? ` Con đẻ của ông ${thamChieu(m.boDe)}.` : '';
+    return `${nhan} của ${xungCha} ${thamChieu(m.cha)}${me}${thu}.${de}`;
+  }
+  return `${m.thuTu || 'Con'} của ${xungCha} ${thamChieu(m.cha)}${me}.`;
+}
 
 /**
  * In ấn → Sách gia phả: xem trước rồi in hoặc lưu PDF khổ A4. Chọn cả họ hay
@@ -434,9 +457,7 @@ function TrangBia({
 }
 
 function MucPhaKy({ m }: { m: MucNguoi }) {
-  const cha = m.cha
-    ? `${m.thuTu || 'Con'} của ${m.chaLaMe ? 'bà' : 'ông'} ${thamChieu(m.cha)}${m.me ? ` và bà ${ten(m.me)}${m.meBa ? ` (${m.meBa})` : ''}` : ''}.`
-    : '';
+  const cha = dongConCua(m);
   return (
     <div className="giu-lien mb-3 text-[11.5pt] leading-snug">
       <p>
@@ -461,6 +482,7 @@ function MucPhaKy({ m }: { m: MucNguoi }) {
           </p>
         ))}
         {m.con.length > 0 && <p>Con: {m.con.map(thamChieu).join(', ')}.</p>}
+        {m.conChoDi.length > 0 && <p>Con đẻ làm con nhà khác: {m.conChoDi.map(thamChieu).join(', ')}.</p>}
         {m.ghiChu && <p className="italic">Ghi chú: {m.ghiChu}</p>}
       </div>
     </div>

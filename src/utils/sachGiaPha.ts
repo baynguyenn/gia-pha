@@ -6,7 +6,7 @@
  * Không bao giờ đưa số điện thoại, địa chỉ vào sách (sách được in, chép, gửi
  * đi nhiều nơi).
  */
-import type { Member } from '../types/genealogy';
+import type { LoaiCon, Member } from '../types/genealogy';
 import { buildBangVang, isEmptyValue } from './bangVang';
 import { isLietSy } from './danhHieu';
 import { computeEldestSonIds, hasOcrWarningText } from './genealogyRules';
@@ -15,11 +15,14 @@ import { groupGravesByPlace, type MemberGrave } from './moPhan';
 import { filterMembersForScope } from './printExport';
 import { tenThangAm } from './vanKhan';
 import { soNhieuVo, tenBa } from './nhieuVo';
+import { chuanLoaiCon, conDaChoDi, coBoDe, LOAI_CON_INFO } from './loaiCon';
 
 export interface ThamChieu {
   ten: string;
   /** Số mục trong sách; null nếu người này không có mục riêng (ngoài phạm vi). */
   so: number | null;
+  /** Ghi thêm sau tên trong danh sách con, vd "con thừa tự". */
+  ghi?: string;
 }
 
 export interface VoChong {
@@ -49,6 +52,12 @@ export interface MucNguoi {
   me: string;
   /** Bố nhiều vợ: "bà cả", "bà hai"… (mẹ là bà thứ mấy), không thì "". */
   meBa: string;
+  /** Loại con: '' (con đẻ), 'thua_tu', 'nuoi', 'rieng' (utils/loaiCon.ts). */
+  loaiCon: LoaiCon;
+  /** Bố (mẹ) đẻ của con nuôi, con thừa tự (nếu có trên cây). */
+  boDe: ThamChieu | null;
+  /** Con đẻ đã làm con thừa tự, con nuôi nhà khác. */
+  conChoDi: ThamChieu[];
   doiSong: string;
   thongTin: string[];
   mo: string;
@@ -159,6 +168,7 @@ export function dungSach(
   const byId = new Map(members.map((m) => [m.id, m]));
   const { eldestSonIds, directGrandsonIds } = computeEldestSonIds(members);
   const { soVo, soMe } = soNhieuVo(members);
+  const choDi = conDaChoDi(members);
 
   const kids = new Map<string, Member[]>();
   const wives = new Map<string, Member[]>();
@@ -212,6 +222,7 @@ export function dungSach(
     if (m.chua_xac_minh) nhan.push('Chưa xác minh');
     const parent = m.id_bo ? byId.get(m.id_bo) : undefined;
     const mother = m.id_me ? byId.get(m.id_me) : undefined;
+    const loaiCon = m.vai_tro === 'vo_dau' ? '' : chuanLoaiCon(m.loai_con);
     const voChong: VoChong[] =
       m.vai_tro === 'con_gai'
         ? nam(m.thong_tin_chong)
@@ -241,7 +252,13 @@ export function dungSach(
       mo: chuMo(opts.graves.get(m.id)),
       voChong,
       nhanVoChong: m.vai_tro === 'con_gai' ? 'Chồng' : 'Vợ',
-      con: (kids.get(m.id) ?? []).map((k) => ref(k)!),
+      loaiCon,
+      boDe: coBoDe(loaiCon) && m.id_bo_de ? ref(byId.get(m.id_bo_de)) : null,
+      conChoDi: (choDi.get(m.id) ?? []).map((k) => ({ ...ref(k)!, ghi: LOAI_CON_INFO[chuanLoaiCon(k.loai_con)].label.toLowerCase() })),
+      con: (kids.get(m.id) ?? []).map((k) => {
+        const l = chuanLoaiCon(k.loai_con);
+        return l ? { ...ref(k)!, ghi: LOAI_CON_INFO[l].label.toLowerCase() } : ref(k)!;
+      }),
       ghiChu: ghiChuIn(m.ghi_chu),
     };
   };

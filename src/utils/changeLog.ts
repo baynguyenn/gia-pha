@@ -1,6 +1,7 @@
 import type { ChangeContext, ChangeSource, MemberChange } from '../types/genealogy';
 import { CHANGE_SOURCE_LABELS } from '../types/genealogy';
 import { csvEscape } from './csvCell';
+import { chuanLoaiCon, LOAI_CON_INFO } from './loaiCon';
 
 /** localStorage: tên người sửa ("Bạn là ai") để ghi changed_by vào nhật ký. */
 export const LS_EDITOR_NAME_KEY = 'gia_pha_editor_name_v1';
@@ -137,7 +138,8 @@ export function formatChangeValue(field: string, value: string | null | undefine
     return labels[(value ?? '').trim()] ?? (value ?? '(trống)');
   }
   const v = (value ?? '').trim();
-  if (['id', 'id_bo', 'id_chong', 'id_me'].includes(field)) return v === '' ? '(chưa nối)' : '(đã nối người thân)';
+  if (field === 'loai_con') return LOAI_CON_INFO[chuanLoaiCon(v)].label;
+  if (['id', 'id_bo', 'id_chong', 'id_me', 'id_bo_de'].includes(field)) return v === '' ? '(chưa nối)' : '(đã nối người thân)';
   return v === '' ? '(trống)' : v;
 }
 

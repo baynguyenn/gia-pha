@@ -38,7 +38,7 @@
 -- 1. BẢNG VÀ CHỈ MỤC
 -- ---------------------------------------------------------------------
 
--- 1.1 members: 24 cột dữ liệu (đúng thứ tự CSV) + xác nhận + ngữ cảnh
+-- 1.1 members: 26 cột dữ liệu (đúng thứ tự CSV) + xác nhận + ngữ cảnh
 -- nhật ký + version.
 create table if not exists public.members (
   id text primary key,
@@ -66,6 +66,13 @@ create table if not exists public.members (
   id_me text not null default '',
   -- Tên khác: húy, tự, thụy, hiệu, tên thường gọi… (ghi tự do)
   ten_khac text not null default '',
+  -- Loại con: '' con đẻ; 'nuoi' con nuôi; 'thua_tu' con thừa tự (nối dõi);
+  -- 'rieng' con riêng của vợ. Con nuôi, thừa tự: id_bo / id_me là bố mẹ
+  -- nuôi (nhánh trên cây), id_bo_de là bố (mẹ) đẻ nếu có trên cây.
+  -- Con riêng của vợ: id_bo là cha dượng, id_me là mẹ đẻ.
+  loai_con text not null default ''
+    check (loai_con in ('', 'nuoi', 'thua_tu', 'rieng')),
+  id_bo_de text not null default '',
   -- Xác nhận cả họ: chua / cho_duyet / da_xac_nhan / tranh_chap
   xac_nhan text not null default 'chua'
     check (xac_nhan in ('chua', 'cho_duyet', 'da_xac_nhan', 'tranh_chap')),
@@ -124,11 +131,15 @@ alter table public.members add column if not exists xac_nhan text not null defau
 alter table public.members add column if not exists xac_nhan_boi text not null default '';
 alter table public.members add column if not exists xac_nhan_luc timestamptz;
 alter table public.members add column if not exists ten_khac text not null default '';
+alter table public.members add column if not exists loai_con text not null default ''
+  check (loai_con in ('', 'nuoi', 'thua_tu', 'rieng'));
+alter table public.members add column if not exists id_bo_de text not null default '';
 
 -- Duyệt cây theo quan hệ (tính phạm vi chi, kiểm người còn trỏ tới).
 create index if not exists members_id_bo_idx on public.members (id_bo);
 create index if not exists members_id_chong_idx on public.members (id_chong);
 create index if not exists members_id_me_idx on public.members (id_me);
+create index if not exists members_id_bo_de_idx on public.members (id_bo_de);
 
 -- 1.2 pending_requests: đề xuất chờ duyệt (changes = { ô: { old, new } }).
 create table if not exists public.pending_requests (
@@ -786,7 +797,8 @@ begin
       -- Mã mới mà đã có người trỏ tới (liên kết mồ côi sót lại) thì tạo ra
       -- là kéo cả nhánh đó vào chi mình: chỉ Admin được nối.
       if exists (select 1 from public.members m
-                  where m.id_bo = new.id or m.id_me = new.id or m.id_chong = new.id) then
+                  where m.id_bo = new.id or m.id_me = new.id or m.id_chong = new.id
+                     or m.id_bo_de = new.id) then
         raise exception 'Ma % dang duoc nguoi khac tro toi: chi Admin tao duoc', new.id;
       end if;
       return new;
@@ -826,7 +838,7 @@ create trigger members_scope_guard
   for each row execute function public.members_scope_guard();
 
 -- 3.3 Không xóa người khi còn người khác trỏ tới (con theo id_bo/id_me,
--- vợ theo id_chong): xóa thì các liên kết đó thành mồ côi, cây đứt nhánh,
+-- vợ theo id_chong, con nuôi/thừa tự theo id_bo_de): xóa thì các liên kết đó thành mồ côi, cây đứt nhánh,
 -- và mã bị bỏ trống có thể bị tạo lại để chiếm nhánh. Trigger AFTER chạy
 -- sau khi cả câu lệnh xóa xong, nên xóa cả nhánh trong MỘT lệnh vẫn được.
 -- Xóa người thì gỡ luôn liên kết tài khoản và gốc chi đang trỏ vào người đó.
@@ -837,6 +849,7 @@ declare
 begin
   select m.id into v_dep from public.members m
    where m.id_bo = old.id or m.id_me = old.id or m.id_chong = old.id
+      or m.id_bo_de = old.id
    limit 1;
   if v_dep is not null then
     raise exception 'Con nguoi tro toi %: % (chuyen hoac xoa ho truoc)', old.id, v_dep;
@@ -903,7 +916,7 @@ begin
     return new;
   end if;
 
-  -- UPDATE: so từng cột trong 24 cột dữ liệu (bỏ qua version, updated_at
+  -- UPDATE: so từng cột trong 26 cột dữ liệu (bỏ qua version, updated_at
   -- và 5 cột ngữ cảnh last_*). Mỗi cột đổi ghi 1 dòng old/new dạng text;
   -- chua_xac_minh ghi '1' khi true, '' khi false (nhất quán với CSV).
   ctx_source := coalesce(nullif(new.last_change_source, ''), 'admin_direct');
@@ -1006,6 +1019,14 @@ begin
   if old.ten_khac is distinct from new.ten_khac then
     insert into public.member_changes (member_id, field, old_value, new_value, changed_by, source, request_id, confirmed_by, batch_id)
     values (new.id, 'ten_khac', old.ten_khac, new.ten_khac, ctx_changed_by, ctx_source, ctx_request_id, ctx_confirmed_by, ctx_batch_id);
+  end if;
+  if old.loai_con is distinct from new.loai_con then
+    insert into public.member_changes (member_id, field, old_value, new_value, changed_by, source, request_id, confirmed_by, batch_id)
+    values (new.id, 'loai_con', old.loai_con, new.loai_con, ctx_changed_by, ctx_source, ctx_request_id, ctx_confirmed_by, ctx_batch_id);
+  end if;
+  if old.id_bo_de is distinct from new.id_bo_de then
+    insert into public.member_changes (member_id, field, old_value, new_value, changed_by, source, request_id, confirmed_by, batch_id)
+    values (new.id, 'id_bo_de', old.id_bo_de, new.id_bo_de, ctx_changed_by, ctx_source, ctx_request_id, ctx_confirmed_by, ctx_batch_id);
   end if;
 
   -- Mục 4: theo dõi thêm 3 cột xác nhận cả họ.
@@ -1566,7 +1587,7 @@ $$;
 -- 5.1 save_members: lưu nhiều người, khóa theo version từng dòng.
 -- Mỗi phần tử của rows là một người + expected_version (null = người mới).
 -- Kết quả: mảng { id, ok, new_version | reason, ... } theo đúng thứ tự.
---   reason: data_rule (vi phạm R1/R2/R3/R7, kèm rule + message), exists
+--   reason: data_rule (vi phạm R1/R2/R3/R7/R10, kèm rule + message), exists
 --   (người mới nhưng mã đã có), version_conflict, missing.
 -- Admin và trưởng chi gọi được; cổng phạm vi (3.2) kiểm từng dòng ghi.
 -- Chỉ ADMIN bỏ qua được quy tắc dữ liệu, bằng ghi chú có tiền tố
@@ -1591,6 +1612,8 @@ declare
   v_id_bo text;
   v_id_chong text;
   v_id_me text;
+  v_loai_con text;
+  v_id_bo_de text;
   v_note text;
   v_rule text;
   v_msg text;
@@ -1653,6 +1676,9 @@ begin
     v_id_bo := coalesce(r ->> 'id_bo', '');
     v_id_chong := coalesce(r ->> 'id_chong', '');
     v_id_me := coalesce(r ->> 'id_me', '');
+    -- App bản cũ không gửi hai khóa này: không kiểm, giữ giá trị đang có.
+    v_loai_con := case when r ? 'loai_con' then coalesce(r ->> 'loai_con', '') end;
+    v_id_bo_de := case when r ? 'id_bo_de' then coalesce(r ->> 'id_bo_de', '') end;
     v_note := coalesce(r ->> 'last_change_note', '');
     v_rule := null;
     v_msg := null;
@@ -1740,6 +1766,40 @@ begin
       end if;
     end if;
 
+    -- R10: loại con (con nuôi, thừa tự, con riêng) và bố đẻ (id_bo_de).
+    if v_rule is null and v_loai_con is not null then
+      if v_loai_con not in ('', 'nuoi', 'thua_tu', 'rieng') then
+        v_rule := 'R10'; v_msg := 'Loại con "' || v_loai_con || '" không hợp lệ.';
+      elsif v_loai_con <> '' and v_vai_tro = 'vo_dau' then
+        v_rule := 'R10'; v_msg := 'Vợ / con dâu không ghi loại con.';
+      elsif v_loai_con <> '' and v_id_bo = '' then
+        v_rule := 'R10'; v_msg := 'Con nuôi, thừa tự, con riêng phải nối bố (mẹ) nuôi dưỡng.';
+      end if;
+    end if;
+    if v_rule is null and coalesce(v_id_bo_de, '') <> '' then
+      if coalesce(v_loai_con, '') not in ('nuoi', 'thua_tu') then
+        v_rule := 'R10'; v_msg := 'Chỉ con nuôi, con thừa tự mới ghi bố đẻ.';
+      elsif v_id_bo_de = r_id then
+        v_rule := 'R2'; v_msg := 'Bố đẻ trỏ về chính mình.';
+      elsif v_id_bo_de = v_id_bo then
+        v_rule := 'R10'; v_msg := 'Bố đẻ trùng bố nuôi: là con đẻ thì bỏ loại con.';
+      else
+        v_ref := v_index -> v_id_bo_de;
+        if v_ref is not null then
+          ref_vai_tro := v_ref ->> 'vai_tro';
+        else
+          ref_vai_tro := null;
+          select vai_tro into ref_vai_tro
+            from public.members where id = v_id_bo_de;
+        end if;
+        if ref_vai_tro is null then
+          v_rule := 'R2'; v_msg := 'Bố đẻ "' || v_id_bo_de || '" không tồn tại.';
+        elsif ref_vai_tro = 'vo_dau' then
+          v_rule := 'R2'; v_msg := 'Bố đẻ "' || v_id_bo_de || '" là vo_dau, sai vai trò.';
+        end if;
+      end if;
+    end if;
+
     -- R7: vòng lặp bố-con (đi theo id_bo trong đợt ghi + bảng).
     if v_rule is null and v_id_bo <> '' then
       v_seen := array[r_id];
@@ -1780,6 +1840,7 @@ begin
         trang_thai, nam_sinh, ngay_mat, ngay_gio_am, thong_tin_chong,
         nghe_nghiep, noi_cong_tac, hoc_vi, hoc_ham, giai_thuong,
         so_dien_thoai, dia_chi, ghi_chu, chua_xac_minh, id_me, ten_khac,
+        loai_con, id_bo_de,
         xac_nhan, xac_nhan_boi, xac_nhan_luc,
         last_changed_by, last_change_source, last_change_note,
         last_batch_id, last_request_id,
@@ -1809,6 +1870,8 @@ begin
         coalesce(lower(r ->> 'chua_xac_minh') in ('true', 't', '1', 'yes'), false),
         coalesce(r ->> 'id_me', ''),
         coalesce(r ->> 'ten_khac', ''),
+        coalesce(v_loai_con, ''),
+        coalesce(v_id_bo_de, ''),
         case when coalesce(r ->> 'xac_nhan', 'chua') in ('chua', 'cho_duyet', 'da_xac_nhan', 'tranh_chap')
              then coalesce(r ->> 'xac_nhan', 'chua') else 'chua' end,
         coalesce(r ->> 'xac_nhan_boi', ''),
@@ -1861,6 +1924,9 @@ begin
         -- App bản cũ (chưa biết cột này) không gửi ten_khac: giữ nguyên.
         ten_khac = case when r ? 'ten_khac'
           then coalesce(r ->> 'ten_khac', '') else ten_khac end,
+        -- Tương tự: loại con và bố đẻ (thêm 12/2026).
+        loai_con = coalesce(v_loai_con, loai_con),
+        id_bo_de = coalesce(v_id_bo_de, id_bo_de),
         -- Không gửi 3 cột xác nhận thì giữ nguyên giá trị đang có.
         xac_nhan = case
           when r ? 'xac_nhan' and coalesce(r ->> 'xac_nhan', 'chua') in ('chua', 'cho_duyet', 'da_xac_nhan', 'tranh_chap')
@@ -3491,7 +3557,7 @@ $$;
 -- để biết database đã chạy bản SQL mới chưa. Sửa tệp này thì tăng số ở cả
 -- hai nơi (test kiểm hai số khớp nhau).
 create or replace function public.schema_version() returns integer
-language sql immutable as $$ select 20261224 $$;
+language sql immutable as $$ select 20261225 $$;
 
 -- ---------------------------------------------------------------------
 -- 6. QUYỀN BẢNG + RLS
@@ -3534,6 +3600,7 @@ grant select (
   id, ho_ten, vai_tro, gioi_tinh, doi, id_bo, id_chong, thu_tu, trang_thai,
   nam_sinh, ngay_mat, ngay_gio_am, thong_tin_chong, nghe_nghiep, noi_cong_tac,
   hoc_vi, hoc_ham, giai_thuong, ghi_chu, chua_xac_minh, id_me, ten_khac,
+  loai_con, id_bo_de,
   xac_nhan, xac_nhan_boi, xac_nhan_luc,
   last_changed_by, last_change_source, last_change_note, last_batch_id,
   last_request_id, version, updated_at

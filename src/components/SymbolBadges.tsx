@@ -1,5 +1,7 @@
 import React from 'react';
 import { PersonSymbols, SYMBOL_LEGEND } from '../utils/genealogyRules';
+import type { Member } from '../types/genealogy';
+import { chuanLoaiCon, LOAI_CON_INFO } from '../utils/loaiCon';
 
 const base =
   'inline-flex items-center justify-center shrink-0 rounded border font-bold leading-none';
@@ -99,6 +101,36 @@ export function SoTron({
   );
 }
 
+/**
+ * Nhãn chữ cho con nuôi, con thừa tự, con riêng của vợ ("Thừa tự", "Con
+ * nuôi", "Con riêng"). Con đẻ: không hiện gì. `title` nói rõ bố nuôi, bố đẻ.
+ */
+export function LoaiConChip({
+  member,
+  title,
+  tone = 'light',
+}: {
+  member: Pick<Member, 'loai_con'>;
+  title?: string;
+  tone?: 'light' | 'onDark';
+}) {
+  const l = chuanLoaiCon(member.loai_con);
+  if (!l) return null;
+  const text = LOAI_CON_INFO[l].ngan;
+  return (
+    <span
+      title={title || LOAI_CON_INFO[l].label}
+      className={`inline-flex items-center shrink-0 whitespace-nowrap rounded border px-1 leading-[1.35] text-[9px] font-bold ${
+        tone === 'onDark'
+          ? 'border-white/70 text-white border-dashed'
+          : 'border-violet-400 border-dashed bg-violet-50 text-violet-900'
+      }`}
+    >
+      {text}
+    </span>
+  );
+}
+
 /** Bảng chú giải ký hiệu — đặt ở đầu cây (khi mở rộng phần đầu) và đầu bản in. */
 // Màu ký hiệu trên nền sáng (bảng "Hướng dẫn hiển thị" trên điện thoại):
 // màu gốc dành cho nền đỏ sẫm của đầu trang, đặt lên nền trắng thì quá nhạt.
@@ -129,6 +161,10 @@ export function SymbolLegend({ tone = 'dark' }: { tone?: 'dark' | 'light' }) {
           {item.label}
         </span>
       ))}
+      <span className="inline-flex items-center gap-1">
+        <LoaiConChip member={{ loai_con: 'thua_tu' }} tone={light ? 'light' : 'onDark'} />
+        Nhãn viền đứt — Con thừa tự, Con nuôi, Con riêng của vợ
+      </span>
     </div>
   );
 }

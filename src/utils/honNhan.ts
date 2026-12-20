@@ -3,8 +3,12 @@
  *
  * - Hai người cùng có trên cây: tìm tổ chung gần nhất, đếm đời hai bên
  *   (tổ chung là đời 1, như Luật Hôn nhân và gia đình 2014, Điều 3 khoản 18),
- *   xét cấm kết hôn theo Điều 5 khoản 2 điểm d (trực hệ, ba đời, thông gia
- *   trực hệ, mẹ kế/cha dượng) và theo lệ họ (Admin đặt số đời).
+ *   xét cấm kết hôn theo Điều 5 khoản 2 điểm d (trực hệ, ba đời, cha mẹ nuôi
+ *   với con nuôi, thông gia trực hệ, mẹ kế/cha dượng) và theo lệ họ (Admin
+ *   đặt số đời).
+ * - Máu mủ tính theo bố mẹ ĐẺ (utils/loaiCon.ts): con nuôi, con thừa tự đi
+ *   lên theo bố đẻ (id_bo_de), con riêng của vợ đi lên theo mẹ. Nếu theo cây
+ *   (tính cả bố mẹ nuôi) thì gần hơn, nêu thêm để gia đình hỏi ý các cụ.
  * - Người kia không có trên cây: dò tên bố mẹ, ông bà của người ấy trong gia
  *   phả (tên người, tên khác, thông tin chồng của con gái trong họ) rồi xét
  *   như trên qua người trùng tên. Thông tin người ấy chỉ tính trên máy,
@@ -16,6 +20,7 @@
  */
 import type { Member } from '../types/genealogy';
 import { foldVietnamese } from './search.ts';
+import { boMeDeIds, boMeNuoiDuong, chuanLoaiCon, LOAI_CON_INFO } from './loaiCon.ts';
 
 /** Phạm vi pháp luật cấm: ba đời. */
 export const LUAT_BA_DOI = 3;
@@ -27,10 +32,10 @@ export const LE_HO_CHOICES = [0, 4, 5, 6, 7, 8, 9, 10, LE_HO_CA_HO] as const;
 export const CAN_CU_TRUC_HE = 'Luật Hôn nhân và gia đình 2014, Điều 5 khoản 2 điểm d; Điều 3 khoản 17.';
 export const CAN_CU_BA_DOI = 'Luật Hôn nhân và gia đình 2014, Điều 5 khoản 2 điểm d; Điều 3 khoản 18.';
 export const CAN_CU_THONG_GIA = 'Luật Hôn nhân và gia đình 2014, Điều 5 khoản 2 điểm d.';
+export const CAN_CU_CON_NUOI = 'Luật Hôn nhân và gia đình 2014, Điều 5 khoản 2 điểm d.';
 
 export const LUU_Y_CHI_TINH_THEO_PHA =
-  'Chỉ tính theo gia phả đã ghi. Người chưa được ghi (nhất là con cháu bên ngoại, con nuôi, con riêng) thì máy không biết. ' +
-  'Pháp luật cũng cấm kết hôn giữa cha mẹ nuôi với con nuôi, việc này gia phả chưa ghi nên không xét được. ' +
+  'Chỉ tính theo gia phả đã ghi. Người chưa được ghi (nhất là con cháu bên ngoại), và con nuôi, con riêng chưa ghi đúng loại con, thì máy không biết. ' +
   'Trước khi cưới, gia đình vẫn nên hỏi các cụ hai bên.';
 
 /** Chuẩn hóa số đời lệ họ: dưới 4 là chưa đặt (luật đã cấm trong 3 đời). */
@@ -70,6 +75,8 @@ export interface QuanHeMau {
   duongB: Member[];
   /** Đường nối đi qua con gái trong họ (bên ngoại). */
   quaBenNgoai: boolean;
+  /** Đường theo cây (qua bố mẹ nuôi, cha dượng), không cùng dòng máu. */
+  theoCay?: boolean;
 }
 
 export interface KetQuaHonNhan {
@@ -93,9 +100,14 @@ interface NguCanh {
   childrenOf: Map<string, Member[]>;
   /** Đời nhỏ nhất trên cây (đời Cụ Tổ). */
   minDoi: number;
+  /**
+   * 'mau': đi lên theo bố mẹ đẻ (máu mủ, mặc định). 'cay': theo đường nối
+   * trên cây (id_bo, id_me), tính cả bố mẹ nuôi, cha dượng.
+   */
+  theo: 'mau' | 'cay';
 }
 
-function taoNguCanh(members: Member[]): NguCanh {
+function taoNguCanh(members: Member[], theo: 'mau' | 'cay' = 'mau'): NguCanh {
   const byId = new Map(members.map((m) => [m.id, m]));
   const wivesOf = new Map<string, Member[]>();
   const childrenOf = new Map<string, Member[]>();
@@ -114,7 +126,7 @@ function taoNguCanh(members: Member[]): NguCanh {
     }
     if (m.vai_tro !== 'vo_dau' && Number.isFinite(Number(m.doi))) minDoi = Math.min(minDoi, Number(m.doi));
   }
-  return { byId, wivesOf, childrenOf, minDoi: Number.isFinite(minDoi) ? minDoi : 1 };
+  return { byId, wivesOf, childrenOf, minDoi: Number.isFinite(minDoi) ? minDoi : 1, theo };
 }
 
 function laNu(m: Member): boolean {
@@ -124,10 +136,14 @@ function laNam(m: Member): boolean {
   return m.vai_tro !== 'con_gai' && m.vai_tro !== 'vo_dau' && m.gioi_tinh === 'Nam';
 }
 
-/** Bố mẹ đẻ có trên cây (id_bo, id_me; nối theo mẹ thì id_bo là mẹ). */
+/**
+ * Bố mẹ có trên cây. Mặc định là bố mẹ ĐẺ (con nuôi, thừa tự: bố đẻ; con
+ * riêng của vợ: mẹ); ctx.theo = 'cay' thì theo đường nối trên cây (id_bo,
+ * id_me; nối theo mẹ thì id_bo là mẹ).
+ */
 function chaMe(m: Member, ctx: NguCanh): Member[] {
   const out: Member[] = [];
-  for (const id of [m.id_bo, m.id_me]) {
+  for (const id of ctx.theo === 'cay' ? [m.id_bo, m.id_me] : boMeDeIds(m)) {
     if (!id || id === m.id) continue;
     const p = ctx.byId.get(id);
     if (p && !out.includes(p)) out.push(p);
@@ -295,23 +311,68 @@ function danhGiaMau(
   };
 }
 
+/** Bố mẹ nuôi (con nuôi, thừa tự) có trên cây: luật coi như cha mẹ. */
+function chaMeNuoi(m: Member, ctx: NguCanh): Member[] {
+  const out: Member[] = [];
+  for (const { id, vai } of boMeNuoiDuong(m)) {
+    if (vai === 'cha_duong') continue;
+    const p = ctx.byId.get(id);
+    if (p && !out.includes(p)) out.push(p);
+  }
+  return out;
+}
+
+/** Cha mẹ nuôi – con nuôi (kể cả con thừa tự): một chiều (b là cha/mẹ nuôi của a). */
+function conNuoiMotChieu(a: Member, b: Member, ctx: NguCanh): string[] {
+  const out: string[] = [];
+  const loai = chuanLoaiCon(a.loai_con);
+  if (loai !== 'nuoi' && loai !== 'thua_tu') return out;
+  const loaiText = LOAI_CON_INFO[loai].label.toLowerCase();
+  const nuoi = chaMeNuoi(a, ctx);
+  if (nuoi.includes(b)) {
+    out.push(
+      `${ten(a)} là ${loaiText} của ${ten(b)}: pháp luật cấm kết hôn giữa cha, mẹ nuôi với con nuôi, kể cả người đã từng là cha, mẹ nuôi. ${CAN_CU_CON_NUOI}`,
+    );
+    return out;
+  }
+  // Chưa ghi mẹ nuôi: vợ của bố nuôi có thể là mẹ nuôi.
+  const boNuoi = a.id_bo ? ctx.byId.get(a.id_bo) : undefined;
+  if (!a.id_me && boNuoi && laNu(b) && voChong(boNuoi, ctx).includes(b)) {
+    out.push(
+      `${ten(a)} là ${loaiText} của ${ten(boNuoi)}; ${ten(b)} là vợ của ${ten(boNuoi)}, chưa ghi ai là mẹ nuôi: ` +
+        `nếu bà cùng nhận nuôi thì là mẹ nuôi, nếu không thì là mẹ kế. Pháp luật cấm cả hai trường hợp. ${CAN_CU_CON_NUOI}`,
+    );
+  }
+  return out;
+}
+
 /** Thông gia trực hệ, mẹ kế/cha dượng: một chiều (a nhìn sang b). */
 function thongGiaMotChieu(a: Member, b: Member, ctx: NguCanh): string[] {
   const out: string[] = [];
-  // b là bố/mẹ của vợ/chồng a: cha chồng – con dâu, mẹ vợ – con rể.
+  // b là bố/mẹ (đẻ hoặc nuôi) của vợ/chồng a: cha chồng – con dâu, mẹ vợ – con rể.
   for (const s of voChong(a, ctx)) {
-    if (chaMe(s, ctx).includes(b)) {
+    if (chaMe(s, ctx).includes(b) || chaMeNuoi(s, ctx).includes(b)) {
       out.push(
         `${ten(b)} là ${tenBacTren(1, b)} của ${ten(s)}, người đã hoặc đang là ${laNu(s) ? 'vợ' : 'chồng'} của ${ten(a)}: ` +
           `pháp luật cấm kết hôn giữa cha chồng với con dâu, mẹ vợ với con rể, kể cả khi đã ly hôn hay người kia đã mất. ${CAN_CU_THONG_GIA}`,
       );
     }
   }
-  // b là vợ/chồng của bố/mẹ a mà không phải bố/mẹ đẻ: mẹ kế, cha dượng.
-  const parents = chaMe(a, ctx);
+  // Con riêng của vợ: bố ghi trên cây (id_bo) là cha dượng.
+  if (chuanLoaiCon(a.loai_con) === 'rieng' && a.id_bo === b.id) {
+    out.push(
+      `${ten(b)} là cha dượng của ${ten(a)} (con riêng của vợ). Pháp luật cấm kết hôn giữa cha dượng với con riêng của vợ. ${CAN_CU_THONG_GIA}`,
+    );
+    return out;
+  }
+  // b là vợ/chồng của bố/mẹ (đẻ hoặc nuôi) của a mà không phải chính bố/mẹ: mẹ kế, cha dượng.
+  const nuoi = chaMeNuoi(a, ctx);
+  const parents = [...chaMe(a, ctx), ...nuoi.filter((p) => !chaMe(a, ctx).includes(p))];
   if (!parents.includes(b)) {
     for (const p of parents) {
       if (!voChong(p, ctx).includes(b)) continue;
+      // Vợ của bố nuôi khi chưa ghi mẹ nuôi: đã nói ở conNuoiMotChieu.
+      if (nuoi.includes(p) && !a.id_me && laNu(b)) continue;
       const chuaRoMe = laNu(b) && !a.id_me;
       out.push(
         `${ten(b)} là ${laNu(b) ? 'vợ' : 'chồng'} của ${ten(p)} (${tenBacTren(1, p)} của ${ten(a)})` +
@@ -334,7 +395,13 @@ function khoangTrong(start: Member, anc: Map<string, Buoc>, ctx: NguCanh): strin
   for (const id of anc.keys()) {
     const p = ctx.byId.get(id);
     if (!p) continue;
-    for (const pid of [p.id_bo, p.id_me]) {
+    const loai = chuanLoaiCon(p.loai_con);
+    if ((loai === 'nuoi' || loai === 'thua_tu') && !p.id_bo_de) {
+      out.push(
+        `${ten(p)} là ${LOAI_CON_INFO[loai].label.toLowerCase()}, chưa ghi bố đẻ trên cây: họ hàng bên đẻ của ${ten(p)} không xét được.`,
+      );
+    }
+    for (const pid of [p.id_bo, p.id_me, p.id_bo_de]) {
       if (pid && pid !== p.id && !ctx.byId.has(pid)) {
         out.push(`${ten(p)}: bố/mẹ đã ghi (mã ${pid}) không còn trên cây, đường lên bị đứt.`);
       }
@@ -343,6 +410,7 @@ function khoangTrong(start: Member, anc: Map<string, Buoc>, ctx: NguCanh): strin
       p.vai_tro !== 'vo_dau' &&
       !p.id_bo &&
       !p.id_me &&
+      !loai &&
       Number.isFinite(Number(p.doi)) &&
       Number(p.doi) > ctx.minDoi
     ) {
@@ -386,19 +454,78 @@ export function kiemTraHaiNguoi(a: Member, b: Member, members: Member[], leHoDoi
     muc = r.muc;
     lyDo.push(...r.lyDo);
     quanHe = { tong: tc.tong, doiA: tc.dA + 1, doiB: tc.dB + 1, duongA, duongB, quaBenNgoai: ngoai };
-  } else {
-    lyDo.push('Không tìm thấy tổ chung của hai người trên gia phả.');
   }
-  const tg = [...thongGiaMotChieu(a, b, ctx), ...thongGiaMotChieu(b, a, ctx)];
+  const tg = [
+    ...conNuoiMotChieu(a, b, ctx),
+    ...conNuoiMotChieu(b, a, ctx),
+    ...thongGiaMotChieu(a, b, ctx),
+    ...thongGiaMotChieu(b, a, ctx),
+  ];
   if (tg.length > 0) {
     muc = gopMuc(muc, 'cam');
     lyDo.push(...tg);
+  }
+  // Theo cây (tính cả bố mẹ nuôi, cha dượng) mà gần hơn máu mủ: không cùng
+  // máu nên luật không cấm (trừ cha mẹ nuôi – con nuôi ở trên), nhưng là
+  // người trong họ theo gia phả: nêu ra để gia đình hỏi ý các cụ.
+  let tieuDeRieng = '';
+  if (muc !== 'cam') {
+    const ctxCay = taoNguCanh(members, 'cay');
+    const ancA2 = toTien([{ m: a, base: 0 }], ctxCay);
+    const ancB2 = toTien([{ m: b, base: 0 }], ctxCay);
+    const tc2 = timToChung(ancA2, ancB2, ctxCay);
+    const pham = (t: ToChung) => Math.max(t.dA, t.dB);
+    if (tc2 && (!tc || pham(tc2) < pham(tc))) {
+      const duongA = duongLen(ancA2, tc2.tong.id, ctxCay);
+      const duongB = duongLen(ancB2, tc2.tong.id, ctxCay);
+      const doiA = tc2.dA + 1;
+      const doiB = tc2.dB + 1;
+      const T = ten(tc2.tong);
+      const phamCay = Math.max(doiA, doiB);
+      const coLeHo = leHo > 0 && phamCay <= leHo;
+      lyDo.push(
+        `Theo cây gia phả (tính cả con nuôi, con thừa tự, con riêng): tổ chung là ${T}; tính ${T} là đời 1 thì ${ten(a)} ở đời ${doiA}, ${ten(b)} ở đời ${doiB}. ` +
+          'Đường này đi qua bố mẹ nuôi hoặc cha dượng, không cùng dòng máu nên pháp luật không cấm vì họ hàng; ' +
+          (coLeHo
+            ? `nhưng theo gia phả là người trong họ, trong lệ ${leHo === LE_HO_CA_HO ? 'cả họ' : `${leHo} đời`} của họ.`
+            : 'nhiều họ vẫn coi là người trong họ, nên hỏi ý các cụ.'),
+      );
+      const truoc = muc;
+      muc = gopMuc(muc, coLeHo ? 'le_ho' : 'xa');
+      if (!quanHe) {
+        quanHe = {
+          tong: tc2.tong,
+          doiA,
+          doiB,
+          duongA,
+          duongB,
+          quaBenNgoai: coQuaBenNgoai(duongA, false) || coQuaBenNgoai(duongB, false),
+          theoCay: true,
+        };
+      }
+      if (muc === 'xa' && truoc !== 'xa') tieuDeRieng = 'Người trong họ theo cây, không cùng dòng máu: pháp luật không cấm';
+    }
+  }
+  if (!tc) {
+    // Không có tổ chung theo bố mẹ đẻ. Có quan hệ nuôi dưỡng (cấm hoặc theo
+    // cây) thì nói rõ là không cùng dòng máu, để khỏi hiểu là "không liên quan".
+    lyDo.unshift(
+      tg.length > 0 || quanHe?.theoCay
+        ? 'Theo bố mẹ đẻ, hai người không có tổ chung trên gia phả (không cùng dòng máu).'
+        : 'Không tìm thấy tổ chung của hai người trên gia phả.',
+    );
   }
   const ghiChu: string[] = [];
   if (voChong(a, ctx).includes(b)) ghiChu.push(`Trên cây đã ghi ${ten(a)} và ${ten(b)} là vợ chồng.`);
   // Chỉ nêu chỗ thiếu khi chưa thấy gì nặng: đã cấm thì thiếu thêm cũng vậy.
   if (muc !== 'cam') ghiChu.push(...khoangTrong(a, ancA, ctx), ...khoangTrong(b, ancB, ctx));
-  return { muc, tieuDe: tieuDeTheoMuc(muc, leHo), lyDo, quanHe, ghiChu: [...new Set(ghiChu)].slice(0, 6) };
+  return {
+    muc,
+    tieuDe: tieuDeRieng || tieuDeTheoMuc(muc, leHo),
+    lyDo,
+    quanHe,
+    ghiChu: [...new Set(ghiChu)].slice(0, 6),
+  };
 }
 
 // ---------------------------------------------------------------------------

@@ -20,7 +20,7 @@ thử**: dữ liệu chỉ lưu trong trình duyệt, không có Quỹ họ.
 
 | Bảng | Nội dung |
 |---|---|
-| `members` | Người trên cây: 24 cột dữ liệu (như tệp CSV) và các cột xác nhận, phiên bản |
+| `members` | Người trên cây: 26 cột dữ liệu (như tệp CSV) và các cột xác nhận, phiên bản |
 | `pending_requests` | Đề xuất sửa, thêm người đang chờ duyệt |
 | `member_changes` | Nhật ký sửa: mỗi ô đổi một dòng, do trigger ghi, app chỉ đọc |
 | `member_confirmations` | Các lượt xác nhận "Đúng / Sai" |
@@ -217,20 +217,55 @@ khổ giữ nguyên; số đặt ở dòng tên đầu còn đủ chỗ trong ô
 1…; chưa ghi mẹ hoặc mẹ không phải vợ của bố thì 0) rồi `thu_tu`; đích tôn
 tính theo con trưởng đó.
 
+**Con nuôi, con thừa tự, con riêng** (database 20261225; `src/utils/loaiCon.ts`):
+hai cột `members.loai_con` (`''` con đẻ, `thua_tu`, `nuoi`, `rieng`; check ở
+bảng) và `members.id_bo_de` (bố hoặc mẹ đẻ trên cây, chỉ cho `nuoi`,
+`thua_tu`). Người con vẫn treo dưới `id_bo` như mọi người con khác: với
+`thua_tu`/`nuoi` là bố nhận (bố nuôi), `id_me` là mẹ nuôi; với `rieng`,
+`id_bo` là cha dượng và `id_me` là mẹ đẻ. Không vẽ nét nối sang bố đẻ (nét
+đó cắt ngang cây); thay bằng nhãn chữ viền đứt trên thanh thẻ (`LoaiConChip`
+trong `SymbolBadges.tsx`, bản in ảnh thêm "• Thừa tự" sau "Thứ Y"), dòng
+"Bố đẻ" và "Con đẻ đã làm con … nhà khác" trong bảng chi tiết (`conDaChoDi`),
+câu "Con thừa tự của ông X… Con đẻ của ông Z" trong Sách gia phả. Hai bản
+poster 120×240 cm chưa ghi nhãn này (giữ nguyên bố cục đã canh khổ).
+
+- Phạm vi chi (`branch_member_ids`) đi theo `id_bo` như cũ, không theo
+  `id_bo_de`: trưởng chi ghi được bố đẻ ở chi khác cho người trong chi mình.
+  Xóa một người đang là bố đẻ của ai đó bị chặn như xóa người có con.
+- `save_members` đọc hai cột chỉ khi bản ghi gửi lên có khóa đó (app cũ không
+  gửi thì giữ nguyên), kiểm **R10** (chặn): loại con hợp lệ; vợ/con dâu không
+  ghi loại con; có loại con thì phải có `id_bo`; chỉ `nuoi`/`thua_tu` ghi bố
+  đẻ; bố đẻ khác bố nuôi, có thật (R2), không phải vợ/con dâu. R7 xét cả vòng
+  qua bố đẻ. `src/utils/dataRules.mjs` kiểm giống thế ở trình duyệt, thêm cảnh
+  báo thừa tự chưa ghi bố đẻ; R6 (tuổi bố con) dùng bố đẻ khi có.
+- Con trưởng (`computeEldestSonIds`): bỏ `rieng`, xếp theo `hangLoaiCon` (con
+  đẻ 0, thừa tự 1, nuôi 2) rồi hạng mẹ rồi `thu_tu`.
+- Ô nhập: `LoaiConFields.tsx` (chọn loại con, lọc và chọn bố đẻ) trong form đề
+  xuất (thêm con, sửa người có bố) và form sửa trực tiếp; bảng sửa nhiều người
+  có hai cột riêng. CSV/JSON cũ thiếu hai cột thì màn nhập giữ giá trị đang có.
+
 **Kiểm tra trước khi cưới** (`src/utils/honNhan.ts`,
 `src/components/HonNhanModal.tsx`, nút **Trước khi cưới** nhóm "Tra cứu"):
 tính hết ở trình duyệt từ danh sách người đã tải, không gọi máy chủ.
 
-- Bố mẹ đẻ của một người là `id_bo` và `id_me` (nối theo mẹ thì `id_bo` là
-  con gái trong họ). Tìm tổ tiên hai bên theo bề rộng, tổ chung gần nhất là
+- Bố mẹ đẻ của một người lấy theo `boMeDeIds` (`loaiCon.ts`): con đẻ là
+  `id_bo` và `id_me` (nối theo mẹ thì `id_bo` là con gái trong họ); con nuôi,
+  thừa tự là `id_bo_de`; con riêng của vợ là `id_me`. Tìm tổ tiên hai bên theo bề rộng, tổ chung gần nhất là
   người có số đời lớn hơn của hai bên nhỏ nhất. Đếm đời như Luật Hôn nhân và
   gia đình 2014, Điều 3 khoản 18: tổ chung là đời 1, anh chị em ruột đời 2,
   con chú con bác, con cô con cậu con dì đời 3.
 - Mức: `cam` (trực hệ; cả hai trong ba đời; bố/mẹ của vợ/chồng; vợ/chồng của
   bố/mẹ mà không phải bố/mẹ đẻ, tức mẹ kế, cha dượng); `le_ho` (ngoài ba đời
   nhưng trong lệ họ `app_settings.le_ho_doi`); `xa`; `khong_thay`. Đường nối
-  đi qua con gái trong họ được ghi là bên ngoại. Chưa xét được cha mẹ nuôi,
-  con nuôi (gia phả chưa ghi).
+  đi qua con gái trong họ được ghi là bên ngoại.
+- Con nuôi: cấm thêm cha mẹ nuôi với con nuôi, con thừa tự (Luật HN&GĐ 2014
+  Điều 5 khoản 2 điểm d; mẹ nuôi tính là vợ của bố nuôi khi chưa ghi `id_me`,
+  lúc đó ghi "mẹ nuôi hoặc mẹ kế"), cha dượng với con riêng, và bố mẹ nuôi của
+  vợ/chồng. Sau khi xét theo máu, tính lại một lần **theo cây** (`taoNguCanh(
+  members, 'cay')`, mọi người theo `id_bo`/`id_me`): gần hơn theo máu thì ghi
+  thêm giải thích, mức `le_ho` nếu trong lệ họ, không thì `xa` với tiêu đề
+  "Người trong họ theo cây, không cùng dòng máu: pháp luật không cấm"
+  (`quanHe.theoCay`).
 - Người ngoài cây: tên (bỏ dấu, ít nhất 2 chữ) của chính người ấy, bố, mẹ,
   ông bà nội ngoại so với `ho_ten` và từng tên trong `ten_khac` (bỏ chữ "húy",
   "tự", "tên thường gọi"…): trùng hẳn, hoặc gần giống khi cùng họ, cùng tên,
