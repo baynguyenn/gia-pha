@@ -52,7 +52,8 @@ interface Props {
   branchIds: Set<string> | null;
   myUserId: string;
   onRefresh: () => Promise<void>;
-  onApprove: (userId: string, memberId: string) => Promise<void>;
+  /** hoTen: Admin điền hộ khi người xin vào chưa có họ tên. */
+  onApprove: (userId: string, memberId: string, hoTen?: string) => Promise<void>;
   onSetRole: (userId: string, role: AccountRole, roots: string[]) => Promise<void>;
   onSetStatus: (userId: string, status: 'hoat_dong' | 'khoa') => Promise<void>;
   /** Admin: tạo tài khoản dùng chung hoặc đổi mật khẩu của nó (true = xong). */
@@ -295,6 +296,7 @@ function AccountCard({
 }) {
   const { isAdmin, branchIds, members, myUserId } = props;
   const [memberId, setMemberId] = useState(account.member_id);
+  const [hoTenHo, setHoTenHo] = useState('');
   const [role, setRole] = useState<AccountRole>(account.role);
   const [roots, setRoots] = useState<string[]>(account.branch_roots);
   const [busy, setBusy] = useState(false);
@@ -342,6 +344,8 @@ function AccountCard({
       ? !account.member_id || Boolean(branchIds?.has(account.member_id))
       : Boolean(account.member_id && branchIds?.has(account.member_id)));
   const canLink = isAdmin || truongChiCanTouch;
+  // Chưa có họ tên thì chưa duyệt được: Admin điền hộ, trưởng chi phải chờ.
+  const missingName = account.status === 'cho_duyet' && !account.ho_ten.trim();
   const linkChanged = memberId !== account.member_id;
   const roleChanged =
     role !== account.role || (role === 'truong_chi' && roots.join('|') !== account.branch_roots.join('|'));
@@ -401,6 +405,32 @@ function AccountCard({
                 {account.branch_roots.map((r) => byId.get(r)?.ho_ten ?? r).join(', ') || 'chưa gán'}
               </strong>
             </div>
+          )}
+        </div>
+      )}
+
+      {canLink && missingName && (
+        <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 space-y-1.5">
+          <p className="text-stone-800">
+            {isAdmin
+              ? 'Người này chưa điền họ tên nên chưa duyệt được. Nhắn họ đăng nhập lại và gửi lời giới thiệu, hoặc điền hộ ở đây khi đã biết chắc là ai.'
+              : 'Người này chưa điền họ tên nên chưa duyệt được. Nhắn họ đăng nhập lại và gửi lời giới thiệu, hoặc nhờ Admin điền hộ.'}
+          </p>
+          {isAdmin && (
+            <>
+              <label className="block font-bold text-stone-700" htmlFor={`ho-ten-${account.user_id}`}>
+                Họ và tên
+              </label>
+              <input
+                id={`ho-ten-${account.user_id}`}
+                value={hoTenHo}
+                maxLength={120}
+                autoComplete="off"
+                onChange={(e) => setHoTenHo(e.target.value)}
+                placeholder="Nguyễn Văn A"
+                className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white"
+              />
+            </>
           )}
         </div>
       )}
@@ -524,9 +554,10 @@ function AccountCard({
         {account.status === 'cho_duyet' && canLink && (
           <button
             type="button"
-            disabled={busy || (!isAdmin && !memberId) || !account.ho_ten}
-            title={!account.ho_ten ? 'Người xin vào chưa điền họ tên' : undefined}
-            onClick={() => run(() => props.onApprove(account.user_id, memberId))}
+            disabled={busy || (!isAdmin && !memberId) || (missingName && !(isAdmin && hoTenHo.trim()))}
+            onClick={() =>
+              run(() => props.onApprove(account.user_id, memberId, missingName ? hoTenHo.trim() : undefined))
+            }
             className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <UserCheck className="w-4 h-4" /> Duyệt vào gia phả

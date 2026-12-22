@@ -880,14 +880,23 @@ export function useGenealogyStore() {
     return a ? a.ho_ten || a.ten_dang_nhap || a.email : 'tài khoản';
   };
 
-  /** Duyệt người xin vào, gắn với một người trên cây. */
+  /**
+   * Duyệt người xin vào, gắn với một người trên cây. hoTen: Admin điền hộ khi
+   * người đó chưa tự điền họ tên.
+   */
   const approveAccount = useCallback(
-    (userId: string, memberId: string) =>
-      runAccountRpc(
-        'approve_account',
-        { p_user_id: userId, p_member_id: memberId },
-        `Đã duyệt ${accountName(userId)}.`,
-      ),
+    (userId: string, memberId: string, hoTen?: string) =>
+      hoTen
+        ? runAccountRpc(
+            'approve_account_with_name',
+            { p_user_id: userId, p_ho_ten: hoTen, p_member_id: memberId },
+            `Đã duyệt ${hoTen}.`,
+          )
+        : runAccountRpc(
+            'approve_account',
+            { p_user_id: userId, p_member_id: memberId },
+            `Đã duyệt ${accountName(userId)}.`,
+          ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [runAccountRpc, accounts],
   );

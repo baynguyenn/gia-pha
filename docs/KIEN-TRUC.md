@@ -58,6 +58,9 @@ thử**: dữ liệu chỉ lưu trong trình duyệt, không có Quỹ họ.
   `set_account_status`. Trưởng chi chỉ duyệt người vào chi mình ở vai trò
   Thành viên và chỉ khóa được Thành viên trong chi. Luôn phải còn ít nhất một
   Admin đang hoạt động.
+- Tài khoản chưa có họ tên thì không duyệt được. Admin điền hộ và duyệt trong
+  một lần qua `approve_account_with_name` (database 20261231), không ghi đè tên
+  người đó đã tự điền.
 - Họ tên chỉ tự sửa được khi đang chờ duyệt (`update_my_intro`); đã duyệt rồi
   thì không tự đổi, để tránh mạo danh trong nhật ký. Tên ghi vào nhật ký, tin,
   sự kiện lấy theo tài khoản (`my_display_name()`); tài khoản chưa có họ tên
