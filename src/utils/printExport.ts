@@ -1,5 +1,5 @@
 import { Member } from '../types/genealogy';
-import { layoutPoster, measurePoster, POSTER_MM, type PosterLayoutOptions, type PosterMeasure } from './posterLayout';
+import { buildPosterTree, layoutPoster, measurePoster, POSTER_MM, type PosterLayoutOptions, type PosterMeasure } from './posterLayout';
 import { POSTER_FONTS, type PosterFontKey } from './posterFonts';
 import { drawPoster } from './posterDraw';
 import { SITE_TITLE, SITE_TITLE_SENTENCE } from '../siteTitle';
@@ -46,14 +46,16 @@ import { chuanLoaiCon, LOAI_CON_INFO } from './loaiCon';
 // Canvas dùng được font Be Vietnam Pro đã tải sẵn trên trang (document.fonts).
 // ---------------------------------------------------------------------------
 
-export type PrintScopeKind = 'recent3' | 'recent5' | 'all' | 'branch' | 'poster' | 'oneGen';
+export type PrintScopeKind = 'recent3' | 'recent5' | 'all' | 'branch' | 'poster' | 'genRange';
 
 export interface PrintScope {
   kind: PrintScopeKind;
   /** ID của tổ nhánh (chỉ dùng khi kind === 'branch'). */
   branchRootId?: string;
-  /** Đời duy nhất xuất in (chỉ dùng khi kind === 'oneGen'). */
-  doi?: number;
+  /** In từ đời này… (chỉ dùng khi kind === 'genRange'). */
+  tuDoi?: number;
+  /** …đến hết đời này; bằng `tuDoi` thì in đúng một đời. */
+  denDoi?: number;
 }
 
 const FONT = '"Be Vietnam Pro", "Segoe UI", system-ui, sans-serif';
@@ -117,9 +119,38 @@ export function getScopeLabel(scope: PrintScope, members: Member[]): string {
   if (scope.kind === 'recent5') return `5 đời gần (Đời ${maxDoi - 4}–${maxDoi})`;
   if (scope.kind === 'all') return `Đủ ${maxDoi} đời (Đời 1–${maxDoi})`;
   if (scope.kind === 'poster') return 'Khổ lớn 120×240 mẫu (đủ đời)';
-  if (scope.kind === 'oneGen') return `Chỉ Đời ${scope.doi ?? ''} (khổ 120×240)`;
+  if (scope.kind === 'genRange') {
+    return scope.tuDoi === scope.denDoi
+      ? `Chỉ Đời ${scope.tuDoi ?? ''} (khổ 120×240)`
+      : `Đời ${scope.tuDoi ?? ''}–${scope.denDoi ?? ''} (khổ 120×240)`;
+  }
   const root = members.find((m) => m.id === scope.branchRootId);
   return root ? `Chi ${normalizeHoTen(root.ho_ten)} (Đời ${root.doi})` : 'Theo chi';
+}
+
+/**
+ * Người từ đời `tu` đến đời `den`, xếp theo thứ tự trên cây cả họ. Cha của đời
+ * trên cùng không có trong bản in, nên bố cục dựa vào thứ tự này để anh em một
+ * nhà đứng cạnh nhau (xem `roots` ở buildPosterTree). Vợ đi theo đời của chồng.
+ */
+function membersInGenRange(members: Member[], tu: number, den: number): Member[] {
+  const { roots, childrenOf, byId } = buildPosterTree(members);
+  const order = new Map<string, number>();
+  const stack = [...roots].reverse();
+  while (stack.length > 0) {
+    const m = stack.pop()!;
+    if (order.has(m.id)) continue;
+    order.set(m.id, order.size);
+    stack.push(...[...(childrenOf.get(m.id) ?? [])].reverse());
+  }
+  const rank = (m: Member) => order.get(m.id) ?? order.size;
+  return members
+    .filter((m) => {
+      const husband = m.vai_tro === 'vo_dau' && m.id_chong ? byId.get(m.id_chong) : undefined;
+      const doi = (husband ?? m).doi;
+      return doi >= tu && doi <= den;
+    })
+    .sort((a, b) => rank(a) - rank(b));
 }
 
 export function filterMembersForScope(members: Member[], scope: PrintScope): Member[] {
@@ -127,7 +158,10 @@ export function filterMembersForScope(members: Member[], scope: PrintScope): Mem
   const maxDoi = Math.max(...members.map((m) => m.doi));
   if (scope.kind === 'recent3') return members.filter((m) => m.doi >= maxDoi - 2);
   if (scope.kind === 'recent5') return members.filter((m) => m.doi >= maxDoi - 4);
-  if (scope.kind === 'oneGen') return members.filter((m) => m.doi === scope.doi);
+  if (scope.kind === 'genRange') {
+    if (scope.tuDoi === undefined || scope.denDoi === undefined) return [];
+    return membersInGenRange(members, scope.tuDoi, scope.denDoi);
+  }
   // Theo chi: tổ nhánh + toàn bộ con cháu của tổ (đi theo bố/mẹ) + vợ của họ.
   const rootId = scope.branchRootId;
   if (!rootId) return members;
@@ -180,14 +214,14 @@ export function searchBranchRoots(members: Member[], query: string, limit = 30):
     .map((m) => ({ member: m, fatherName: (m.id_bo && byId.get(m.id_bo)?.ho_ten) || '' }));
 }
 
-/** Các đời có người trong dữ liệu (tăng dần) kèm số người, dùng cho ô chọn "Một đời". */
+/** Các đời có người trong dữ liệu (tăng dần) kèm số người, dùng cho ô chọn "Theo đời". */
 export function listGenerations(members: Member[]): { doi: number; count: number }[] {
   const counts = new Map<number, number>();
   for (const m of members) counts.set(m.doi, (counts.get(m.doi) ?? 0) + 1);
   return [...counts.entries()].map(([doi, count]) => ({ doi, count })).sort((a, b) => a.doi - b.doi);
 }
 
-/** Tên file xuất: cả cây giữ tên gốc; theo chi / một đời thêm nhãn phạm vi vào tên. */
+/** Tên file xuất: cả cây giữ tên gốc; theo chi / theo đời thêm nhãn phạm vi vào tên. */
 export function scopedExportFileName(baseFileName: string, scope: PrintScope, members: Member[]): string {
   if (scope.kind === 'poster' || scope.kind === 'all') return baseFileName;
   const slug = stripDiacritics(getScopeLabel(scope, members))
@@ -1296,7 +1330,7 @@ function tooBigMessage(
   return (
     `Cây quá lớn so với khổ 120×240 cm (${members.length} người, ${generations} đời): ${why}.` +
     otherHint +
-    ` ${otherKindFits ? 'Hoặc' : 'Hãy'} in theo chi (chọn “Theo chi” rồi lấy người gốc chi ở đời thấp hơn để cây ít đời, ít người hơn), hoặc in riêng từng đời (chọn “Một đời”).`
+    ` ${otherKindFits ? 'Hoặc' : 'Hãy'} in theo chi (chọn “Theo chi” rồi lấy người gốc chi ở đời thấp hơn để cây ít đời, ít người hơn), hoặc in ít đời hơn (chọn “Theo đời” rồi chọn từ đời nào đến đời nào).`
   );
 }
 

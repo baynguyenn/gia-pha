@@ -176,9 +176,17 @@ export function buildPosterTree(members: Member[]) {
   // Anh chị em theo thu_tu; con dâu chưa rõ chồng xếp cuối (chuẩn 13/12).
   for (const a of childrenOf.values())
     a.sort((x, y) => Number(isStandaloneDau(x)) - Number(isStandaloneDau(y)) || x.thu_tu - y.thu_tu || x.id.localeCompare(y.id));
+  // Có ghi cha nhưng cha không nằm trong bản in (in từ đời giữa): giữ thứ tự đầu
+  // vào, đã xếp theo cây cả họ — xếp theo thu_tu sẽ tách rời anh em một nhà.
+  const inputOrder = new Map(main.map((m, i) => [m.id, i]));
+  const cutOff = (m: Member) => Boolean(m.id_bo);
   const roots = main
     .filter((m) => !m.id_bo || !ids.has(m.id_bo))
-    .sort((a, b) => a.doi - b.doi || a.thu_tu - b.thu_tu || a.id.localeCompare(b.id));
+    .sort((a, b) =>
+      a.doi - b.doi ||
+      Number(cutOff(b)) - Number(cutOff(a)) ||
+      (cutOff(a) ? inputOrder.get(a.id)! - inputOrder.get(b.id)! : 0) ||
+      a.thu_tu - b.thu_tu || a.id.localeCompare(b.id));
   return { main, wivesOf, childrenOf, roots, byId };
 }
 
