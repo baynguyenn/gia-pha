@@ -253,6 +253,17 @@ bạn duyệt.
   tin họ** và mục **Chờ duyệt** trong Tin họ. Mở tin, bấm **Duyệt, cho hiện**
   hoặc **Từ chối, xóa**. Duyệt xong mọi người mới thấy.
 
+## 6f2. Phiếu soát: góp ý chỗ phả còn ngờ
+
+Bấm **Phiếu soát** (nhóm "Dòng họ", hoặc dải "mời góp ý" ở Trang đầu). Mỗi câu
+hỏi ghi rõ phả viết thế nào và trên cây đang ghi gì. Bấm vào câu, chọn một câu
+trả lời gợi ý hoặc viết điều mình biết, ghi thêm biết nhờ đâu (ai kể, bia mộ,
+giấy tờ), rồi bấm **Gửi góp ý**.
+
+Bạn nên hỏi các cụ trong chi rồi ghi hộ. Cả họ đọc được góp ý, nên đừng ghi số
+điện thoại, địa chỉ hay chuyện riêng của gia đình. Góp ý không tự sửa cây: Admin
+đọc, sửa trên cây rồi chốt câu hỏi kèm kết luận.
+
 ## 6g. Chuẩn bị giỗ Tổ, họp họ
 
 Mở **Sự kiện & Album**, tạo sự kiện có ngày (ví dụ "Giỗ Tổ năm Đinh Mùi").
@@ -312,7 +323,7 @@ cưới vẫn nên hỏi các cụ hai bên.
 
 Các cụ (tài khoản Thành viên hoặc tài khoản dùng chung) vào gia phả là thấy
 **Trang đầu**: ngày âm dương hôm nay, ô **Tìm người** gõ không cần dấu, ba giỗ
-sắp tới và sáu ô to: Xem cây gia phả, Lịch giỗ, Tin họ, Văn khấn, Mộ phần, Xưng
+sắp tới, dải mời góp ý Phiếu soát (khi còn câu chưa chốt) và sáu ô to: Xem cây gia phả, Lịch giỗ, Tin họ, Văn khấn, Mộ phần, Xưng
 hô. Việc khác ở nút **Thêm công cụ**.
 
 Khi đến nhà cụ, bạn nên:

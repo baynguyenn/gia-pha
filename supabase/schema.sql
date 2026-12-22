@@ -568,6 +568,40 @@ create table if not exists public.memorial_incense (
 );
 create index if not exists memorial_incense_member_idx on public.memorial_incense (member_id, luc desc);
 
+-- 1.23 clan_questions, clan_answers: Phiếu soát gia phả. Admin đặt câu hỏi về
+-- chỗ phả ghi mâu thuẫn hoặc thiếu; mọi tài khoản đã duyệt (kể cả tài khoản
+-- dùng chung) đọc và góp ý. Góp ý KHÔNG tự sửa cây: Admin đọc, sửa trên cây
+-- rồi chốt câu hỏi kèm kết luận. ma: mã để nhập lại tệp không bị trùng câu.
+-- goi_y: các câu trả lời chọn nhanh. Đọc thẳng bảng, ghi qua hàm mục 5.18.
+create table if not exists public.clan_questions (
+  id uuid primary key default gen_random_uuid(),
+  ma text not null unique,
+  nhom text not null default '' check (char_length(nhom) <= 100),
+  cau_hoi text not null check (char_length(cau_hoi) between 1 and 300),
+  chi_tiet text not null default '' check (char_length(chi_tiet) <= 2000),
+  dang_ghi text not null default '' check (char_length(dang_ghi) <= 500),
+  goi_y text[] not null default '{}',
+  member_ids text[] not null default '{}',
+  thu_tu integer not null default 0,
+  trang_thai text not null default 'dang_hoi' check (trang_thai in ('dang_hoi', 'da_chot')),
+  ket_luan text not null default '' check (char_length(ket_luan) <= 1000),
+  chot_boi text not null default '',
+  chot_luc timestamptz,
+  tao_luc timestamptz not null default now(),
+  sua_luc timestamptz not null default now()
+);
+create table if not exists public.clan_answers (
+  id uuid primary key default gen_random_uuid(),
+  question_id uuid not null references public.clan_questions (id) on delete cascade,
+  noi_dung text not null check (char_length(noi_dung) between 1 and 2000),
+  nguon text not null default '' check (char_length(nguon) <= 300),
+  ten text not null,
+  boi_uid uuid not null,
+  dung_chung boolean not null default false,
+  luc timestamptz not null default now()
+);
+create index if not exists clan_answers_question_idx on public.clan_answers (question_id, luc);
+
 -- ---------------------------------------------------------------------
 -- 2. HÀM VAI TRÒ VÀ PHẠM VI CHI
 -- ---------------------------------------------------------------------
@@ -928,6 +962,8 @@ begin
   delete from public.member_graves where member_id = old.id;
   delete from public.member_confirmations where member_id = old.id;
   update public.family_news set member_id = '' where member_id = old.id;
+  update public.clan_questions set member_ids = array_remove(member_ids, old.id)
+   where old.id = any (member_ids);
   return null;
 end;
 $$;
@@ -3854,12 +3890,184 @@ begin
 end;
 $$;
 
+-- 5.18 Phiếu soát gia phả (bảng clan_questions, clan_answers).
+--   đặt, sửa, chốt, xóa câu hỏi: Admin.
+--   góp ý: mọi tài khoản đã duyệt; tài khoản dùng chung phải gõ tên.
+--   xóa góp ý: Admin; người gửi (trừ tài khoản dùng chung).
+
+-- Thêm hoặc sửa nhiều câu một lần (theo ma; ma trống thì tạo câu mới). Không
+-- đụng tới trạng thái, kết luận và các góp ý đã có. Trả về số câu đã lưu.
+create or replace function public.save_clan_questions(p_rows jsonb) returns integer
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  r jsonb;
+  v_n integer := 0;
+  v_ma text;
+  v_cau text;
+  v_goi_y text[];
+  v_ids text[];
+begin
+  if public.my_role() <> 'admin' or public.is_shared_account() then
+    raise exception 'Chi Admin dat cau hoi';
+  end if;
+  if jsonb_typeof(p_rows) is distinct from 'array' then
+    raise exception 'Tep cau hoi khong dung dang';
+  end if;
+  if jsonb_array_length(p_rows) > 300 then
+    raise exception 'Moi lan luu toi da 300 cau hoi';
+  end if;
+  for r in select value from jsonb_array_elements(p_rows) loop
+    v_ma := trim(coalesce(r ->> 'ma', ''));
+    v_cau := trim(coalesce(r ->> 'cau_hoi', ''));
+    if v_cau = '' then
+      raise exception 'Phai co cau hoi';
+    end if;
+    if char_length(v_cau) > 300 or char_length(coalesce(r ->> 'chi_tiet', '')) > 2000
+       or char_length(coalesce(r ->> 'dang_ghi', '')) > 500
+       or char_length(coalesce(r ->> 'nhom', '')) > 100 or char_length(v_ma) > 60 then
+      raise exception 'Cau hoi dai qua muc cho phep: %', left(v_cau, 60);
+    end if;
+    v_goi_y := array(select trim(x) from jsonb_array_elements_text(
+                       case when jsonb_typeof(r -> 'goi_y') = 'array' then r -> 'goi_y' else '[]'::jsonb end) x
+                      where trim(x) <> '');
+    v_ids := array(select distinct trim(x) from jsonb_array_elements_text(
+                     case when jsonb_typeof(r -> 'member_ids') = 'array' then r -> 'member_ids' else '[]'::jsonb end) x
+                    where trim(x) <> '');
+    if cardinality(v_goi_y) > 8 or exists (select 1 from unnest(v_goi_y) g where char_length(g) > 200) then
+      raise exception 'Toi da 8 goi y, moi goi y 200 ky tu: %', left(v_cau, 60);
+    end if;
+    if cardinality(v_ids) > 30 then
+      raise exception 'Moi cau hoi gan toi da 30 nguoi: %', left(v_cau, 60);
+    end if;
+    if exists (select 1 from unnest(v_ids) i
+                where not exists (select 1 from public.members m where m.id = i)) then
+      raise exception 'Co nguoi khong con tren cay o cau: %', left(v_cau, 60);
+    end if;
+    insert into public.clan_questions as q
+      (ma, nhom, cau_hoi, chi_tiet, dang_ghi, goi_y, member_ids, thu_tu)
+    values (coalesce(nullif(v_ma, ''), gen_random_uuid()::text), trim(coalesce(r ->> 'nhom', '')), v_cau,
+            trim(coalesce(r ->> 'chi_tiet', '')), trim(coalesce(r ->> 'dang_ghi', '')), v_goi_y, v_ids,
+            case when coalesce(r ->> 'thu_tu', '') ~ '^\d{1,6}$' then (r ->> 'thu_tu')::integer
+                 else (select coalesce(max(thu_tu), 0) + 1 from public.clan_questions) end)
+    on conflict (ma) do update
+      set nhom = excluded.nhom, cau_hoi = excluded.cau_hoi, chi_tiet = excluded.chi_tiet,
+          dang_ghi = excluded.dang_ghi, goi_y = excluded.goi_y, member_ids = excluded.member_ids,
+          thu_tu = excluded.thu_tu, sua_luc = now();
+    v_n := v_n + 1;
+  end loop;
+  return v_n;
+end;
+$$;
+
+-- Chốt câu hỏi kèm kết luận (p_chot = true) hoặc mở lại để hỏi tiếp.
+create or replace function public.close_clan_question(p_id uuid, p_chot boolean, p_ket_luan text) returns void
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_kl text := trim(coalesce(p_ket_luan, ''));
+begin
+  if public.my_role() <> 'admin' or public.is_shared_account() then
+    raise exception 'Chi Admin chot cau hoi';
+  end if;
+  if p_chot and v_kl = '' then
+    raise exception 'Phai ghi ket luan';
+  end if;
+  if char_length(v_kl) > 1000 then
+    raise exception 'Ket luan dai qua 1000 ky tu';
+  end if;
+  update public.clan_questions q
+     set trang_thai = case when p_chot then 'da_chot' else 'dang_hoi' end,
+         ket_luan = case when p_chot then v_kl else '' end,
+         chot_boi = case when p_chot then coalesce(nullif(public.my_display_name(), ''), 'Admin') else '' end,
+         chot_luc = case when p_chot then now() end,
+         sua_luc = now()
+   where q.id = p_id;
+  if not found then
+    raise exception 'Khong co cau hoi nay';
+  end if;
+end;
+$$;
+
+create or replace function public.delete_clan_question(p_id uuid) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if public.my_role() <> 'admin' or public.is_shared_account() then
+    raise exception 'Chi Admin xoa cau hoi';
+  end if;
+  delete from public.clan_questions q where q.id = p_id;
+end;
+$$;
+
+create or replace function public.add_clan_answer(p_question_id uuid, p_noi_dung text, p_nguon text, p_ten text)
+returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_shared boolean := public.is_shared_account();
+  v_nd text := trim(replace(coalesce(p_noi_dung, ''), E'\r\n', E'\n'));
+  v_nguon text := trim(coalesce(p_nguon, ''));
+  v_ten text := trim(regexp_replace(coalesce(p_ten, ''), '\s+', ' ', 'g'));
+  v_tt text;
+  v_row public.clan_answers%rowtype;
+begin
+  if public.my_role() not in ('admin', 'truong_chi', 'member') then
+    raise exception 'Chua dang nhap';
+  end if;
+  -- Khóa dòng câu hỏi: không góp ý lọt vào lúc Admin đang chốt, xóa.
+  select q.trang_thai into v_tt from public.clan_questions q where q.id = p_question_id for update;
+  if not found then
+    raise exception 'Khong co cau hoi nay';
+  end if;
+  if v_tt = 'da_chot' then
+    raise exception 'Cau hoi nay da chot';
+  end if;
+  if v_nd = '' then
+    raise exception 'Phai ghi noi dung gop y';
+  end if;
+  if char_length(v_nd) > 2000 or char_length(v_nguon) > 300 then
+    raise exception 'Gop y dai qua muc cho phep';
+  end if;
+  -- Tài khoản riêng: tên theo tài khoản, không gõ tên người khác.
+  if not v_shared then
+    v_ten := coalesce(nullif(public.my_display_name(), ''), nullif(v_ten, ''), 'Thành viên');
+  end if;
+  if char_length(v_ten) < 2 or char_length(v_ten) > 80 then
+    raise exception 'Phai ghi ho ten nguoi gop y';
+  end if;
+  if (select count(*) from public.clan_answers a where a.question_id = p_question_id) >= 200 then
+    raise exception 'Cau hoi nay da du 200 gop y';
+  end if;
+  -- Tài khoản dùng chung có nhiều người dùng cùng lúc nên mức cao hơn.
+  if (select count(*) from public.clan_answers a
+       where a.boi_uid = auth.uid() and a.luc > now() - interval '1 hour')
+     >= (case when v_shared then 200 else 60 end) then
+    raise exception 'Gui qua nhieu gop y trong mot gio';
+  end if;
+  insert into public.clan_answers (question_id, noi_dung, nguon, ten, boi_uid, dung_chung)
+  values (p_question_id, v_nd, v_nguon, v_ten, auth.uid(), v_shared)
+  returning * into v_row;
+  return to_jsonb(v_row);
+end;
+$$;
+
+create or replace function public.delete_clan_answer(p_id uuid) returns void
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_role text := public.my_role();
+begin
+  if public.is_shared_account() or v_role = '' or not exists (
+       select 1 from public.clan_answers a
+        where a.id = p_id and (v_role = 'admin' or a.boi_uid = auth.uid())) then
+    raise exception 'Ban khong duoc xoa gop y nay';
+  end if;
+  delete from public.clan_answers a where a.id = p_id;
+end;
+$$;
+
 -- 5.10 schema_version: số phiên bản của tệp này (năm tháng ngày). App và
 -- scripts/trien-khai.mjs so với SCHEMA_VERSION trong src/schemaVersion.ts
 -- để biết database đã chạy bản SQL mới chưa. Sửa tệp này thì tăng số ở cả
 -- hai nơi (test kiểm hai số khớp nhau).
 create or replace function public.schema_version() returns integer
-language sql immutable as $$ select 20261228 $$;
+language sql immutable as $$ select 20261230 $$;
 
 -- ---------------------------------------------------------------------
 -- 6. QUYỀN BẢNG + RLS
@@ -3883,7 +4091,8 @@ begin
                         'member_confirmations', 'accounts', 'gio_reminder_log', 'gio_reminder_log_chi',
                         'member_graves', 'client_errors', 'family_history',
                         'family_events', 'event_photos', 'backup_log', 'family_news',
-                        'event_rsvp', 'event_tasks', 'clan_rules', 'memorial_incense')
+                        'event_rsvp', 'event_tasks', 'clan_rules', 'memorial_incense',
+                        'clan_questions', 'clan_answers')
   loop
     execute format('drop policy if exists %I on public.%I', r.policyname, r.tablename);
   end loop;
@@ -3945,6 +4154,9 @@ grant select on public.event_photos to authenticated;
 grant select on public.family_news to authenticated;
 grant select on public.event_rsvp to authenticated;
 grant select on public.event_tasks to authenticated;
+-- Phiếu soát: đọc thẳng bảng, ghi qua hàm (mục 5.18).
+grant select on public.clan_questions to authenticated;
+grant select on public.clan_answers to authenticated;
 -- gio_reminder_log, gio_reminder_log_chi, backup_log: không cấp gì cho người dùng app; chỉ khóa service dùng.
 -- Khóa service (các hàm /api/* trên Vercel) cần đọc/ghi mọi bảng.
 do $$
@@ -4111,6 +4323,13 @@ create policy ep_read on public.event_photos for select to authenticated
 
 -- Tin họ: tin đã duyệt ai cũng đọc; tin chờ duyệt chỉ người gửi, Admin và
 -- trưởng chi duyệt được (cùng điều kiện với can_review_news).
+alter table public.clan_questions enable row level security;
+create policy cq_read on public.clan_questions for select to authenticated
+  using ((select public.current_role_name()) in ('admin', 'member'));
+alter table public.clan_answers enable row level security;
+create policy ca_read on public.clan_answers for select to authenticated
+  using ((select public.current_role_name()) in ('admin', 'member'));
+
 alter table public.family_news enable row level security;
 create policy fn_read on public.family_news for select to authenticated
   using ((select public.current_role_name()) in ('admin', 'member')
@@ -4192,6 +4411,11 @@ grant execute on function public.can_manage_news(uuid) to authenticated;
 grant execute on function public.save_family_news(uuid, text, text, text, text, date, text, text) to authenticated;
 grant execute on function public.approve_family_news(uuid) to authenticated;
 grant execute on function public.delete_family_news(uuid) to authenticated;
+grant execute on function public.save_clan_questions(jsonb) to authenticated;
+grant execute on function public.close_clan_question(uuid, boolean, text) to authenticated;
+grant execute on function public.delete_clan_question(uuid) to authenticated;
+grant execute on function public.add_clan_answer(uuid, text, text, text) to authenticated;
+grant execute on function public.delete_clan_answer(uuid) to authenticated;
 grant execute on function public.event_accepts_prep(uuid) to authenticated;
 grant execute on function public.can_manage_rsvp(uuid) to authenticated;
 grant execute on function public.rsvp_family_event(uuid, text, integer, integer, text) to authenticated;

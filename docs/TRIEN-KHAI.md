@@ -123,7 +123,7 @@ ghi chú để đánh dấu từng bước.
 
 - [ ] 1. Ghi lại số phiên bản cần lên: mở `src/schemaVersion.ts` của đúng
   commit định đưa lên (trên GitHub), chép hai số `SCHEMA_VERSION` (ví dụ
-  `20261227`) và `QUY_SCHEMA_VERSION`.
+  `20261229`) và `QUY_SCHEMA_VERSION`.
 - [ ] 2. Xem database đang ở bản nào: Supabase → **SQL Editor** → New query,
   chạy `select public.schema_version(), public.quy_schema_version();`. Đã
   bằng hai số ở bước 1 thì không cần chạy SQL, sang thẳng bước 10.
@@ -159,9 +159,9 @@ ghi chú để đánh dấu từng bước.
   không còn dải đỏ "Database chưa chạy bản SQL mới".
 - [ ] 12. **Quản trị → Tình trạng hệ thống**: phiên bản database đúng số mới.
 - [ ] 13. Mở **Quỹ họ**: xem được đợt thu (kiểm bước 7 đã chạy).
-- [ ] 14. Thử các mục mới của bản này ở phần H (bản 20261228: mục 20;
-  bản 20261227: mục 18; bản 20261226: mục 16, 17; bản 20261225: mục 15),
-  bằng một tài khoản Thành viên trên điện thoại.
+- [ ] 14. Thử các mục mới của bản này ở phần H (bản 20261230: mục 21;
+  bản 20261229: mục 20; bản 20261227: mục 18; bản 20261226: mục 16, 17;
+  bản 20261225: mục 15), bằng một tài khoản Thành viên trên điện thoại.
 - [ ] 15. Nhắn nhóm họ đã xong.
 
 Hỏng nặng (mất dữ liệu, trang không mở được sau khi đã chạy lại đủ 6, 7):
@@ -564,12 +564,19 @@ Thử trên https://nguyenvandaitoc.com:
     thấy trang đầu; gõ tên không dấu, bấm vào một người thì tới người đó trên
     cây; bấm **Trang đầu** trên thanh đầu để quay lại. Đăng nhập Admin thì vào
     thẳng cây.
-20. **Duyệt đề xuất thêm người** (database 20261228 trở lên): hai Thành viên
+20. **Phiếu soát** (database 20261229 trở lên):
+    - Admin: **Công cụ → Phiếu soát → Nhập từ tệp**, chọn tệp câu hỏi; hộp hỏi
+      lại ghi đúng số câu mới. Nhập lại chính tệp đó thì báo 0 câu mới.
+    - Tài khoản dùng chung: gửi góp ý khi chưa ghi họ tên thì bị nhắc; ghi tên
+      rồi gửi được, không có nút xóa.
+    - Admin tải lại trang: nút **Phiếu soát** có số đỏ; mở ra xem thì số mất.
+      Xóa góp ý thử.
+21. **Duyệt đề xuất thêm người** (database 20261230 trở lên): hai Thành viên
     cùng bấm **Thêm con** cho một ông (chưa ai được duyệt) rồi gửi. Admin
     duyệt cả hai: cây có đủ HAI người con mới, người duyệt trước không bị thay
     bằng người sau. Gửi một đề xuất có ghi chú bắt đầu bằng "[Bỏ qua R3": hàng
     chờ hiện "(Bỏ qua R3", và lỗi quy tắc vẫn chặn khi duyệt.
-21. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
+22. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
     dụng Gmail, chuỗi kết nối database) không có trong repo, chat, hay ảnh chụp
     màn hình đã gửi người khác.
 

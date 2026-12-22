@@ -37,6 +37,7 @@ thử**: dữ liệu chỉ lưu trong trình duyệt, không có Quỹ họ.
 | `event_rsvp`, `event_tasks` | Chuẩn bị sự kiện: mỗi dòng báo số người (tên nhà, người lớn, trẻ em 0–500, ghi chú; `user_id` có giá trị khi tự báo, mỗi tài khoản một dòng mỗi sự kiện; `null` khi Admin, trưởng chi ghi hộ) và việc cần làm (thứ tự, việc, người phụ trách, ghi chú, đã xong). Mọi người đã duyệt đọc; ghi qua các hàm mục 5.14 |
 | `clan_rules` | Tộc ước: mỗi lần lưu thêm một dòng (nội dung tối đa 20.000 ký tự, dòng "thông qua" 300 ký tự, giữ 30 bản). Bật RLS, không cấp quyền bảng: đọc qua `clan_rules()` (mọi người đã duyệt), Admin ghi qua `save_clan_rules()`, xem bản cũ qua `clan_rules_versions()` |
 | `memorial_incense` | Thắp hương tưởng niệm: mỗi nén một dòng (người đã mất, ngày theo giờ Việt Nam, lời tưởng nhớ tối đa 200 ký tự, người thắp), khóa `(member_id, boi_uid, ngay)` = mỗi tài khoản một nén cho mỗi người mỗi ngày. Bật RLS, không cấp quyền bảng: đọc qua `memorial_incense()` (mọi người đã duyệt: tổng số nén, số nén hôm nay, 30 lời mới nhất, cờ xóa được), ghi qua `light_incense()`, `clear_incense_message()` |
+| `clan_questions`, `clan_answers` | Phiếu soát: câu hỏi (mã `ma` không trùng, nhóm, câu hỏi, chi tiết, trên cây đang ghi, mảng `goi_y` tối đa 8, mảng `member_ids` tối đa 30, `trang_thai` `dang_hoi` hoặc `da_chot`, kết luận) và góp ý (nội dung, nguồn, tên, mã tài khoản, cờ `dung_chung`). Chỉ cấp quyền đọc cho mọi người đã duyệt; ghi qua các hàm mục 5.18 |
 | `backup_log` | Kết quả các lần sao lưu tự động (`database` hoặc `anh`, `ok` hoặc `loi`, dung lượng, ghi chú), giữ 100 dòng mỗi loại. Bật RLS, không cấp quyền cho ai: workflow ghi qua `record_backup()` (chỉ khóa service hoặc SQL Editor), Admin đọc qua `system_status()` |
 | `client_errors` | Lỗi giao diện trên máy người dùng: ghi qua `log_client_error()` (đã đăng nhập, tối đa 30 dòng/người/ngày, 5000 dòng cả bảng, tự xóa sau 90 ngày, bỏ phần `?…#…` của địa chỉ); chỉ Admin đọc, xóa |
 | `quy_*` | Sổ quỹ họ (tệp 101), xem [QUY-HO.md](QUY-HO.md) |
@@ -218,6 +219,21 @@ thuộc chi. Sửa, xóa (`can_manage_news()`): Admin, người duyệt được
 thì giỗ tháng thường; năm sau tháng thiếu thì lùi về 29), 49 và 100 ngày tính cả
 ngày mất. **Ghi đã mất lên cây** mở form sửa trực tiếp sẵn có, điền trước
 tình trạng, ngày mất, ngày giỗ và ô nguồn; người sửa vẫn bấm Lưu như thường.
+
+**Phiếu soát** (`src/lib/phieuSoat.ts`, `src/utils/phieuSoat.ts`,
+`src/components/PhieuSoatModal.tsx`): `save_clan_questions()` (Admin) nhận mảng
+tối đa 300 câu, thêm hoặc sửa theo `ma`, không đụng trạng thái, kết luận, góp ý;
+cả tệp vào hoặc không câu nào vào. `close_clan_question()` chốt kèm kết luận
+hoặc mở lại, `delete_clan_question()` xóa kèm góp ý (Admin). `add_clan_answer()`:
+mọi vai trò; tài khoản riêng lấy tên theo tài khoản, tài khoản dùng chung phải
+gõ tên; câu đã chốt không nhận thêm; tối đa 200 góp ý mỗi câu, mỗi giờ 60 góp ý
+một tài khoản (dùng chung 200). `delete_clan_answer()`: Admin hoặc người gửi, trừ
+tài khoản dùng chung. Góp ý không tạo đề xuất và không sửa cây. Mốc "đã xem" để
+đếm góp ý mới giữ trong `localStorage`. Bản chạy thử giữ trong bộ nhớ, tải lại
+trang là hết.
+
+Tệp nhập là mảng JSON, mỗi câu gồm `ma`, `cau_hoi` (bắt buộc), `nhom`,
+`chi_tiet`, `dang_ghi`, `goi_y`, `member_ids`, `thu_tu`.
 
 **Tộc ước** (`src/lib/tocUoc.ts`, `src/utils/tocUoc.ts`, thẻ thứ hai của
 `src/components/FamilyHistoryModal.tsx`): cùng cách viết với Lịch sử dòng họ
