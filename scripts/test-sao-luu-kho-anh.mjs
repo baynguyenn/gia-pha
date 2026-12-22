@@ -1,6 +1,8 @@
 // Test logic thuần của scripts/sao-luu-kho-anh.mjs (không cần Supabase).
 // Chạy: node scripts/test-sao-luu-kho-anh.mjs
-import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { createServer } from 'node:http';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { writeFileSync } from 'node:fs';
@@ -148,6 +150,86 @@ try {
     nemLoai = true;
   }
   check('ghiKetQua: loại lạ thì ném lỗi', nemLoai);
+}
+
+// Chạy cả script như trên GitHub Actions: chép ra thư mục KHÔNG có node_modules
+// (workflow không npm ci), nối vào một máy chủ Supabase giả.
+{
+  const goc = mkdtempSync(join(tmpdir(), 'sao-luu-rieng-'));
+  const script = join(goc, 'sao-luu-kho-anh.mjs');
+  copyFileSync(new URL('./sao-luu-kho-anh.mjs', import.meta.url), script);
+  const KHOA = 'sb_secret_thu';
+  const kho = new Map([['avatars/ảnh cụ #1.jpg', Buffer.from([0xff, 0xd8, 0, 1])], ['b.mp3', Buffer.from('âm')]]);
+  const rpc = [];
+  const taiLen = [];
+  let hong = false;
+  const srv = createServer(async (req, res) => {
+    const manh = [];
+    for await (const m of req) manh.push(m);
+    const body = Buffer.concat(manh);
+    const tra = (ma, o) => {
+      res.writeHead(ma, { 'Content-Type': 'application/json' });
+      res.end(o === undefined ? '' : JSON.stringify(o));
+    };
+    if (req.headers.apikey !== KHOA || req.headers.authorization !== `Bearer ${KHOA}`) return tra(401, { message: 'sai khóa' });
+    const p = new URL(req.url, 'http://x').pathname;
+    if (p === '/storage/v1/object/list/gia-pha-media') {
+      if (hong) return tra(500, { message: 'kho hỏng' });
+      const { prefix } = JSON.parse(body);
+      const tep = (name) => ({ name, id: name, updated_at: null, metadata: { size: 1, mimetype: 'image/jpeg' } });
+      return tra(200, prefix === '' ? [{ name: 'avatars', id: null }, tep('b.mp3')] : [tep('ảnh cụ #1.jpg')]);
+    }
+    if (p === '/rest/v1/rpc/record_backup') {
+      rpc.push(JSON.parse(body));
+      res.writeHead(204);
+      return res.end();
+    }
+    const ten = decodeURIComponent(p.replace('/storage/v1/object/gia-pha-media/', ''));
+    if (req.method === 'GET' && kho.has(ten)) {
+      res.writeHead(200);
+      return res.end(kho.get(ten));
+    }
+    if (req.method === 'POST') {
+      if (ten === 'b.mp3') return tra(409, { message: 'The resource already exists' });
+      taiLen.push({ ten, body, loai: req.headers['content-type'], upsert: req.headers['x-upsert'] });
+      return tra(200, { Key: ten });
+    }
+    return tra(404, { message: 'không có' });
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const chay = (...args) =>
+    new Promise((xong) => {
+      execFile(
+        process.execPath,
+        [script, ...args],
+        {
+          cwd: goc,
+          env: { ...process.env, SUPABASE_URL: `http://127.0.0.1:${srv.address().port}/`, SUPABASE_SERVICE_ROLE_KEY: KHOA },
+        },
+        (e, out, err) => xong({ ma: e ? e.code : 0, chu: out + err }),
+      );
+    });
+  try {
+    const ra = await chay('ra');
+    check('chạy không cần node_modules: sao lưu thoát mã 0', ra.ma === 0);
+    if (ra.ma !== 0) console.log(ra.chu);
+    const anh = join(goc, 'ra', 'avatars', 'ảnh cụ #1.jpg');
+    check('tải đúng nội dung tệp tên có dấu, dấu cách, #', existsSync(anh) && readFileSync(anh).equals(kho.get('avatars/ảnh cụ #1.jpg')));
+    const ghi = await chay('--ghi-ket-qua', 'ok', 'anh', join('ra', 'b.mp3'));
+    check('ghi kết quả qua rpc record_backup', ghi.ma === 0 && rpc[0]?.p_loai === 'anh' && rpc[0]?.p_dung_luong === kho.get('b.mp3').length);
+    const phuc = await chay('--khoi-phuc', 'ra');
+    check(
+      'khôi phục: tải lên tệp thiếu, bỏ qua tệp đã có, không ghi đè',
+      phuc.ma === 0 && taiLen.length === 1 && taiLen[0].upsert === 'false' && taiLen[0].loai === 'image/jpeg' &&
+        taiLen[0].body.equals(kho.get(taiLen[0].ten)) && /bỏ qua \(đã có\) 1/.test(phuc.chu),
+    );
+    hong = true;
+    const loi = await chay('ra2');
+    check('máy chủ lỗi thì thoát mã 1, không in khóa', loi.ma === 1 && /kho hỏng/.test(loi.chu) && !loi.chu.includes(KHOA));
+  } finally {
+    srv.close();
+    rmSync(goc, { recursive: true, force: true });
+  }
 }
 
 if (failed > 0) {

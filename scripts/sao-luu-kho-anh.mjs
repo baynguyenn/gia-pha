@@ -215,6 +215,59 @@ export async function ghiKetQua(client, { loai, ketQua, dungLuong, ghiChu }, nha
   return true;
 }
 
+/**
+ * Client Supabase tối thiểu, chỉ dùng fetch có sẵn của Node: đúng các hàm mà
+ * script này cần, cùng cách gọi và cách trả { data, error } như supabase-js.
+ * KHÔNG import thư viện ngoài: workflow sao lưu cố ý không chạy npm ci để khóa
+ * service_role không lọt vào script cài đặt của các gói.
+ */
+export function taoClient(url, khoa) {
+  const goc = url.trim().replace(/\/+$/, '');
+  const k = khoa.trim();
+  const goi = async (duong, { method = 'POST', headers = {}, body, doc = 'json' } = {}) => {
+    try {
+      const r = await fetch(`${goc}${duong}`, {
+        method,
+        headers: { apikey: k, Authorization: `Bearer ${k}`, ...headers },
+        body,
+        signal: AbortSignal.timeout(120_000),
+      });
+      if (!r.ok) {
+        const chu = await r.text();
+        let loi = chu.slice(0, 300);
+        try {
+          const j = JSON.parse(chu);
+          loi = j.message || j.error || loi;
+        } catch {
+          // không phải JSON: giữ nguyên chữ
+        }
+        return { data: null, error: { message: `${loi || r.statusText} (HTTP ${r.status})` } };
+      }
+      if (doc === 'blob') return { data: await r.blob(), error: null };
+      const chu = await r.text();
+      return { data: chu ? JSON.parse(chu) : null, error: null };
+    } catch (e) {
+      return { data: null, error: { message: e.cause?.message || e.message } };
+    }
+  };
+  const json = (o) => ({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o) });
+  const maHoa = (p) => p.split('/').map(encodeURIComponent).join('/');
+  return {
+    storage: {
+      from: (kho) => ({
+        list: (prefix, tuyChon) => goi(`/storage/v1/object/list/${kho}`, json({ prefix, ...tuyChon })),
+        download: (p) => goi(`/storage/v1/object/${kho}/${maHoa(p)}`, { method: 'GET', doc: 'blob' }),
+        upload: (p, buf, { upsert = false, contentType } = {}) =>
+          goi(`/storage/v1/object/${kho}/${maHoa(p)}`, {
+            headers: { 'Content-Type': contentType || 'application/octet-stream', 'x-upsert': String(upsert) },
+            body: buf,
+          }),
+      }),
+    },
+    rpc: (ham, thamSo) => goi(`/rest/v1/rpc/${ham}`, json(thamSo)),
+  };
+}
+
 async function main() {
   const url = process.env.SUPABASE_URL;
   const khoa = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -236,8 +289,7 @@ async function main() {
   if (loai === 'khong-ro') {
     console.warn('Cảnh báo: không nhận ra loại khóa SUPABASE_SERVICE_ROLE_KEY; nếu bản sao lưu rỗng bất thường, hãy kiểm lại khóa.');
   }
-  const { createClient } = await import('@supabase/supabase-js');
-  const client = createClient(url, khoa, { auth: { persistSession: false } });
+  const client = taoClient(url, khoa);
   const args = process.argv.slice(2);
   try {
     if (args[0] === '--ghi-ket-qua') {
