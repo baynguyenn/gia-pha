@@ -123,7 +123,7 @@ ghi chú để đánh dấu từng bước.
 
 - [ ] 1. Ghi lại số phiên bản cần lên: mở `src/schemaVersion.ts` của đúng
   commit định đưa lên (trên GitHub), chép hai số `SCHEMA_VERSION` (ví dụ
-  `20261229`) và `QUY_SCHEMA_VERSION`.
+  `20261231`) và `QUY_SCHEMA_VERSION`.
 - [ ] 2. Xem database đang ở bản nào: Supabase → **SQL Editor** → New query,
   chạy `select public.schema_version(), public.quy_schema_version();`. Đã
   bằng hai số ở bước 1 thì không cần chạy SQL, sang thẳng bước 10.
@@ -159,7 +159,8 @@ ghi chú để đánh dấu từng bước.
   không còn dải đỏ "Database chưa chạy bản SQL mới".
 - [ ] 12. **Quản trị → Tình trạng hệ thống**: phiên bản database đúng số mới.
 - [ ] 13. Mở **Quỹ họ**: xem được đợt thu (kiểm bước 7 đã chạy).
-- [ ] 14. Thử các mục mới của bản này ở phần H (bản 20261229: mục 20;
+- [ ] 14. Thử các mục mới của bản này ở phần H (bản 20261231: mục 21;
+  bản 20261229: mục 20;
   bản 20261227: mục 18;
   bản 20261226: mục 16, 17; bản 20261225: mục 15), bằng một tài khoản Thành
   viên trên điện thoại.
@@ -568,7 +569,11 @@ Thử trên https://nguyenvandaitoc.com:
       rồi gửi được, không có nút xóa.
     - Admin tải lại trang: nút **Phiếu soát** có số đỏ; mở ra xem thì số mất.
       Xóa góp ý thử.
-21. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
+21. **Điền hộ họ tên khi duyệt** (database 20261231 trở lên): một tài khoản
+    mới đăng nhập, chưa gửi lời giới thiệu. Admin mở **Quản trị → Tài khoản →
+    Chờ duyệt**: thẻ ghi lý do chưa duyệt được; gõ họ tên thì nút **Duyệt vào
+    gia phả** sáng lên, bấm là duyệt được.
+22. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
     dụng Gmail, chuỗi kết nối database) không có trong repo, chat, hay ảnh chụp
     màn hình đã gửi người khác.
 
