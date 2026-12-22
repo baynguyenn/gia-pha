@@ -171,7 +171,7 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
 **In ấn**
 
 - Xuất ảnh PNG khổ 120×240 cm, hai kiểu: **Xuất bản in gia phả** (hàng ngang)
-  và **Xuất phả đồ trực quan** (theo cành). In cả cây, theo chi hoặc một đời.
+  và **Xuất phả đồ trực quan** (theo cành). In cả cây, theo chi hoặc từ đời nào đến đời nào.
   Cây quá lớn so với khổ giấy thì app báo rõ thay vì in chữ quá nhỏ.
 - Bản in có **mã QR** (khoảng 9 cm, góc dưới khung) dẫn tới trang gia phả.
   Mỗi chi có **mã QR xác nhận** riêng (thẻ người gốc chi → **Mã QR của chi

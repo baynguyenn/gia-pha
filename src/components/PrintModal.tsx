@@ -101,7 +101,7 @@ type DownloadMsg = { kind: 'ok' | 'info' | 'error'; text: string };
 const SCOPE_CHOICES: { kind: PrintScopeKind; title: string }[] = [
   { kind: 'poster', title: 'Cả cây' },
   { kind: 'branch', title: 'Theo chi' },
-  { kind: 'oneGen', title: 'Một đời' },
+  { kind: 'genRange', title: 'Theo đời' },
 ];
 
 function formatEditionDate(iso: string): string {
@@ -121,7 +121,8 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
   const [branchQuery, setBranchQuery] = useState('');
   const [printChoice, setPrintChoice] = useState<PrintChoice>('hard');
   const [branchRootId, setBranchRootId] = useState<string>('');
-  const [oneGenDoi, setOneGenDoi] = useState<number>(6);
+  const [tuDoi, setTuDoi] = useState<number>(1);
+  const [denDoi, setDenDoi] = useState<number>(5);
   const [calligraphyLeft, setCalligraphyLeft] = useState(
     () => localStorage.getItem('gia_pha_thu_phap_trai') ?? '',
   );
@@ -153,9 +154,10 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
     () => ({
       kind: scopeKind,
       branchRootId: scopeKind === 'branch' ? branchRootId : undefined,
-      doi: scopeKind === 'oneGen' ? oneGenDoi : undefined,
+      tuDoi: scopeKind === 'genRange' ? tuDoi : undefined,
+      denDoi: scopeKind === 'genRange' ? denDoi : undefined,
     }),
-    [scopeKind, branchRootId, oneGenDoi],
+    [scopeKind, branchRootId, tuDoi, denDoi],
   );
 
   // Các tổ có thể làm gốc chi (có con, không phải vợ), xếp theo đời rồi thứ tự.
@@ -193,11 +195,12 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
     }
   }, [open, scopeKind, branchRootId, branchRoots]);
 
-  // Chọn "Một đời": đời đang chọn phải nằm trong dữ liệu.
+  // Chọn "Theo đời": hai đầu khoảng phải nằm trong dữ liệu.
   useEffect(() => {
-    if (!open || scopeKind !== 'oneGen' || generations.length === 0) return;
-    if (!generations.some((g) => g.doi === oneGenDoi)) setOneGenDoi(generations[0].doi);
-  }, [open, scopeKind, oneGenDoi, generations]);
+    if (!open || scopeKind !== 'genRange' || generations.length === 0) return;
+    if (!generations.some((g) => g.doi === tuDoi)) setTuDoi(generations[0].doi);
+    if (!generations.some((g) => g.doi === denDoi)) setDenDoi(generations[generations.length - 1].doi);
+  }, [open, scopeKind, tuDoi, denDoi, generations]);
 
   const scopeCount = useMemo(
     () => (open ? countScopeMembers(members, scope) : 0),
@@ -210,11 +213,11 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
   const scopeReady = scopeMembers.length > 0 && !(scopeKind === 'branch' && !branchRootId);
   const scopeLabel = useMemo(() => {
     if (scopeKind === 'poster' || members.length === 0) return 'Cả cây';
-    // "Một đời": nhãn gốc có đuôi "(khổ 120×240)" để đặt tên file; trên màn
-    // hình và trong lịch sử ấn bản chỉ cần "Chỉ Đời N" (khổ giấy đã ghi sẵn).
-    if (scopeKind === 'oneGen') return `Chỉ Đời ${oneGenDoi}`;
+    // "Theo đời": nhãn gốc có đuôi "(khổ 120×240)" để đặt tên file; trên màn
+    // hình và trong lịch sử ấn bản chỉ cần "Đời A–B" (khổ giấy đã ghi sẵn).
+    if (scopeKind === 'genRange') return tuDoi === denDoi ? `Chỉ Đời ${tuDoi}` : `Đời ${tuDoi}–${denDoi}`;
     return getScopeLabel(scope, members);
-  }, [scopeKind, scope, members, oneGenDoi]);
+  }, [scopeKind, scope, members, tuDoi, denDoi]);
   const choiceInfo = PRINT_CHOICES.find((c) => c.id === printChoice)!;
   const tenHo = settings?.ten_ho;
   const cauDoiTrai = settings?.cau_doi_trai;
@@ -556,7 +559,7 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
             </h3>
             <p className="text-sm text-stone-600 mb-3">
               Ảnh khổ 120×240 cm, nền rồng + cuốn thư; nam (suất đinh) đỏ, vợ/dâu đen,
-              con gái xanh. Chọn phạm vi in (cả cây, một chi hoặc một đời), rồi chọn một
+              con gái xanh. Chọn phạm vi in (cả cây, một chi, hoặc từ đời nào đến đời nào), rồi chọn một
               trong hai bản dưới đây để mang ra tiệm in khổ lớn.
             </p>
             {onMobile && (
@@ -632,23 +635,39 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
                   </div>
                 </div>
               )}
-              {scopeKind === 'oneGen' && (
+              {scopeKind === 'genRange' && (
                 <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3">
-                  <label className="block text-sm font-semibold text-stone-800 mb-1" htmlFor="print-one-gen">
-                    Chọn đời cần in
-                  </label>
-                  <select
-                    id="print-one-gen"
-                    value={oneGenDoi}
-                    onChange={(e) => setOneGenDoi(Number(e.target.value))}
-                    className="w-full rounded-xl border border-stone-300 px-3 py-2 text-base bg-white"
-                  >
-                    {generations.map((g) => (
-                      <option key={g.doi} value={g.doi}>
-                        Đời {g.doi} ({g.count} người)
-                      </option>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        // Kéo đầu kia theo để "từ" không bao giờ lớn hơn "đến".
+                        { id: 'print-tu-doi', label: 'Từ đời', value: tuDoi, pick: (d: number) => { setTuDoi(d); if (d > denDoi) setDenDoi(d); } },
+                        { id: 'print-den-doi', label: 'Đến đời', value: denDoi, pick: (d: number) => { setDenDoi(d); if (d < tuDoi) setTuDoi(d); } },
+                      ] as const
+                    ).map((o) => (
+                      <div key={o.id}>
+                        <label className="block text-sm font-semibold text-stone-800 mb-1" htmlFor={o.id}>
+                          {o.label}
+                        </label>
+                        <select
+                          id={o.id}
+                          value={o.value}
+                          onChange={(e) => o.pick(Number(e.target.value))}
+                          className="w-full rounded-xl border border-stone-300 px-3 py-2 text-base bg-white"
+                        >
+                          {generations.map((g) => (
+                            <option key={g.doi} value={g.doi}>
+                              Đời {g.doi} ({g.count} người)
+                            </option>
+                          ))}
+                        </select>
+                      </div>
                     ))}
-                  </select>
+                  </div>
+                  <p className="text-sm text-stone-600 mt-2">
+                    Chỉ in một đời thì chọn hai ô giống nhau. Chia cây thành nhiều tấm thì nên cho hai tấm
+                    chung một đời (ví dụ 1–5 và 5–10) để dễ dò từ tấm này sang tấm kia.
+                  </p>
                 </div>
               )}
               <div className="text-base text-stone-800 mt-2">
@@ -656,7 +675,7 @@ export function PrintModal({ open, onClose, members, settings, avatarUrls, isAdm
               </div>
               {scopeKind !== 'poster' && !scopeReady && (
                 <div className="text-sm text-red-700 mt-1">
-                  {scopeKind === 'branch' ? 'Hãy chọn người gốc chi.' : 'Đời này chưa có ai để in.'}
+                  {scopeKind === 'branch' ? 'Hãy chọn người gốc chi.' : 'Khoảng đời này chưa có ai để in.'}
                 </div>
               )}
             </div>

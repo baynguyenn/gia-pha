@@ -132,7 +132,9 @@ người trong chi sang người ngoài chi. Cần những việc đó thì báo
 
 Bấm **In ấn** → mục **Phạm vi in** đã chọn sẵn **Theo chi** với gốc chi của
 bạn.
-Có thể đổi sang **Một đời** hoặc **Cả cây**. Bản in khổ 120×240 cm mang ra
+Có thể đổi sang **Cả cây** hoặc **Theo đời** (chọn **Từ đời** và **Đến đời**; chỉ
+in một đời thì chọn hai ô giống nhau). Cây không vừa khổ thì chia thành hai tấm,
+nên cho chung một đời, ví dụ 1–5 và 5–10. Bản in khổ 120×240 cm mang ra
 tiệm in khổ lớn. Ô **In mã QR dẫn tới trang gia phả** (bật sẵn) in một mã QR
 khoảng 9 cm ở góc dưới khung: con cháu đứng trước bản in, quét bằng điện
 thoại là mở được trang gia phả. Cây quá kín, không còn chỗ trống thì app bỏ mã
