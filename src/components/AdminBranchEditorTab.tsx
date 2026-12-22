@@ -931,6 +931,15 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
     setFocusRequest({ memberId: w.memberId, nonce: Date.now() });
   };
 
+  // Màn hẹp cả tab cuộn dọc: tới một người hoặc bắt đầu nối thì đưa cây vào tầm
+  // nhìn (máy tính cây luôn ở sẵn đó nên không đổi gì).
+  const treeBoxRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (focusRequest || connectingSource) {
+      treeBoxRef.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [focusRequest, connectingSource]);
+
   const dirtyCount = Object.keys(dirtyEdits).length;
 
   const saveAllExcelChanges = async () => {
@@ -964,7 +973,10 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       : [];
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 bg-[#fdf8ef]">
+    // Màn hẹp: các khối phía trên đã cao hơn màn hình nên cả tab cuộn dọc, cây và
+    // bảng có chiều cao riêng (nếu chỉ co giãn thì còn 0px). Cây thấp hơn vùng cuộn để
+    // còn chỗ đặt tay cuộn trang. Từ lg: vừa một màn như cũ.
+    <div className="flex-1 flex flex-col min-h-0 max-lg:overflow-y-auto bg-[#fdf8ef]">
       {/* 1. Real-time Warning & Action Toolbar */}
       <div className="px-3 sm:px-5 py-2.5 bg-white border-b border-stone-200 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
         {/* Three Real-time Warning Badges */}
@@ -1201,7 +1213,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
 
       {/* 2A. Visual Drag-Cut-Connect Workspace */}
       {subMode === 'VISUAL_TREE' ? (
-        <div className="flex-1 flex flex-col lg:flex-row min-h-0">
+        <div className="flex-1 max-lg:flex-none flex flex-col lg:flex-row min-h-0">
           {/* Left/Top Tray: Khay Đang ngắt / Chưa nối nhánh */}
           <div className="w-full lg:w-80 bg-white border-b lg:border-b-0 lg:border-r border-stone-200 flex flex-col max-h-56 lg:max-h-full shrink-0">
             <div className="px-3.5 py-2.5 bg-stone-100 border-b border-stone-200 flex items-center justify-between">
@@ -1326,7 +1338,11 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
           </div>
 
           {/* Right/Main Interactive Org Chart Canvas in Editable Mode */}
-          <div className="flex-1 min-h-0 flex flex-col">
+          {/* min-w-0: không có thì cây rộng kéo giãn khung ra ngoài màn hình, "Mở hết" thấy trống */}
+          <div
+            ref={treeBoxRef}
+            className="flex-1 max-lg:flex-none max-lg:h-[50dvh] min-w-0 min-h-0 flex flex-col"
+          >
             <OrgChartCanvas
               members={members}
               selectedMemberId={null}
@@ -1357,7 +1373,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
           </div>
         </div>
       ) : (
-        <div className="flex-1 flex flex-col min-h-0 bg-white">
+        <div className="flex-1 max-lg:flex-none max-lg:h-[85dvh] flex flex-col min-h-0 bg-white">
           {/* 2B. Excel-style Fast Batch Table Editor */}
           {/* Excel Filter & Batch Save Bar */}
           <div className="px-4 py-2.5 bg-stone-50 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
