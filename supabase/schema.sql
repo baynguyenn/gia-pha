@@ -1449,6 +1449,38 @@ begin
 end;
 $$;
 
+-- Admin điền hộ họ tên cho người xin vào chưa tự điền, rồi duyệt luôn. Chỉ
+-- Admin, chỉ tài khoản đang chờ duyệt và còn trống họ tên: tên người đó đã
+-- tự điền thì không ghi đè. Duyệt lỗi thì họ tên cũng không lưu.
+create or replace function public.approve_account_with_name(
+  p_user_id uuid, p_ho_ten text, p_member_id text)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  a public.accounts;
+  v_ten text := trim(coalesce(p_ho_ten, ''));
+begin
+  if public.my_role() is distinct from 'admin' then
+    raise exception 'Chi Admin dien ho ten ho nguoi xin vao';
+  end if;
+  if v_ten = '' then
+    raise exception 'Thieu ho ten';
+  end if;
+  if length(v_ten) > 120 then
+    raise exception 'Thong tin qua dai';
+  end if;
+  select * into a from public.accounts where user_id = p_user_id for update;
+  if not found then
+    raise exception 'Khong tim thay tai khoan';
+  end if;
+  if a.status <> 'cho_duyet' or trim(a.ho_ten) <> '' then
+    raise exception 'Tai khoan da co ho ten hoac da duoc xu ly';
+  end if;
+  update public.accounts set ho_ten = v_ten where user_id = p_user_id;
+  perform public.approve_account(p_user_id, p_member_id);
+end;
+$$;
+
 -- Còn ít nhất một Admin đang hoạt động ngoài tài khoản p_user_id?
 create or replace function public.other_active_admin_exists(p_user_id uuid) returns boolean
 language sql stable security definer set search_path = public as $$
@@ -4036,7 +4068,7 @@ $$;
 -- để biết database đã chạy bản SQL mới chưa. Sửa tệp này thì tăng số ở cả
 -- hai nơi (test kiểm hai số khớp nhau).
 create or replace function public.schema_version() returns integer
-language sql immutable as $$ select 20261229 $$;
+language sql immutable as $$ select 20261231 $$;
 
 -- ---------------------------------------------------------------------
 -- 6. QUYỀN BẢNG + RLS
@@ -4342,6 +4374,7 @@ grant execute on function public.my_account() to authenticated;
 grant execute on function public.update_my_intro(text, text, text) to authenticated;
 grant execute on function public.set_my_gio_reminder(boolean) to authenticated;
 grant execute on function public.approve_account(uuid, text) to authenticated;
+grant execute on function public.approve_account_with_name(uuid, text, text) to authenticated;
 grant execute on function public.set_account_role(uuid, text, text[]) to authenticated;
 grant execute on function public.set_account_status(uuid, text) to authenticated;
 grant execute on function public.set_account_shared(uuid, boolean) to authenticated;

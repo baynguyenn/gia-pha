@@ -64,6 +64,10 @@ số người đang chờ.
    người trong chi mình.
 4. Bấm **Duyệt vào gia phả**. Người đó vào được ngay.
 
+Thẻ ghi "(chưa điền họ tên)" thì chưa duyệt được. Nhắn người đó đăng nhập lại,
+điền họ tên rồi bấm **Gửi lời giới thiệu**. Người không rành máy thì Admin điền
+hộ họ tên ngay trên thẻ rồi duyệt.
+
 Người chưa có tên trên cây (con mới sinh, dâu mới cưới): thêm người đó vào cây
 trước (mục 5), rồi mới duyệt. Người thuộc chi khác: để trưởng chi đó hoặc
 Admin duyệt.
