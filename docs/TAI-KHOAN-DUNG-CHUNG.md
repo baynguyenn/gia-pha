@@ -11,6 +11,7 @@ vào gia phả.
 |---|---|
 | Xem cây gia phả, lịch giỗ, thống kê, tra xưng hô | Được |
 | Gửi đề xuất sửa thông tin, thêm con, thêm vợ | Được |
+| Góp ý ở **Phiếu soát** (phải ghi họ tên) | Được |
 | Sửa trực tiếp vào gia phả | Không |
 | Xem số điện thoại, địa chỉ | Không |
 | Bấm "Xác nhận thông tin đúng", tải ảnh, ghi lời kể | Không |

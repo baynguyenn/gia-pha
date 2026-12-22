@@ -6,6 +6,7 @@ import {
   Calendar,
   ChevronDown,
   ChevronUp,
+  ClipboardList,
   Database,
   Filter,
   FolderTree,
@@ -89,6 +90,9 @@ import { ngayCungSapToi } from './utils/ngayCung';
 import { useGraves } from './lib/graves';
 import { useFamilyNews } from './lib/tinHo';
 import { TinHoModal } from './components/TinHoModal';
+import { usePhieuSoat } from './lib/phieuSoat';
+import { PhieuSoatModal } from './components/PhieuSoatModal';
+import { demGopYMoi, docMocDaXem, ghiMocDaXem, mocMoiNhat } from './utils/phieuSoat';
 import { latestShownIso, loadNewsSeen, newsToReview, saveNewsSeen, unseenNews } from './utils/tinHo';
 import { GraveListModal } from './components/GraveListModal';
 import { FamilyHistoryModal } from './components/FamilyHistoryModal';
@@ -227,6 +231,31 @@ export function App() {
     setTinHoOpen(true);
     void news.reload();
   };
+  // Phiếu soát (bảng clan_questions, clan_answers): cả họ góp ý chỗ phả ghi
+  // mâu thuẫn. Số đỏ = góp ý mới từ lần mở trước, chỉ hiện cho Admin.
+  const phieuSoat = usePhieuSoat(store.role !== 'guest');
+  const [phieuSoatOpen, setPhieuSoatOpen] = useState(false);
+  const [gopYDaXem, setGopYDaXem] = useState(docMocDaXem);
+  const gopYMoi = useMemo(
+    () => (store.role === 'admin' ? demGopYMoi(phieuSoat.gopY, gopYDaXem, albumViewer.uid) : 0),
+    [store.role, phieuSoat.gopY, gopYDaXem, albumViewer.uid],
+  );
+  const cauCanGopY = useMemo(
+    () => phieuSoat.cauHoi.filter((c) => c.trang_thai === 'dang_hoi').length,
+    [phieuSoat.cauHoi],
+  );
+  // Đang mở phiếu thì coi như đã xem mọi góp ý đang hiện.
+  useEffect(() => {
+    if (!phieuSoatOpen) return;
+    const moc = mocMoiNhat(phieuSoat.gopY, gopYDaXem);
+    if (moc === gopYDaXem) return;
+    setGopYDaXem(moc);
+    ghiMocDaXem(moc);
+  }, [phieuSoatOpen, phieuSoat.gopY, gopYDaXem]);
+  const openPhieuSoat = () => {
+    setPhieuSoatOpen(true);
+    void phieuSoat.reload();
+  };
   const [printModalOpen, setPrintModalOpen] = useState(false);
   // Sách gia phả A4: null = đóng, '' = cả họ, id = một chi.
   const [bookRootId, setBookRootId] = useState<string | null>(null);
@@ -341,6 +370,7 @@ export function App() {
         bookRootId !== null ||
         systemStatusOpen ||
         cacCuTab !== null ||
+        phieuSoatOpen ||
         albumStart !== null;
       if (formOpen) return;
       if (loginModalOpen) setLoginModalOpen(false);
@@ -376,6 +406,7 @@ export function App() {
     statsModalOpen,
     systemStatusOpen,
     cacCuTab,
+    phieuSoatOpen,
     bookRootId,
   ]);
 
@@ -1260,6 +1291,14 @@ export function App() {
                   title="Tin hiếu hỷ của họ: tin buồn, đám cưới, thêm cháu, đỗ đạt"
                 />
               )}
+              {/* Phiếu soát (bảng clan_questions, clan_answers): cả họ góp ý chỗ phả ghi mâu thuẫn */}
+              <ToolButton
+                icon={ClipboardList}
+                label="Phiếu soát"
+                badge={gopYMoi}
+                onClick={openPhieuSoat}
+                title="Những chỗ phả ghi mâu thuẫn hoặc còn thiếu, cần cả họ góp ý"
+              />
               {/* Sự kiện & Album (bảng family_events, event_photos) */}
               {store.isSupabaseConfigured && (
                 <ToolButton
@@ -1775,6 +1814,9 @@ export function App() {
           upcomingGio={upcomingGio}
           tinHoBadge={newsUnseenCount + newsReviewCount}
           online={store.isSupabaseConfigured}
+          cauCanGopY={cauCanGopY}
+          phieuSoatBadge={gopYMoi}
+          onPhieuSoat={openPhieuSoat}
           autoOpen={moTrangDauKhiVao(homeAuto, albumViewer.role)}
           onAutoOpenChange={setHomeAutoSaved}
           onOpenTree={() => setHomeOpen(false)}
@@ -2079,6 +2121,22 @@ export function App() {
         showToast={store.showToast}
         onClose={() => setAlbumStart(null)}
         tenHo={store.settings.ten_ho?.trim() || ''}
+      />
+
+      <PhieuSoatModal
+        open={phieuSoatOpen}
+        phieu={phieuSoat}
+        members={store.members}
+        isAdmin={store.role === 'admin'}
+        isShared={store.isSharedAccount}
+        uid={albumViewer.uid}
+        tenTaiKhoan={store.isSharedAccount ? '' : (store.account?.ho_ten?.trim() ?? '')}
+        onOpenMember={(member) => {
+          setPhieuSoatOpen(false);
+          jumpAndFocusMember(member, true);
+        }}
+        showToast={store.showToast}
+        onClose={() => setPhieuSoatOpen(false)}
       />
 
       <TinHoModal
