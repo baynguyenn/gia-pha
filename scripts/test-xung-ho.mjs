@@ -130,3 +130,5 @@ if (process.argv.includes('--json')) {
   }
   console.log(`\nĐúng ${pass}/${cases.length}`);
 }
+// npm test chỉ coi là lỗi khi mã thoát khác 0.
+if (pass !== cases.length) process.exit(1);

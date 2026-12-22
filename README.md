@@ -458,6 +458,14 @@ id_me, ten_khac, loai_con, id_bo_de, loai_vo
 - `loai_vo` (chỉ cho vợ / con dâu): để trống là vợ cả (hoặc chưa rõ); `ke` vợ
   kế, `le` vợ lẽ (vợ thứ). Tệp 23, 24, 26 cột chưa có cột này vẫn nhập được
   (giữ loại vợ đang có).
+- Lưu tệp bằng **CSV UTF-8** (Excel: Lưu thành → CSV UTF-8). App nhận cột phân
+  cách bằng dấu phẩy, dấu chấm phẩy hoặc tab; tệp ANSI / Windows-1258 bị từ chối
+  vì vỡ dấu. Mở tệp trong Excel bằng **Dữ liệu → Từ văn bản/CSV** để không vỡ dấu.
+- App báo rõ dòng nào lệch số cột (thường do dấu phẩy trong ô chưa đặt trong
+  ngoặc kép), ngoặc kép không đóng, hoặc giá trị lạ ở `vai_tro`, `gioi_tinh`,
+  `trang_thai`, `chua_xac_minh`, `doi` (1–100), `thu_tu` (1–1000). Dòng lỗi
+  không được nhập; ở chế độ **thay toàn bộ**, tệp còn dòng lỗi bị từ chối cả
+  tệp (nếu không, người ở dòng lỗi sẽ bị tính là xóa).
 - Kiểm tra bằng `npm run validate -- <tệp.csv>`, rồi nhập ở **Quản trị → Sao lưu
   và nhập dữ liệu → Nhập từ tệp CSV**; app hiện màn so sánh để chọn từng thay đổi trước khi lưu.
 - `data/gia-pha-mau.csv` là họ giả "Mẫu" (44 người, 9 đời) dùng cho kiểm thử

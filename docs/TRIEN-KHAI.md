@@ -159,11 +159,10 @@ ghi chú để đánh dấu từng bước.
   không còn dải đỏ "Database chưa chạy bản SQL mới".
 - [ ] 12. **Quản trị → Tình trạng hệ thống**: phiên bản database đúng số mới.
 - [ ] 13. Mở **Quỹ họ**: xem được đợt thu (kiểm bước 7 đã chạy).
-- [ ] 14. Thử các mục mới của bản này ở phần H (bản 20261231: mục 21;
-  bản 20261229: mục 20;
-  bản 20261227: mục 18;
-  bản 20261226: mục 16, 17; bản 20261225: mục 15), bằng một tài khoản Thành
-  viên trên điện thoại.
+- [ ] 14. Thử các mục mới của bản này ở phần H (bản 20270101: mục 22;
+  bản 20261231: mục 21; bản 20261229: mục 20; bản 20261227: mục 18;
+  bản 20261226: mục 16, 17; bản 20261225: mục 15), bằng một tài khoản
+  Thành viên trên điện thoại.
 - [ ] 15. Nhắn nhóm họ đã xong.
 
 Hỏng nặng (mất dữ liệu, trang không mở được sau khi đã chạy lại đủ 6, 7):
@@ -414,10 +413,13 @@ Cách khuyên dùng: **khôi phục vào một project Supabase mới**.
    project **mới**.
 4. Giải nén file `...-chi-du-lieu.sql.gz` thành `.sql`, rồi chạy (một lệnh,
    một dòng):
-   `psql "<chuoi-ket-noi-project-moi>" --single-transaction -v ON_ERROR_STOP=1 -c "SET session_replication_role = replica" -f gia-pha-<ngay>-chi-du-lieu.sql`
+   `psql "<chuoi-ket-noi-project-moi>" --single-transaction -v ON_ERROR_STOP=1 -c "SET session_replication_role = replica" -c "DELETE FROM public.quy_cai_dat" -f gia-pha-<ngay>-chi-du-lieu.sql`
    - `session_replication_role = replica` tạm tắt trigger (nhật ký sửa,
      cổng phạm vi chi, khóa ngoại) trong lúc nạp, để dữ liệu vào nguyên
      trạng.
+   - `DELETE FROM public.quy_cai_dat`: bước 2 đã tạo sẵn dòng cài đặt quỹ
+     mặc định; xóa đi để nạp dòng trong bản sao lưu (nếu không, lệnh báo
+     `duplicate key ... quy_cai_dat_pkey` và không nạp gì).
    - `--single-transaction` + `ON_ERROR_STOP`: lỗi giữa chừng thì không nạp
      gì, project mới vẫn sạch để thử lại.
 5. Mở app trỏ vào project mới, kiểm tra số người, ảnh tham chiếu, v.v.
@@ -447,8 +449,9 @@ project cũ, nên bản "chỉ dữ liệu" không chứa bảng này. Ở proje
 4. Kho `gia-pha-media` phải có sẵn ở project đích (do `supabase/schema.sql`
    tạo).
 
-Phần khôi phục chưa thử trên Supabase thật: nên thử một lần vào project
-thử nghiệm khi chưa có sự cố.
+Lệnh ở bước 4 được diễn tập tự động trên Postgres cục bộ bằng
+`scripts/test-khoi-phuc.mjs` (chạy trong `npm test`). Phần khôi phục chưa thử
+trên Supabase thật: nên thử một lần vào project thử nghiệm khi chưa có sự cố.
 
 File `...-day-du.sql.gz` dùng khi cần xem lại cấu trúc hoặc nạp vào một
 database Postgres trống (không phải Supabase).
@@ -573,7 +576,12 @@ Thử trên https://nguyenvandaitoc.com:
     mới đăng nhập, chưa gửi lời giới thiệu. Admin mở **Quản trị → Tài khoản →
     Chờ duyệt**: thẻ ghi lý do chưa duyệt được; gõ họ tên thì nút **Duyệt vào
     gia phả** sáng lên, bấm là duyệt được.
-22. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
+22. **Duyệt đề xuất thêm người** (database 20270101 trở lên): hai Thành viên
+    cùng bấm **Thêm con** cho một ông (chưa ai được duyệt) rồi gửi. Admin
+    duyệt cả hai: cây có đủ HAI người con mới, người duyệt trước không bị thay
+    bằng người sau. Gửi một đề xuất có ghi chú bắt đầu bằng "[Bỏ qua R3": hàng
+    chờ hiện "(Bỏ qua R3", và lỗi quy tắc vẫn chặn khi duyệt.
+23. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
     dụng Gmail, chuỗi kết nối database) không có trong repo, chat, hay ảnh chụp
     màn hình đã gửi người khác.
 

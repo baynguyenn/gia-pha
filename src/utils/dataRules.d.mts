@@ -59,3 +59,4 @@ export function newBlockingIssues(
   opts?: { nowYear?: number },
 ): DataRuleIssue[];
 export function bypassNoteFor(issue: DataRuleIssue, reason: string): string;
+export function neutralizeBypassMarker(text: string | null | undefined): string;

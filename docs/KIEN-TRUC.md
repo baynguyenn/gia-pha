@@ -111,10 +111,14 @@ trò thì giao diện đổi theo ngay, không cần tải lại trang.
   đăng nhập, trạng thái ban đầu `PENDING` và chỉ cho đổi sang `APPROVED` hoặc
   `REJECTED`; mỗi tài khoản (trừ Admin) tối đa 300 đề xuất đang chờ. Thời
   điểm `ts` lấy theo giờ máy chủ, tăng dần theo từng người được đề xuất
-  (`approve_request` xử lý đề xuất sửa cùng một người theo `ts`).
+  (`approve_request` xử lý đề xuất sửa cùng một người theo `ts`). Mã trong
+  `changes.id` phải trùng `target_id`; chữ `[Bỏ qua` trong họ tên / ghi chú
+  người gửi bị đổi thành `(Bỏ qua` (lệnh bỏ qua quy tắc chỉ dành cho Admin).
 - **Duyệt**: `approve_request(id, rows)` ghi người và đổi trạng thái đề xuất
-  trong cùng một giao dịch. Ô nào trên hồ sơ đã đổi sau lúc gửi đề xuất thì
-  màn duyệt bắt chọn giữ giá trị hiện tại hay dùng giá trị đề xuất.
+  trong cùng một giao dịch. Đề xuất thêm người chỉ ghi đúng một người MỚI
+  (trùng mã thì báo, không ghi đè); đề xuất sửa phải có dòng của chính người
+  được đề xuất. Ô nào trên hồ sơ đã đổi sau lúc gửi đề xuất thì màn duyệt bắt
+  chọn giữ giá trị hiện tại hay dùng giá trị đề xuất.
 
 ## 5. Số điện thoại và địa chỉ
 
