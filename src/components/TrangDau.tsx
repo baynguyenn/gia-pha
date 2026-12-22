@@ -1,5 +1,5 @@
 import React, { useId, useMemo, useState } from 'react';
-import { BookOpen, Calendar, FolderTree, MapPin, Megaphone, Search, SlidersHorizontal, Users, X } from 'lucide-react';
+import { BookOpen, Calendar, ClipboardList, FolderTree, MapPin, Megaphone, Search, SlidersHorizontal, Users, X } from 'lucide-react';
 import type { Member } from '../types/genealogy';
 import { daysLeftLabel, type UpcomingAnniversary } from '../utils/lunar';
 import { searchPeople } from '../utils/search';
@@ -22,6 +22,10 @@ interface TrangDauProps {
   tinHoBadge: number;
   /** Có Tin họ, Mộ phần (cần máy chủ). */
   online: boolean;
+  /** Số câu trong Phiếu soát đang cần góp ý; 0 thì không hiện dải mời. */
+  cauCanGopY: number;
+  phieuSoatBadge: number;
+  onPhieuSoat: () => void;
   autoOpen: boolean;
   onAutoOpenChange: (v: boolean) => void;
   onOpenTree: () => void;
@@ -156,6 +160,27 @@ export function TrangDau(props: TrangDauProps) {
               ))}
             </ul>
           </div>
+        )}
+
+        {props.cauCanGopY > 0 && (
+          <button
+            type="button"
+            onClick={props.onPhieuSoat}
+            className="w-full min-h-16 rounded-2xl border-2 border-amber-300 bg-white hover:bg-amber-50 px-4 py-3 flex items-center gap-3 text-left cursor-pointer"
+          >
+            <ClipboardList className="w-9 h-9 shrink-0 text-red-900" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block text-lg font-extrabold text-red-900">Phiếu soát: mời góp ý</span>
+              <span className="block text-base text-stone-700">
+                {props.cauCanGopY} chỗ trong phả cần người trong họ xác nhận
+              </span>
+            </span>
+            {props.phieuSoatBadge > 0 && (
+              <span className="shrink-0 min-w-7 h-7 px-1.5 rounded-full bg-red-600 text-white text-base font-bold flex items-center justify-center">
+                {props.phieuSoatBadge > 99 ? '99+' : props.phieuSoatBadge}
+              </span>
+            )}
+          </button>
         )}
 
         <nav aria-label="Việc hay dùng" className="grid grid-cols-2 sm:grid-cols-3 gap-3">

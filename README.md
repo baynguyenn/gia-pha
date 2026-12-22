@@ -95,6 +95,17 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
   điều (giỗ Tổ, quỹ họ, khuyến học, hiếu hỷ, hôn nhân trong họ…) để sửa theo
   lệ họ mình. Admin viết, giữ 30 bản cũ; mọi người đọc.
 
+**Phiếu soát** (nút **Phiếu soát** trong nhóm "Dòng họ", dải mời ở Trang đầu)
+
+- Danh sách câu hỏi về chỗ phả ghi mâu thuẫn hoặc còn thiếu. Mọi người đã
+  duyệt, kể cả tài khoản dùng chung (phải ghi họ tên), chọn câu trả lời gợi ý
+  hoặc viết ý kiến, ghi biết nhờ đâu. Góp ý của ai cả họ cũng đọc được.
+- Góp ý không tự sửa cây. Admin đọc, sửa hồ sơ trên cây, rồi **Chốt câu này**
+  kèm kết luận. Số đỏ trên nút (chỉ Admin thấy) là góp ý mới từ lần mở trước.
+- Admin thêm từng câu hoặc **Nhập từ tệp** JSON; nhập lại tệp thì sửa câu cùng
+  mã, giữ góp ý và kết luận. Câu hỏi có tên người thật nên tệp để trong `data/`,
+  không đưa vào Git.
+
 **Tin hiếu hỷ** (nút **Tin họ** trong nhóm "Dòng họ")
 
 - Tin buồn, tin cưới, thêm cháu, đỗ đạt, tin khác; gắn với người trên cây.
