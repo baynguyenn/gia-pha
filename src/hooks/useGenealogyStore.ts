@@ -53,7 +53,8 @@ import {
   saveEditorName,
   changeContextColumns,
 } from '../utils/changeLog';
-import { reassignThuTuByAge, syncSpouseNoteName, canonicalWifeOfNote, canonicalSpouseLabelNote } from '../utils/genealogyRules';
+import { planSiblingOrder, reassignThuTuByAge, syncSpouseNoteName, canonicalWifeOfNote, canonicalSpouseLabelNote } from '../utils/genealogyRules';
+import { undoOpsFromDiff, type UndoOps } from '../utils/hoanTac';
 import { neutralizeBypassMarker } from '../utils/dataRules.mjs';
 import { buildMemberFromChanges, normalizeMemberRow } from '../utils/memberRow';
 import { motherConfirmRows } from '../utils/motherProposal';
@@ -341,6 +342,22 @@ export class VersionConflictError extends Error {
   }
 }
 
+/**
+ * Lần ghi chỉ xong MỘT PHẦN: một phần đã nằm trong database, phần còn lại
+ * chưa. Khác mọi lỗi ghi khác (không ghi gì): giao diện không được nói "chưa
+ * lưu" và không được gỡ mục Hoàn tác.
+ */
+export class PartialSaveError extends Error {
+  savedCount: number;
+  totalCount: number;
+  constructor(message: string, savedCount: number, totalCount: number) {
+    super(message);
+    this.name = 'PartialSaveError';
+    this.savedCount = savedCount;
+    this.totalCount = totalCount;
+  }
+}
+
 /** Đề xuất đã được người khác duyệt / từ chối trước khi mình bấm. */
 const EARLIER_PENDING_MSG = 'Hãy xử lý đề xuất gửi sớm hơn cho người này trước.';
 
@@ -449,6 +466,8 @@ export interface MemberWriteResult {
   droppedIdMe: boolean;
   droppedChangeContext: boolean;
   droppedXacNhan: boolean;
+  /** Phần chênh lệch của lần ghi (để Hoàn tác chỉ đảo đúng phần này). */
+  undoOps?: UndoOps;
 }
 
 export interface ExportRecord {
@@ -783,6 +802,8 @@ export function useGenealogyStore() {
     (id: string) => role === 'admin' || (isTruongChi && branchIds.has(id)),
     [role, isTruongChi, branchIds],
   );
+  const canEditMemberRef = useRef(canEditMember);
+  canEditMemberRef.current = canEditMember;
   const canReviewRequests = role === 'admin' || isTruongChi;
   /**
    * Được xem SĐT / địa chỉ của người này: Admin mọi người, trưởng chi trong
@@ -1517,11 +1538,28 @@ export function useGenealogyStore() {
   /** Tải lại toàn bộ dữ liệu từ máy chủ (nút "Thử lại" khi lỗi mạng). */
   const reloadData = useCallback(() => setDataEpoch((n) => n + 1), []);
 
-  const pushUndo = useCallback((label: string, snapshot: Member[]) => {
+  const undoSeqRef = useRef(0);
+  /**
+   * Thêm một mục Hoàn tác, trả về mã của mục. `ops` = phần chênh lệch của
+   * chính thao tác (xem src/utils/hoanTac.ts); chưa biết lúc gọi thì gắn sau
+   * bằng attachUndoOps.
+   */
+  const pushUndo = useCallback((label: string, snapshot: Member[], ops?: UndoOps): number => {
+    undoSeqRef.current += 1;
+    const id = undoSeqRef.current;
     setUndoStack((prev) => [
-      { label, timestamp: Date.now(), previousMembers: snapshot.map((m) => ({ ...m })) },
+      { id, label, timestamp: Date.now(), previousMembers: snapshot.map((m) => ({ ...m })), ops },
       ...prev.slice(0, 29),
     ]);
+    return id;
+  }, []);
+  const attachUndoOps = useCallback((id: number, ops: UndoOps | undefined) => {
+    if (!ops) return;
+    setUndoStack((prev) => prev.map((u) => (u.id === id ? { ...u, ops } : u)));
+  }, []);
+  /** Thao tác không ghi được gì: bỏ mục Hoàn tác vừa thêm. */
+  const dropUndo = useCallback((id: number) => {
+    setUndoStack((prev) => prev.filter((u) => u.id !== id));
   }, []);
 
   /**
@@ -1541,17 +1579,23 @@ export function useGenealogyStore() {
       rows: Member[],
       ctx: ChangeContext | ((m: Member) => ChangeContext) | undefined,
       expectedVersions?: Map<string, number | null>,
-      opts: { approveReqId?: string } = {},
+      opts: { approveReqId?: string; quiet?: boolean } = {},
     ): Promise<MemberWriteResult> => {
       const result: MemberWriteResult = { droppedIdMe: false, droppedChangeContext: false, droppedXacNhan: false };
       const client = supabase;
       if (!client || rows.length === 0) return result;
       const ctxFor = (m: Member) => (typeof ctx === 'function' ? ctx(m) : ctx);
+      // quiet: lần ghi phụ (xếp lại thứ tự anh chị em sau khi xóa) hỏng thì
+      // không báo lỗi lên màn hình; nơi gọi tự tải lại theo máy chủ.
+      let baoLoi = !opts.quiet;
+      const toastLoi = (msg: string) => {
+        if (baoLoi) showToast(msg, 'error');
+      };
       const mode = contactModeRef.current;
       if (mode === 'unknown') {
         const msg =
           'Chưa tải được số điện thoại và địa chỉ nên chưa lưu (để không ghi đè mất). Hãy tải lại trang rồi thử lại.';
-        showToast(msg, 'error');
+        toastLoi(msg);
         throw new Error(msg);
       }
       const nameById = new Map(rows.map((r) => [r.id, r.ho_ten || r.id]));
@@ -1563,7 +1607,7 @@ export function useGenealogyStore() {
       for (const part of chunk(rows.map((r) => r.id), 200)) {
         const { data, error } = await client.from('members').select('id, version').in('id', part);
         if (error) {
-          showToast(`Chưa lưu được: ${friendlyPermissionError(error.message)}`, 'error');
+          toastLoi(`Chưa lưu được: ${friendlyPermissionError(error.message)}`);
           throw error;
         }
         for (const r of data ?? []) {
@@ -1604,7 +1648,7 @@ export function useGenealogyStore() {
         if (!res) {
           const msg =
             'Chưa tải được số điện thoại và địa chỉ nên chưa lưu (để không ghi đè mất). Hãy tải lại trang rồi thử lại.';
-          showToast(msg, 'error');
+          toastLoi(msg);
           throw new Error(msg);
         }
         lienHeMayChu = res.map;
@@ -1643,7 +1687,7 @@ export function useGenealogyStore() {
       };
       const failOnRpcError = (error: { message: string; code?: string }): never => {
         const msg = isMissingRpc(error) ? SCHEMA_OUTDATED_MSG : friendlyPermissionError(error.message);
-        showToast(`Chưa lưu được: ${msg}`, 'error');
+        toastLoi(`Chưa lưu được: ${msg}`);
         throw new Error(msg);
       };
 
@@ -1697,11 +1741,29 @@ export function useGenealogyStore() {
               ),
               MAX_PER_CALL,
             );
+      // Mỗi lần gọi save_members là "tất cả hoặc không" (máy chủ hoàn lại cả
+      // đoạn nếu một dòng hỏng). Đợt trên 1.500 dòng phải gọi nhiều lần: đoạn
+      // sau hỏng thì các đoạn trước ĐÃ nằm trong database, phải nói đúng như vậy.
+      let daLuu = 0;
+      const baoLoiTruoc = baoLoi;
       for (const batch of batches) {
-        const { data, error } = await client.rpc('save_members', { rows: batch });
-        if (error) failOnRpcError(error);
-        failOnRowResults(data);
+        try {
+          const { data, error } = await client.rpc('save_members', { rows: batch });
+          if (error) failOnRpcError(error);
+          failOnRowResults(data);
+        } catch (err) {
+          if (daLuu === 0) throw err;
+          baoLoi = baoLoiTruoc;
+          const lyDo = err instanceof Error ? err.message : String(err);
+          const msg = `Mới lưu được ${daLuu}/${rpcRows.length} người (các đời trên). ${rpcRows.length - daLuu} người còn lại CHƯA lưu: ${lyDo}`;
+          toastLoi(msg);
+          throw new PartialSaveError(msg, daLuu, rpcRows.length);
+        }
+        daLuu += batch.length;
+        // Từ đoạn thứ hai: lỗi được báo bằng một câu "mới lưu được một phần".
+        baoLoi = false;
       }
+      baoLoi = baoLoiTruoc;
       danhDauDaTai();
       return result;
     },
@@ -2241,38 +2303,65 @@ export function useGenealogyStore() {
       }
       const updatedMap = new Map(updatedRows.map((m) => [m.id, m]));
       const beforeAll = membersRef.current;
-      // Bản trước khi ghi của các hàng sắp đổi: ghi lỗi thì trả màn hình về.
-      const beforeById = new Map(
-        membersRef.current.filter((m) => updatedMap.has(m.id)).map((m) => [m.id, m]),
-      );
-      const applyRows = (prev: Member[]): Member[] => {
-        let next: Member[];
-        if (replaceAll) {
-          next = updatedRows;
-        } else {
-          const existingIds = new Set(prev.map((m) => m.id));
-          next = prev.map((m) => updatedMap.get(m.id) ?? m);
-          for (const m of updatedRows) {
-            if (!existingIds.has(m.id)) next.push(m);
-          }
+      const beforeAllById = new Map(beforeAll.map((m) => [m.id, m]));
+      const applyRaw = (prev: Member[]): Member[] => {
+        if (replaceAll) return updatedRows;
+        const existingIds = new Set(prev.map((m) => m.id));
+        const next = prev.map((m) => updatedMap.get(m.id) ?? m);
+        for (const m of updatedRows) {
+          if (!existingIds.has(m.id)) next.push(m);
         }
-        // Back-end formula: every write re-sorts siblings by age (oldest
-        // first), so editing a birth year / adding a child / approving a
-        // proposal can never leave the children's order wrong.
-        return reassignThuTuByAge(next);
+        return next;
       };
+      // Mỗi lần ghi xếp lại anh chị em của những người vừa ghi theo tuổi (lớn
+      // trước). Anh chị em bị đổi thứ tự được GỬI KÈM lên máy chủ (extras):
+      // trước 1/2027 thứ tự mới chỉ có trên máy vừa sửa, máy khác và bản in
+      // vẫn thấy thứ tự cũ.
+      const rawAll = applyRaw(beforeAll);
+      const order = replaceAll
+        ? { next: reassignThuTuByAge(rawAll), extras: [] as Member[] }
+        : planSiblingOrder(
+            beforeAll,
+            rawAll,
+            new Set(updatedMap.keys()),
+            isSupabaseConfigured ? canEditMemberRef.current : () => true,
+          );
       // Tính ngay (không đợi React chạy hàm cập nhật lúc vẽ lại): bản chạy thử
       // lưu nextAll vào máy ở cuối hàm. Trước đây nextAll được gán trong hàm
       // cập nhật nên có khi vẫn là [] lúc lưu, làm mất hết dữ liệu chạy thử.
-      const nextAll = applyRows(membersRef.current);
+      const nextAll = order.next;
+      const nextById = new Map(nextAll.map((m) => [m.id, m]));
+      const rawById = new Map(rawAll.map((m) => [m.id, m]));
+      /** thu_tu mới của những người bị việc xếp lại đổi thứ tự. */
+      const thuTuMoi = new Map<string, number>();
+      for (const m of nextAll) {
+        if (rawById.get(m.id)?.thu_tu !== m.thu_tu) thuTuMoi.set(m.id, m.thu_tu);
+      }
+      /** Mọi người lần ghi này đổi trên màn hình (để trả về khi ghi lỗi). */
+      const changedIds = new Set<string>([...updatedMap.keys(), ...thuTuMoi.keys()]);
       membersRef.current = nextAll;
-      setMembers((prev) => applyRows(prev));
+      setMembers((prev) => {
+        const raw = applyRaw(prev);
+        if (thuTuMoi.size === 0) return raw;
+        return raw.map((m) => {
+          const t = thuTuMoi.get(m.id);
+          return t !== undefined && t !== m.thu_tu ? { ...m, thu_tu: t } : m;
+        });
+      });
+      const undoOps = replaceAll ? undefined : undoOpsFromDiff(beforeAll, nextAll);
 
       if (isSupabaseConfigured && supabase) {
         try {
-          const writeResult = await saveRowsVersionChecked(updatedRows, ctx, expectedVersions, opts);
+          // Gửi đúng bản đang hiện (thu_tu sau khi xếp lại) + anh chị em đi kèm.
+          const rowsToSend = [...updatedRows.map((r) => nextById.get(r.id) ?? r), ...order.extras];
+          let expected = expectedVersions;
+          if (expected && order.extras.length > 0) {
+            expected = new Map(expected);
+            for (const e of order.extras) expected.set(e.id, beforeAllById.get(e.id)?.version ?? e.version);
+          }
+          const writeResult = await saveRowsVersionChecked(rowsToSend, ctx, expected, opts);
           setSupabaseNeedsSeed(false);
-          return writeResult;
+          return { ...writeResult, undoOps };
         } catch (err) {
           // Lệch version: trạng thái local vừa cập nhật lạc quan không còn
           // đúng — đọc lại bản mới nhất từ máy chủ rồi mới báo lỗi lên trên.
@@ -2288,11 +2377,9 @@ export function useGenealogyStore() {
             // Lỗi khác (không có quyền, mất mạng...): bỏ phần cập nhật lạc
             // quan, đưa các hàng vừa đổi về như trước rồi đọc lại máy chủ.
             setMembers((prev) =>
-              reassignThuTuByAge(
-                prev
-                  .filter((m) => beforeById.has(m.id) || !updatedMap.has(m.id))
-                  .map((m) => beforeById.get(m.id) ?? m),
-              ),
+              prev
+                .filter((m) => beforeAllById.has(m.id) || !changedIds.has(m.id))
+                .map((m) => (changedIds.has(m.id) ? (beforeAllById.get(m.id) ?? m) : m)),
             );
             await fetchFreshMembers().catch(() => undefined);
           }
@@ -2300,7 +2387,7 @@ export function useGenealogyStore() {
         }
       }
       persistLocal(nextAll);
-      return { droppedIdMe: false, droppedChangeContext: false, droppedXacNhan: false };
+      return { droppedIdMe: false, droppedChangeContext: false, droppedXacNhan: false, undoOps };
     },
     [buildContext, fetchFreshMembers, persistLocal, saveRowsVersionChecked, showToast]
   );
@@ -2827,13 +2914,14 @@ export function useGenealogyStore() {
           return [row.id, cur ? cur.version : null];
         }),
       );
-      pushUndo(`Duyệt đề xuất của ${req.by}`, curMembers);
+      const undoId = pushUndo(`Duyệt đề xuất của ${req.by}`, curMembers);
       try {
-        await upsertMembersBatch(approveRows, false, approveCtx, approveExpected, {
+        const written = await upsertMembersBatch(approveRows, false, approveCtx, approveExpected, {
           approveReqId: req.req_id,
         });
+        attachUndoOps(undoId, written.undoOps);
       } catch (err) {
-        setUndoStack((prev) => prev.slice(1));
+        dropUndo(undoId);
         if (err instanceof RequestAlreadyDecidedError) {
           await fetchFreshRequests();
           await fetchFreshMembers().catch(() => undefined);
@@ -2881,6 +2969,8 @@ export function useGenealogyStore() {
       fetchFreshRequests,
       persistLocal,
       pushUndo,
+      attachUndoOps,
+      dropUndo,
       reevaluateConfirmation,
       role,
       showToast,
@@ -2946,7 +3036,7 @@ export function useGenealogyStore() {
         requestId?: string;
       },
     ) => {
-      pushUndo(actionLabel, members);
+      const undoId = pushUndo(actionLabel, members);
       const bumped = updatedList.map((m) => ({
         ...normalizeMemberRow(m),
         version: (m.version || 1) + 1,
@@ -2979,15 +3069,17 @@ export function useGenealogyStore() {
         ]),
       );
       try {
-        await upsertMembersBatch(rowsToWrite, replaceAll, ctxFor, expectedVersions);
+        const written = await upsertMembersBatch(rowsToWrite, replaceAll, ctxFor, expectedVersions);
+        attachUndoOps(undoId, written.undoOps);
       } catch (err) {
-        // Không ghi được thì không có gì để hoàn tác.
-        setUndoStack((prev) => prev.slice(1));
+        // Không ghi được gì thì không có gì để hoàn tác. Ghi được một phần
+        // thì GIỮ mục Hoàn tác (ảnh chụp trước thao tác) để còn đường lui.
+        if (!(err instanceof PartialSaveError)) dropUndo(undoId);
         throw err;
       }
       showToast(`Đã lưu: ${actionLabel}`, 'success');
     },
-    [buildContext, members, pushUndo, showToast, upsertMembersBatch, withSpouseNoteSync]
+    [attachUndoOps, buildContext, dropUndo, members, pushUndo, showToast, upsertMembersBatch, withSpouseNoteSync]
   );
 
   /**
@@ -3164,14 +3256,39 @@ export function useGenealogyStore() {
           }),
         );
       }
-      pushUndo(`Xóa ${target.ho_ten}`, current);
-      const next = reassignThuTuByAge(membersRef.current.filter((m) => m.id !== memberId));
+      // Anh chị em của người vừa xóa được đánh lại thứ tự: gửi luôn lên máy
+      // chủ để máy khác thấy cùng thứ tự (xem planSiblingOrder).
+      // Realtime có thể đã bỏ người này khỏi danh sách trong lúc chờ máy chủ:
+      // phần chênh lệch của mục Hoàn tác vẫn phải có người vừa xóa.
+      const live = membersRef.current;
+      const before = live.some((m) => m.id === memberId) ? live : [...live, target];
+      const order = planSiblingOrder(
+        before,
+        before.filter((m) => m.id !== memberId),
+        new Set([memberId]),
+        isSupabaseConfigured ? canEditMemberRef.current : () => true,
+      );
+      const next = order.next;
+      pushUndo(`Xóa ${target.ho_ten}`, current, undoOpsFromDiff(before, next));
       membersRef.current = next;
       setMembers(next);
       if (!isSupabaseConfigured) persistLocal(next);
       showToast(`Đã xóa ${target.ho_ten} khỏi gia phả.`, 'info');
+      if (isSupabaseConfigured && supabase && order.extras.length > 0) {
+        try {
+          await saveRowsVersionChecked(
+            order.extras,
+            buildContext({ source: 'admin_direct', confirmedBy: `Xếp lại thứ tự sau khi xóa ${target.ho_ten}` }),
+            new Map(order.extras.map((e) => [e.id, e.version])),
+            { quiet: true },
+          );
+        } catch {
+          // Không ghi được thứ tự mới: hiện đúng thứ tự máy chủ đang giữ.
+          await fetchFreshMembers().catch(() => undefined);
+        }
+      }
     },
-    [buildContext, deleteMembersWithContext, persistLocal, pushUndo, showToast]
+    [buildContext, deleteMembersWithContext, fetchFreshMembers, persistLocal, pushUndo, saveRowsVersionChecked, showToast]
   );
 
   // ===== Nhật ký sửa: đọc member_changes (chỉ đọc) =====
@@ -3392,7 +3509,7 @@ export function useGenealogyStore() {
     }): Promise<void> => {
       const { plan, label } = params;
       if (plan.rowsToWrite.length === 0 && plan.deleteIds.length === 0) return;
-      if (!params.consumeUndo) pushUndo(label, members);
+      const undoId = params.consumeUndo ? null : pushUndo(label, members);
       const ctx = buildContext({
         source: params.source,
         confirmedBy: plan.bypassNote
@@ -3408,57 +3525,81 @@ export function useGenealogyStore() {
           ? { ...ctx, source: 'create' }
           : ctx;
 
+      // Cây sau lần ghi, đã xếp lại anh chị em của những người vừa ghi / xóa.
+      // Anh chị em bị đổi thứ tự (extras) được gửi lên máy chủ cùng lần ghi.
+      const before = membersRef.current;
+      const planById = new Map(plan.rowsToWrite.map((row) => [row.id, row]));
+      const deleteSet = new Set(plan.deleteIds);
+      const applyTo = (prev: Member[], rowsById: Map<string, Member>): Member[] => {
+        const next = prev.filter((m) => !deleteSet.has(m.id)).map((m) => rowsById.get(m.id) ?? m);
+        const have = new Set(prev.map((m) => m.id));
+        for (const row of rowsById.values()) if (!have.has(row.id)) next.push(row);
+        return next;
+      };
+      const order = planSiblingOrder(
+        before,
+        applyTo(before, planById),
+        new Set([...planById.keys(), ...deleteSet]),
+        isSupabaseConfigured ? canEditMemberRef.current : () => true,
+      );
+      const nextById = new Map(order.next.map((m) => [m.id, m]));
+      const rowsToWrite = [...plan.rowsToWrite.map((r) => nextById.get(r.id) ?? r), ...order.extras];
+      const expected = new Map(plan.expectedVersions);
+      for (const e of order.extras) expected.set(e.id, e.version);
+
       if (isSupabaseConfigured && supabase) {
+        let daGhi = false;
         try {
-          if (plan.rowsToWrite.length > 0) {
-            await saveRowsVersionChecked(plan.rowsToWrite, ctxFor, plan.expectedVersions);
+          if (rowsToWrite.length > 0) {
+            await saveRowsVersionChecked(rowsToWrite, ctxFor, expected);
+            daGhi = true;
           }
           if (plan.deleteIds.length > 0) {
             await deleteMembersWithContext(plan.deleteIds, ctx);
           }
         } catch (err) {
           if (err instanceof VersionConflictError) {
+            if (undoId !== null) dropUndo(undoId);
             await fetchFreshMembers();
             showToast(err.message, 'error');
+            throw err;
           }
-          throw err;
+          const motPhan = daGhi || err instanceof PartialSaveError;
+          if (!motPhan) {
+            // Không ghi được gì: không có gì để hoàn tác.
+            if (undoId !== null) dropUndo(undoId);
+            throw err;
+          }
+          // Một phần đã nằm trong database: hiện đúng máy chủ đang có, nói
+          // đúng phần nào đã ghi, GIỮ mục Hoàn tác (ảnh chụp trước thao tác).
+          await fetchFreshMembers().catch(() => undefined);
+          if (!daGhi) throw err;
+          const lyDo = err instanceof Error ? err.message : String(err);
+          const msg = `Đã ghi ${rowsToWrite.length} người nhưng CHƯA xóa được ${plan.deleteIds.length} người: ${lyDo}. Màn hình đã tải lại theo máy chủ.`;
+          showToast(msg, 'error');
+          throw new PartialSaveError(msg, rowsToWrite.length, rowsToWrite.length + plan.deleteIds.length);
         }
       }
 
       const writtenById = new Map(
-        plan.rowsToWrite.map((row) => [
-          row.id,
-          { ...row, version: (plan.expectedVersions.get(row.id) ?? 0) + 1 },
-        ]),
+        rowsToWrite.map((row) => [row.id, { ...row, version: (expected.get(row.id) ?? 0) + 1 }]),
       );
-      const deleteSet = new Set(plan.deleteIds);
-      setMembers((prev) => {
-        const next = prev
-          .filter((m) => !deleteSet.has(m.id))
-          .map((m) => writtenById.get(m.id) ?? m);
-        for (const row of writtenById.values()) {
-          if (!prev.some((m) => m.id === row.id)) next.push(row);
-        }
-        return reassignThuTuByAge(next);
-      });
+      const finalNext = applyTo(before, writtenById);
+      membersRef.current = finalNext;
+      setMembers((prev) => applyTo(prev, writtenById));
       if (params.consumeUndo) {
         setUndoStack((prev) => prev.slice(1));
+      } else if (undoId !== null) {
+        attachUndoOps(undoId, undoOpsFromDiff(before, finalNext));
       }
-      if (!isSupabaseConfigured) {
-        // Local: lưu trạng thái mới nhất sau khi setMembers (tính lại từ members).
-        const next = members
-          .filter((m) => !deleteSet.has(m.id))
-          .map((m) => writtenById.get(m.id) ?? m);
-        for (const row of writtenById.values()) {
-          if (!members.some((m) => m.id === row.id)) next.push(row);
-        }
-        persistLocal(reassignThuTuByAge(next));
-      }
+      if (!isSupabaseConfigured) persistLocal(finalNext);
       showToast(`Đã lưu: ${label}`, 'success');
     },
     [
+      attachUndoOps,
       buildContext,
       deleteMembersWithContext,
+      dropUndo,
       fetchFreshMembers,
       members,
       persistLocal,

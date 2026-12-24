@@ -17,6 +17,7 @@ import {
   escapeHtml,
   formatNgay,
   formatVnd,
+  ghiChuTonDauLech,
   formatVndInput,
   groupDigits,
   htmlInDanhSach,
@@ -206,6 +207,30 @@ const tbc = tinNhanBaoCao(v2.dot, v2.quy!, v2.bang_vang, { kemBangVang: true, ng
 ok(tbc.includes('Tồn quỹ đầu: 1.000.000 đ') && tbc.includes('- Lễ vật, hương hoa: 400.000 đ')
   && tbc.includes('1. Người hảo tâm — 500.000 đ') && tbc.includes('Số liệu đến ngày 20/04/2027.') && !tbc.includes('BÍ MẬT'),
   'tin nhan bao cao ' + tbc);
+
+// ---- (rà soát 12/2026) còn thiếu cộng theo TỪNG người, như database ----
+// Chi A: A1 chưa đóng 200.000 đ, A2 phải thu 200.000 đ mà đã đóng 300.000 đ
+// (dữ liệu cũ, trước khi máy chủ giữ nguyên dòng đã đóng). Trừ trên tổng ra
+// "còn thiếu 0 đ" trong khi A1 chưa đóng.
+const dongLech = [
+  { ...v.dong[0], member_id: 'L1', mien: false, phai_thu: 200000, da_dong: 0 },
+  { ...v.dong[0], member_id: 'L2', mien: false, phai_thu: 200000, da_dong: 300000 },
+  { ...v.dong[0], member_id: 'L3', mien: true, phai_thu: 0, da_dong: 300000 },
+] as QuyDong[];
+const tl = tongDong(dongLech);
+ok(tl.phaiThu === 400000 && tl.daDong === 600000 && tl.conThieu === 200000,
+  'con thieu = tong phan thieu tung nguoi, nguoi dong du khong bu cho nguoi chua dong ' + JSON.stringify(tl));
+ok(tinNhanZalo(v.dot, 'Chi A', dongLech, { kemTen: false }).includes('còn thiếu 200.000 đ'), 'tin Zalo ghi dung so con thieu');
+
+// ---- (rà soát 12/2026) tồn đầu đã chốt lệch sổ hiện tại ----
+ok(v2.quy!.ton_dau_lech === 0 && ghiChuTonDauLech(v2.quy!) === '', 'khong lech: khong co ghi chu (du lieu ban cu thieu truong nay = 0)');
+const qLech = { ...v2.quy!, ton_dau_lech: -3000000 };
+const gc = ghiChuTonDauLech(qLech);
+ok(gc.includes('1.000.000 đ') && gc.includes('−3.000.000 đ') && /số đã chốt/.test(gc), 'ghi chu lech ton dau: ' + gc);
+ok(htmlBaoCao(v2.dot, { quy: qLech, bao_cao_chi: [], phieu_chi: [], bang_vang: [] }, { tenHo: 'N', kemBangVang: false }).includes('số đã chốt'),
+  'bao cao in co ghi chu lech ton dau');
+ok(tinNhanBaoCao(v2.dot, qLech, [], { kemBangVang: false }).includes('số đã chốt'), 'tin nhan bao cao co ghi chu lech ton dau');
+ok(!tbc.includes('số đã chốt'), 'khong lech thi tin nhan khong co ghi chu');
 
 console.log(`\n${pass} dat, ${fail} truot`);
 process.exit(fail ? 1 : 0);

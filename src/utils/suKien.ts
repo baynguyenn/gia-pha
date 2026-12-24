@@ -344,6 +344,9 @@ export function albumErrorMessage(raw: string): string {
   if (/da tai len kho/i.test(msg)) return 'Tải ảnh lên chưa xong. Hãy thử lại.';
   if (/200 anh dang cho duyet/i.test(msg)) return 'Bạn đã gửi 200 ảnh đang chờ duyệt. Chờ duyệt bớt rồi gửi tiếp.';
   if (/100 nguoi/i.test(msg)) return 'Mỗi ảnh gắn tên tối đa 100 người.';
+  if (/khong con trong kho/i.test(msg)) {
+    return 'Tệp của ảnh này không còn trong kho (người gửi đã xóa tệp). Hãy từ chối ảnh và nhờ người gửi tải lại.';
+  }
   if (/da duoc duyet/i.test(msg)) return 'Ảnh này đã được duyệt rồi.';
   if (/khong duoc duyet/i.test(msg)) return 'Bạn không được duyệt ảnh này (người gửi không thuộc chi của bạn).';
   if (/khong duoc (sua|xoa) anh/i.test(msg)) return 'Bạn không được sửa hoặc xóa ảnh này.';

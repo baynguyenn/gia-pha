@@ -88,6 +88,23 @@ async function deleteUser(env: ServiceEnv, userId: string): Promise<void> {
   }).catch(() => undefined);
 }
 
+/**
+ * Email của người dùng đăng nhập này đã được chính chủ xác nhận chưa.
+ * null = không hỏi được Supabase (không đoán).
+ */
+async function emailConfirmed(env: ServiceEnv, userId: string): Promise<boolean | null> {
+  const r = await fetch(`${env.url}/auth/v1/admin/users/${userId}`, { headers: serviceHeaders(env) }).catch(
+    () => null,
+  );
+  if (!r) return null;
+  const body = await readJson(r);
+  if (!r.ok || typeof body?.id !== 'string') {
+    console.error('provision-account: không đọc được người dùng', r.status);
+    return null;
+  }
+  return Boolean(body.email_confirmed_at || body.confirmed_at);
+}
+
 async function create(env: ServiceEnv, token: string, body: any, requestUrl: string): Promise<Response> {
   const kind = body?.kind === 'email' || body?.kind === 'ten_dang_nhap' ? (body.kind as string) : '';
   if (!kind) return fail('yeu-cau-sai', 400);
@@ -146,15 +163,34 @@ async function create(env: ServiceEnv, token: string, body: any, requestUrl: str
     console.error('provision-account: không đọc được bảng accounts', byEmail.status);
     return fail('supabase-loi', 502);
   }
-  const existing = Array.isArray(found) && found.length > 0 ? found[0] : null;
+  let existing = Array.isArray(found) && found.length > 0 ? found[0] : null;
   let userId = '';
   let created = false;
   if (existing) {
     if (username) return fail('ten-da-dung', 409);
     if (existing.dung_chung) return fail('email-da-dung', 409);
     if (existing.status !== 'cho_duyet') return fail('da-co-tai-khoan', 409);
-    userId = String(existing.user_id);
-  } else {
+    // Hàng chờ duyệt này có thể do NGƯỜI KHÁC để lại: ai cũng gọi được địa chỉ
+    // đăng ký của Supabase với email của người ta và mật khẩu của mình. Email
+    // chưa được chính chủ xác nhận thì không cấp quyền cho người dùng đó: xóa
+    // đi rồi tạo người dùng mới (không mật khẩu) như email chưa có ai dùng.
+    const confirmed = await emailConfirmed(env, String(existing.user_id));
+    if (confirmed === null) return fail('supabase-loi', 502);
+    if (confirmed) {
+      userId = String(existing.user_id);
+    } else {
+      const del = await fetch(`${env.url}/auth/v1/admin/users/${existing.user_id}`, {
+        method: 'DELETE',
+        headers: serviceHeaders(env),
+      }).catch(() => null);
+      if (!del || !del.ok) {
+        console.error('provision-account: không xóa được người dùng chưa xác nhận email', del?.status);
+        return fail('supabase-loi', 502);
+      }
+      existing = null;
+    }
+  }
+  if (!existing) {
     // 3) Tạo người dùng đăng nhập. email_confirm: true nên Supabase không gửi
     // thư xác nhận nào; trigger của database tạo hàng accounts chờ duyệt.
     const crt = await fetch(`${env.url}/auth/v1/admin/users`, {

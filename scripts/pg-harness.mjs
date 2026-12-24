@@ -19,14 +19,18 @@ create function auth.jwt() returns jsonb language sql stable as $$
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(auth.jwt() ->> 'sub', '')::uuid $$;
 create table auth.users (
-  id uuid primary key, email text, raw_user_meta_data jsonb not null default '{}');
+  id uuid primary key, email text, raw_user_meta_data jsonb not null default '{}',
+  email_confirmed_at timestamptz default now(), encrypted_password text);
+create table auth.sessions (id uuid primary key, user_id uuid references auth.users (id) on delete cascade);
+create table auth.mfa_amr_claims (
+  session_id uuid references auth.sessions (id) on delete cascade, authentication_method text);
 grant usage on schema auth to anon, authenticated;
 grant execute on all functions in schema auth to anon, authenticated;
 create publication supabase_realtime; create schema storage;
 create table storage.buckets(id text primary key, name text, public boolean,
   file_size_limit bigint, allowed_mime_types text[]);
 create table storage.objects(id serial, bucket_id text, name text, owner uuid,
-  owner_id text, metadata jsonb);
+  owner_id text, metadata jsonb, created_at timestamptz default now());
 create function storage.foldername(name text) returns text[] language sql as $$
   select (string_to_array(name, '/'))[1 : array_length(string_to_array(name, '/'), 1) - 1] $$;
 alter table storage.objects enable row level security;

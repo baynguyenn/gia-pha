@@ -112,6 +112,8 @@ export function friendlyPermissionError(
     [/Tai khoan da co ho ten hoac da duoc xu ly/, 'Người này vừa tự điền họ tên hoặc đã được xử lý. Hãy bấm nút tải lại rồi xem lại.'],
     [/^Thieu ho ten$/, 'Vui lòng nhập họ và tên.'],
     [/Tai khoan chua co ho ten/, 'Người xin vào chưa điền họ tên, chưa duyệt được.'],
+    [/Email cua tai khoan nay chua duoc xac nhan/, 'Chưa duyệt được: chưa ai đăng nhập bằng email này (email chưa được xác nhận). Nhờ chính chủ đăng nhập bằng mã gửi về email hoặc bằng Google một lần, rồi duyệt lại.'],
+    [/De xuat them nguoi chi duoc them dung mot nguoi moi|Dong kem theo de xuat them nguoi phai la anh chi em/, 'Đề xuất thêm người chỉ được thêm một người mới, kèm thứ tự của anh chị em người đó. Hãy tải lại trang rồi duyệt lại.'],
     [/Nguoi (\S+) da gan voi tai khoan khac/, (x) => `${nameOf(x[1])} đã gắn với một tài khoản khác.`],
     [/Khong co nguoi (\S+) tren cay/, (x) => `Không còn người mã ${x[1]} trên cây (có thể đã bị xóa).`],
     [/Tai khoan da duoc Admin duyet, chi Admin gan nguoi/, 'Tài khoản này do Admin duyệt, chỉ Admin gắn với người trên cây.'],

@@ -112,7 +112,7 @@ export function uploadErrorMessage(raw: string): string {
     return 'Kho ảnh chưa được tạo trên máy chủ. Hãy báo Admin (trưởng họ). Admin: chạy lại tệp supabase/schema.sql trong Supabase.';
   }
   if (/row-level security|unauthorized|not authorized|permission|403/i.test(msg)) {
-    return 'Bạn không có quyền tải tệp này lên.';
+    return 'Bạn không có quyền tải tệp này lên, hoặc hôm nay tài khoản đã tải đủ hạn mức (600 tệp hoặc 300 MB trong 24 giờ). Nếu đã tải nhiều, hãy thử lại vào ngày mai hoặc nhờ Admin tải giúp.';
   }
   if (/exceeded|too large|payload|413/i.test(msg)) {
     return 'Tệp quá lớn (tối đa 25 MB). Hãy chọn tệp nhỏ hơn.';

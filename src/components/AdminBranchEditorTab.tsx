@@ -29,6 +29,7 @@ import { buildMemberDiff, SelectedWritePlan } from '../utils/diffCompare';
 import type { MemberChangesResult } from '../hooks/useGenealogyStore';
 import { VersionConflictError } from '../hooks/useGenealogyStore';
 import { detectDataWarnings } from '../utils/genealogyRules';
+import { undoTarget, type UndoOps } from '../utils/hoanTac';
 import { OrgChartCanvas } from './OrgChartCanvas';
 import { ChangeContextFields } from './ChangeContextFields';
 import { DataHealthPanel } from './DataHealthPanel';
@@ -482,6 +483,10 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
     notice?: string;
     nonce: number;
     afterConfirm?: () => void;
+    /** Hoàn tác theo thao tác: phần chênh lệch để dựng lại đề xuất khi cây đổi. */
+    undoOps?: UndoOps;
+    /** Hoàn tác theo ảnh chụp cả cây: mở ra chưa tích ô nào. */
+    wholeTreeUndo?: boolean;
   } | null>(null);
 
   const warnings = useMemo(() => detectDataWarnings(members), [members]);
@@ -654,6 +659,8 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       source?: 'admin_direct' | 'undo';
       consumeUndo?: boolean;
       afterConfirm?: () => void;
+      undoOps?: UndoOps;
+      wholeTreeUndo?: boolean;
     } = {},
   ) => {
     const mode = opts.mode ?? 'partial';
@@ -684,6 +691,11 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       historyAvailable,
       nonce: Date.now(),
       afterConfirm: opts.afterConfirm,
+      undoOps: opts.undoOps,
+      wholeTreeUndo: opts.wholeTreeUndo,
+      notice: opts.wholeTreeUndo
+        ? 'Mục hoàn tác này so với ảnh chụp CẢ CÂY lúc thao tác. Các ô dưới đây gồm cả những gì người khác đã sửa, thêm sau đó. Chỉ tích những ô bạn thật sự muốn trả về cũ.'
+        : undefined,
     });
   };
 
@@ -708,7 +720,10 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
     } catch (err: any) {
       if (err instanceof VersionConflictError && fetchFreshMembers) {
         const fresh = await fetchFreshMembers();
-        const diff = buildMemberDiff(fresh, compareState.proposed, { mode: compareState.mode });
+        // Hoàn tác theo thao tác: dựng lại đề xuất trên cây vừa tải, để
+        // không trả thay đổi mới của người khác về bản cũ đang giữ trên máy.
+        const proposed = compareState.undoOps ? undoTarget(fresh, compareState.undoOps) : compareState.proposed;
+        const diff = buildMemberDiff(fresh, proposed, { mode: compareState.mode });
         const involvedIds = [...new Set(diff.cells.map((c) => c.memberId))];
         let history = compareState.history;
         let historyAvailable = compareState.historyAvailable;
@@ -720,6 +735,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
         setCompareState({
           ...compareState,
           current: fresh,
+          proposed,
           history,
           historyAvailable,
           notice: err.message,
@@ -735,10 +751,17 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
     const latest = undoStack[0];
     if (!latest) return;
     if (!guardChangeContext()) return;
-    await requestCompare(latest.previousMembers, latest.label, {
+    // Chỉ đảo đúng phần thao tác đó đã đổi, trên cây HIỆN TẠI: những gì người
+    // khác sửa, thêm sau thời điểm ấy giữ nguyên. Mục cũ không có phần chênh
+    // lệch (ghi dở một phần, nạp thay toàn bộ) thì so với ảnh chụp cả cây,
+    // màn So sánh sẽ hiện mọi ô khác để người dùng tự chọn.
+    const target = latest.ops ? undoTarget(members, latest.ops) : latest.previousMembers;
+    await requestCompare(target, latest.label, {
       mode: 'replaceAll',
       source: 'undo',
       consumeUndo: true,
+      undoOps: latest.ops,
+      wholeTreeUndo: !latest.ops,
     });
   };
 
@@ -1502,6 +1525,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
           history={compareState.history}
           historyAvailable={compareState.historyAvailable}
           notice={compareState.notice}
+          startUnselected={compareState.wholeTreeUndo === true}
           onCancel={() => setCompareState(null)}
           onConfirm={handleConfirmCompare}
         />

@@ -159,7 +159,8 @@ ghi chú để đánh dấu từng bước.
   không còn dải đỏ "Database chưa chạy bản SQL mới".
 - [ ] 12. **Quản trị → Tình trạng hệ thống**: phiên bản database đúng số mới.
 - [ ] 13. Mở **Quỹ họ**: xem được đợt thu (kiểm bước 7 đã chạy).
-- [ ] 14. Thử các mục mới của bản này ở phần H (bản 20270101: mục 22;
+- [ ] 14. Thử các mục mới của bản này ở phần H (bản 20270102: mục 23;
+  bản 20270101: mục 22;
   bản 20261231: mục 21; bản 20261229: mục 20; bản 20261227: mục 18;
   bản 20261226: mục 16, 17; bản 20261225: mục 15), bằng một tài khoản
   Thành viên trên điện thoại.
@@ -628,7 +629,20 @@ Thử trên https://nguyenvandaitoc.com:
     duyệt cả hai: cây có đủ HAI người con mới, người duyệt trước không bị thay
     bằng người sau. Gửi một đề xuất có ghi chú bắt đầu bằng "[Bỏ qua R3": hàng
     chờ hiện "(Bỏ qua R3", và lỗi quy tắc vẫn chặn khi duyệt.
-23. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
+23. **Sau rà soát 12/2026** (database 20270102, Quỹ họ 20270102 trở lên):
+    - Admin sửa nghề nghiệp của một người rồi lưu; trưởng chi sửa một người
+      khác. Admin bấm **Hoàn tác**: màn So sánh chỉ hiện đúng ô Admin vừa sửa,
+      thay đổi của trưởng chi không nằm trong đó.
+    - Điền năm sinh cho một người con (để người đó lên trước anh em), lưu, rồi
+      mở trang trên máy khác: thứ tự anh chị em giống nhau ở hai máy.
+    - Một Thành viên tải một ảnh vào album (chờ duyệt). Tài khoản dùng chung
+      và Thành viên chi khác không thấy ảnh đó; trưởng chi của người gửi duyệt
+      được; duyệt xong thì mọi người thấy.
+    - Một tài khoản mới đăng nhập bằng mã email, điền họ tên; Admin duyệt
+      được như trước, người đó vẫn đang đăng nhập (không bị đẩy ra).
+    - Quỹ họ: mở một đợt đã chốt, tab **Báo cáo** vẫn đúng số tồn như trước
+      khi nâng cấp.
+24. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
     dụng Gmail, chuỗi kết nối database) không có trong repo, chat, hay ảnh chụp
     màn hình đã gửi người khác.
 

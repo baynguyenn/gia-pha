@@ -226,9 +226,17 @@ export interface DataWarning {
 }
 
 export interface UndoAction {
+  /** Mã của mục trong phiên làm việc (để gắn / bỏ đúng mục). */
+  id: number;
   label: string;
   timestamp: number;
+  /** Ảnh chụp cả cây ngay trước thao tác (chỉ dùng khi không có `ops`). */
   previousMembers: Member[];
+  /**
+   * Phần chênh lệch của chính thao tác. Có thì Hoàn tác chỉ đảo đúng phần
+   * này trên cây hiện tại, không đụng thay đổi của người khác.
+   */
+  ops?: import('../utils/hoanTac').UndoOps;
 }
 
 export const FIELD_LABELS: Record<CsvColumnKey, string> = {

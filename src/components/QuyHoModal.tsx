@@ -994,6 +994,11 @@ function PhieuItem({
   );
 }
 
+/** Câu báo khi máy chủ giữ nguyên dòng của người đã đóng nhiều hơn mức mới. */
+function giuNguyenText(n: number): string {
+  return `Có ${n} người đã đóng tiền mà theo mức mới sẽ thành miễn hoặc phải thu ít hơn số đã đóng: số phải thu của họ được GIỮ NGUYÊN. Muốn đổi thì hủy phiếu thu hoặc sửa tay từng dòng.`;
+}
+
 function nhatKyTomTat(n: QuyNhatKy): string {
   const c = n.chi_tiet;
   const money = (v: unknown) => (typeof v === 'number' ? formatVnd(v) : '');
@@ -1029,7 +1034,8 @@ function nhatKyTomTat(n: QuyNhatKy): string {
     case 'bo_nguoi':
       return money(c.so_tien);
     case 'lap_danh_sach':
-      return `thêm ${String(c.them ?? 0)}, bỏ ${String(c.bo ?? 0)}, tính lại ${String(c.cap_nhat ?? 0)}`;
+      return `thêm ${String(c.them ?? 0)}, bỏ ${String(c.bo ?? 0)}, tính lại ${String(c.cap_nhat ?? 0)}` +
+        (Number(c.giu ?? 0) > 0 ? `, giữ nguyên ${String(c.giu)} người đã đóng` : '');
     default:
       return '';
   }
@@ -1188,7 +1194,18 @@ export function QuyHoModal(props: Props) {
       showToast(errText(e), 'error');
       throw e;
     }
-    showToast(input.id ? 'Đã lưu đợt thu, danh sách đã tính lại.' : 'Đã tạo đợt thu và lập danh sách phải thu.', 'success');
+    // Hạ mức đóng / đặt tuổi miễn sau khi đã thu: máy chủ giữ nguyên dòng của
+    // người đã đóng nhiều hơn mức mới. Hỏi lại số dòng được giữ để báo Admin.
+    let giu = 0;
+    const cu = input.id && view?.dot.id === input.id ? view.dot : null;
+    if (cu && (cu.muc_moi_suat !== input.muc_moi_suat || cu.tuoi_mien !== input.tuoi_mien)) {
+      giu = await api.lapDanhSach(id).then((r) => r.giu, () => 0);
+    }
+    if (giu > 0) {
+      showToast(giuNguyenText(giu), 'info');
+    } else {
+      showToast(input.id ? 'Đã lưu đợt thu, danh sách đã tính lại.' : 'Đã tạo đợt thu và lập danh sách phải thu.', 'success');
+    }
     setEditing(null);
     resetFilters();
     await load(id);
@@ -1200,7 +1217,11 @@ export function QuyHoModal(props: Props) {
     try {
       if (kind === 'lap') {
         const r = await api.lapDanhSach(id);
-        showToast(`Đã cập nhật theo cây: thêm ${r.them}, bỏ ${r.bo}, tính lại ${r.cap_nhat} người.`, 'success');
+        showToast(
+          `Đã cập nhật theo cây: thêm ${r.them}, bỏ ${r.bo}, tính lại ${r.cap_nhat} người.` +
+            (r.giu > 0 ? ` ${giuNguyenText(r.giu)}` : ''),
+          r.giu > 0 ? 'info' : 'success',
+        );
         await refresh();
       } else if (kind === 'chot') {
         if (!window.confirm(`Chốt đợt "${view.dot.ten}"? Sau khi chốt không ghi thu, không hủy phiếu được (Admin mở lại được).`)) return;

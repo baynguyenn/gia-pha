@@ -351,4 +351,85 @@ ok(Boolean(x.e), 'chạy lại schema.sql: thành viên vẫn không tạo đư�
 x = await upload(SH, `${dir(TL)}/sh-2.jpg`);
 ok(Boolean(x.e), 'chạy lại schema.sql: tài khoản dùng chung vẫn không tải được tệp');
 
+// ---- 11. Tệp của ảnh chờ duyệt: ai đọc được, và không tráo được sau duyệt ----
+// (rà soát 12/2026) Trước đây mọi tài khoản đã duyệt liệt kê / lấy link ký
+// được tệp của ảnh đang chờ; người gửi xóa tệp lớn lúc còn chờ rồi tải tệp
+// khác vào đúng đường dẫn cũ sau khi ảnh được duyệt.
+const readable = async (claims, name) => {
+  const r = await as(claims, `select name from storage.objects where bucket_id = 'gia-pha-media' and name = $1`, [name]);
+  return r.e ? false : r.rows.length === 1;
+};
+const F_LON = `${dir(TL)}/trao-lon.jpg`;
+const F_NHO = `${dir(TL)}/trao-nho.jpg`;
+x = await upload(MEMA, F_LON);
+ok(!x.e, `người gửi tải tệp lớn (insert … returning qua policy đọc)${x.e ? ' — ' + x.e : ''}`);
+await upload(MEMA, F_NHO);
+ok(await readable(MEMA, F_LON), 'tệp chưa gắn ảnh: người tải đọc được');
+ok(!(await readable(MEMB, F_LON)) && !(await readable(TCA, F_LON)) && !(await readable(SH, F_LON)),
+  'tệp chưa gắn ảnh: người khác (thành viên, trưởng chi, tài khoản dùng chung) không đọc được');
+const P_TRAO = photoOf(await addPhoto(MEMA, TL, F_LON, F_NHO, 'Ảnh sẽ bị tráo'));
+ok(P_TRAO?.trang_thai === 'cho_duyet', 'thành viên gửi ảnh: chờ duyệt');
+ok((await readable(MEMA, F_LON)) && (await readable(MEMA, F_NHO)), 'ảnh chờ: người gửi đọc được cả hai tệp');
+ok((await readable(TCA, F_LON)) && (await readable(ADM, F_NHO)), 'ảnh chờ: trưởng chi của người gửi và Admin đọc được tệp');
+ok(!(await readable(MEMB, F_LON)) && !(await readable(MEMB, F_NHO)), 'ảnh chờ: thành viên chi khác KHÔNG đọc được tệp');
+ok(!(await readable(TCB, F_LON)), 'ảnh chờ: trưởng chi khác KHÔNG đọc được tệp');
+ok(!(await readable(SH, F_LON)) && !(await readable(SH, F_NHO)), 'ảnh chờ: tài khoản dùng chung KHÔNG đọc được tệp');
+ok(!(await readable(NEW, P_ADM.url)) && !(await readable(null, P_ADM.url)), 'người chưa duyệt, người lạ không đọc được kho');
+const liet = await as(SH, `select count(*)::int as n from storage.objects where name like 'su-kien/%' and name like '%trao-%'`);
+ok(!liet.e && liet.rows[0].n === 0, 'liệt kê thư mục sự kiện: không lộ tên tệp ảnh đang chờ');
+// Tải đè lên tên tệp đang được một ảnh dùng: từ chối (kể cả khi tệp còn đó).
+ok((await removeFile(MEMA, F_LON)) === 1, 'người gửi xóa được tệp lớn của ảnh mình đang chờ');
+x = await upload(MEMA, F_LON);
+ok(Boolean(x.e), 'tải tệp khác vào đường dẫn của ảnh đang chờ: từ chối');
+x = await upload(MEMB, F_LON);
+ok(Boolean(x.e), 'người khác cũng không chiếm được đường dẫn đó');
+// Duyệt khi thiếu tệp lớn: từ chối, ảnh vẫn chờ.
+x = await approve(TCA, P_TRAO.id);
+ok(Boolean(x.e) && /khong con trong kho/.test(x.e), 'duyệt ảnh đã mất tệp lớn: từ chối');
+x = await sys(`select trang_thai from public.event_photos where id = $1`, [P_TRAO.id]);
+ok(x.rows[0].trang_thai === 'cho_duyet', 'ảnh mất tệp vẫn ở trạng thái chờ');
+// Admin đặt lại tệp (Admin toàn quyền kho) rồi duyệt được.
+x = await upload(ADM, F_LON);
+ok(!x.e, `Admin tải lại được tệp vào đường dẫn cũ${x.e ? ' — ' + x.e : ''}`);
+ok((await removeFile(MEMA, F_NHO)) === 1, 'người gửi xóa tệp nhỏ lúc ảnh còn chờ');
+x = await approve(TCA, P_TRAO.id);
+ok(Boolean(x.e) && /khong con trong kho/.test(x.e), 'duyệt ảnh đã mất tệp nhỏ: từ chối');
+await upload(ADM, F_NHO);
+x = await approve(TCA, P_TRAO.id);
+ok(!x.e && photoOf(x)?.trang_thai === 'da_duyet', `đủ tệp thì duyệt được${x.e ? ' — ' + x.e : ''}`);
+ok((await readable(SH, F_LON)) && (await readable(MEMB, F_NHO)), 'ảnh đã duyệt: mọi tài khoản đã duyệt đọc được tệp');
+ok((await removeFile(MEMA, F_LON)) === 0, 'ảnh đã duyệt: người gửi không xóa được tệp nữa');
+x = await upload(MEMA, F_LON);
+ok(Boolean(x.e), 'ảnh đã duyệt: người gửi không tải đè được tệp');
+// ---- 12. Hạn mức tải lên mỗi ngày của một tài khoản ----
+const nhoi = (uid, n, size, luc = 'now()') => sys(
+  `insert into storage.objects (bucket_id, name, owner_id, metadata, created_at)
+   select 'gia-pha-media', 'su-kien/${TL.id}/nhoi-' || $1 || '-' || g || '.jpg', $1, $2::jsonb, ${luc}
+     from generate_series(1, $3) g`, [uid, JSON.stringify({ size }), n]);
+await nhoi(U.MEMB, 598, 1000);
+x = await upload(MEMB, `${dir(TL)}/memb-599.jpg`);
+ok(!x.e, `dưới 600 tệp trong 24 giờ: còn tải được${x.e ? ' — ' + x.e : ''}`);
+await upload(MEMB, `${dir(TL)}/memb-600.jpg`);
+x = await upload(MEMB, `${dir(TL)}/memb-601.jpg`);
+ok(Boolean(x.e), 'đủ 600 tệp trong 24 giờ: không tải thêm được vào su-kien/');
+x = await as(MEMB, `insert into storage.objects (bucket_id, name, owner_id) values ('gia-pha-media', 'avatars/A1/q.jpg', $1)`, [U.MEMB]);
+ok(Boolean(x.e), 'đủ hạn mức: cũng không tải thêm được vào avatars/');
+x = await upload(MEMA, `${dir(TL)}/mema-con-han-muc.jpg`);
+ok(!x.e, `hạn mức tính riêng từng tài khoản${x.e ? ' — ' + x.e : ''}`);
+await sys(`update storage.objects set created_at = now() - interval '25 hours' where owner_id = $1`, [U.MEMB]);
+x = await upload(MEMB, `${dir(TL)}/memb-hom-sau.jpg`);
+ok(!x.e, `tệp tải quá 24 giờ trước không tính vào hạn mức${x.e ? ' — ' + x.e : ''}`);
+await sys(`delete from storage.objects where owner_id = $1`, [U.MEMB]);
+await nhoi(U.MEMB, 3, 110 * 1024 * 1024);
+x = await upload(MEMB, `${dir(TL)}/memb-qua-dung-luong.jpg`);
+ok(Boolean(x.e), 'quá 300 MB trong 24 giờ: không tải thêm được');
+await nhoi(U.ADM, 700, 1000);
+x = await upload(ADM, `${dir(TL)}/adm-701.jpg`);
+ok(!x.e, `Admin không bị hạn mức${x.e ? ' — ' + x.e : ''}`);
+await sys(`delete from storage.objects where name like '%/nhoi-%'`);
+
+// Ảnh đại diện và tệp ngoài su-kien/ không đổi cách đọc.
+await sys(`insert into storage.objects (bucket_id, name) values ('gia-pha-media', 'avatars/A1/x.jpg')`);
+ok((await readable(SH, 'avatars/A1/x.jpg')) && (await readable(MEMB, 'avatars/A1/x.jpg')), 'tệp ngoài su-kien/: mọi tài khoản đã duyệt vẫn đọc được');
+
 await finish();

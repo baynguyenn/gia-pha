@@ -7,6 +7,7 @@ import {
   formatNgay,
   formatThoiDiem,
   formatVnd,
+  ghiChuTonDauLech,
   htmlBangVang,
   htmlBaoCao,
   tenBangVang,
@@ -116,6 +117,11 @@ export function BaoCaoTab({
         <StatCard label="Tổng chi" value={quy.tong_chi} />
         <StatCard label="Tồn quỹ cuối" value={quy.ton_cuoi} strong negative={quy.ton_cuoi < 0} />
       </div>
+      {quy.ton_dau_lech !== 0 && (
+        <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+          {ghiChuTonDauLech(quy)} Số trong báo cáo đã chốt được giữ nguyên; muốn tính lại theo sổ hiện tại thì Admin mở lại đợt rồi chốt lại.
+        </p>
+      )}
       <div className="text-xs text-stone-600 space-y-0.5">
         <p>
           Thu: tiền mặt {formatVnd(quy.thu_tien_mat)} / chuyển khoản {formatVnd(quy.thu_chuyen_khoan)}.

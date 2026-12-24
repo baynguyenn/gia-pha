@@ -456,6 +456,8 @@ create table if not exists public.event_photos (
 );
 create index if not exists event_photos_event_idx on public.event_photos (event_id, tai_luc);
 create unique index if not exists event_photos_url_idx on public.event_photos (url);
+create index if not exists event_photos_url_nho_idx on public.event_photos (url_nho)
+  where url_nho <> '';
 create index if not exists event_photos_cho_duyet_idx on public.event_photos (tai_boi_member)
   where trang_thai = 'cho_duyet';
 
@@ -935,7 +937,8 @@ create trigger members_scope_guard
 -- và mã bị bỏ trống có thể bị tạo lại để chiếm nhánh. Trigger AFTER chạy
 -- sau khi cả câu lệnh xóa xong, nên xóa cả nhánh trong MỘT lệnh vẫn được.
 -- Xóa người thì gỡ luôn liên kết tài khoản và gốc chi đang trỏ vào người đó.
--- và dọn ảnh, bài kể, mộ phần, lượt xác nhận của người đó.
+-- và dọn ảnh, bài kể, mộ phần, lượt xác nhận của người đó; che SĐT / địa chỉ
+-- trong nhật ký sửa và đề xuất sửa của người đó.
 create or replace function public.members_delete_guard() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
@@ -964,6 +967,21 @@ begin
   update public.family_news set member_id = '' where member_id = old.id;
   update public.clan_questions set member_ids = array_remove(member_ids, old.id)
    where old.id = any (member_ids);
+  -- SĐT / địa chỉ của người đã xóa còn nằm trong nhật ký sửa và trong các đề
+  -- xuất sửa. Mã được cấp lại thì trưởng chi của người MỚI (và tài khoản gắn
+  -- với người mới) đọc được chúng theo policy mch_read / pr_branch_read. Giữ
+  -- dòng nhật ký (ai, lúc nào) nhưng che giá trị; đề xuất sửa bỏ hai ô đó.
+  update public.member_changes
+     set old_value = case when coalesce(old_value, '') = '' then old_value else '(đã ẩn khi xóa người)' end,
+         new_value = case when coalesce(new_value, '') = '' then new_value else '(đã ẩn khi xóa người)' end
+   where member_id = old.id and field in ('so_dien_thoai', 'dia_chi');
+  -- Đề xuất sửa đang chờ của người đã xóa không còn ai để sửa: từ chối luôn,
+  -- để không bị duyệt nhầm vào người mới mang cùng mã.
+  update public.pending_requests
+     set changes = changes - 'so_dien_thoai' - 'dia_chi',
+         status = case when status = 'PENDING' then 'REJECTED' else status end
+   where target_id = old.id
+     and coalesce(changes #>> '{_action,new}', '') <> 'CREATE_MEMBER';
   return null;
 end;
 $$;
@@ -1240,8 +1258,14 @@ begin
       new.status := 'PENDING';
       new.decided_by := null;
       new.decided_at := null;
+      -- Mọi cột chữ đều có giới hạn. Trước 1/2027 các cột type, target_id,
+      -- req_id không giới hạn: một tài khoản (kể cả tài khoản dùng chung)
+      -- nhồi được 300 dòng, mỗi dòng vài MB, vào bảng mà mọi máy tải về.
       if length(coalesce(new.note, '')) > 2000 or length(new.changes::text) > 20000
-         or length(coalesce(new."by", '')) > 200 then
+         or length(coalesce(new."by", '')) > 200
+         or length(coalesce(new.type, '')) > 60
+         or length(coalesce(new.target_id, '')) > 200
+         or length(coalesce(new.req_id, '')) > 200 then
         raise exception 'De xuat qua dai';
       end if;
     end if;
@@ -1406,6 +1430,49 @@ $$;
 -- Admin: gắn bất kỳ ai (p_member_id trống = chưa gắn).
 -- Trưởng chi: chỉ tài khoản Thành viên ĐANG CHỜ DUYỆT hoặc đã gắn với
 -- người trong chi mình, và chỉ gắn vào người trong chi mình.
+-- Chủ email đã xác nhận email của tài khoản này chưa (đăng nhập bằng mã email,
+-- bấm link, hoặc Google). Người lạ gọi thẳng địa chỉ đăng ký của Supabase với
+-- email của NGƯỜI KHÁC và mật khẩu của mình thì cũng sinh ra một tài khoản chờ
+-- duyệt mang đúng email đó, nhưng chưa xác nhận: tài khoản như vậy không được
+-- duyệt, không được cấp quyền. Đọc qua to_jsonb vì bảng auth.users do Supabase
+-- quản lý; thiếu cột (bản thử cục bộ) thì coi như đã xác nhận.
+create or replace function public.auth_email_confirmed(p_user_id uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce(
+    (select not (to_jsonb(u) ? 'email_confirmed_at')
+            or (to_jsonb(u) ->> 'email_confirmed_at') is not null
+       from auth.users u where u.id = p_user_id), false)
+$$;
+
+-- Lúc duyệt một tài khoản TỰ ĐĂNG KÝ (không phải tài khoản tên đăng nhập do
+-- Admin cấp): bỏ mật khẩu và các phiên đăng nhập bằng mật khẩu của nó. App chỉ
+-- cho tự đăng ký bằng mã email hoặc Google, nên mật khẩu trên tài khoản như
+-- vậy, nếu có, là của người đã đăng ký trước bằng email của người khác; chủ
+-- email xác nhận xong thì mật khẩu ấy vẫn đăng nhập được. Phiên của chính chủ
+-- (mã email, Google) giữ nguyên. Token đang cầm còn hạn tối đa 1 giờ.
+-- Đụng tới bảng của Supabase Auth nên lỗi ở đây KHÔNG chặn việc duyệt: chỉ
+-- ghi cảnh báo vào log database.
+create or replace function public.drop_self_signup_password(p_user_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  begin
+    update auth.users set encrypted_password = null
+     where id = p_user_id and coalesce(encrypted_password, '') <> '';
+  exception when others then
+    raise warning 'Khong bo duoc mat khau cu cua tai khoan %: %', p_user_id, sqlerrm;
+  end;
+  begin
+    delete from auth.sessions s
+     where s.user_id = p_user_id
+       and exists (select 1 from auth.mfa_amr_claims c
+                    where c.session_id = s.id
+                      and c.authentication_method in ('password', 'email/signup'));
+  exception when others then
+    raise warning 'Khong xoa duoc phien dang nhap bang mat khau cua tai khoan %: %', p_user_id, sqlerrm;
+  end;
+end;
+$$;
+
 create or replace function public.approve_account(p_user_id uuid, p_member_id text)
 returns void
 language plpgsql security definer set search_path = public as $$
@@ -1429,6 +1496,10 @@ begin
   -- Tên này hiện trong nhật ký sửa; thiếu thì nhật ký lộ email.
   if trim(a.ho_ten) = '' then
     raise exception 'Tai khoan chua co ho ten: nguoi xin vao can dien loi gioi thieu';
+  end if;
+  -- Chưa ai chứng minh mình cầm email này (xem auth_email_confirmed).
+  if a.status = 'cho_duyet' and not public.auth_email_confirmed(p_user_id) then
+    raise exception 'Email cua tai khoan nay chua duoc xac nhan: chu email can dang nhap bang ma email hoac Google truoc';
   end if;
   if coalesce(p_member_id, '') <> ''
      and not exists (select 1 from public.members where id = p_member_id) then
@@ -1463,6 +1534,9 @@ begin
          approved_at = now(),
          updated_at = now()
    where user_id = p_user_id;
+  if a.status = 'cho_duyet' and a.ten_dang_nhap = '' then
+    perform public.drop_self_signup_password(p_user_id);
+  end if;
 end;
 $$;
 
@@ -1583,9 +1657,19 @@ begin
      and not public.other_active_admin_exists(p_user_id) then
     raise exception 'Phai con it nhat mot Admin';
   end if;
+  -- Đưa thẳng tài khoản đang chờ sang hoạt động cũng là duyệt: cùng điều
+  -- kiện với approve_account (xem auth_email_confirmed).
+  if a.status = 'cho_duyet' and p_status = 'hoat_dong'
+     and not public.auth_email_confirmed(p_user_id) then
+    raise exception 'Email cua tai khoan nay chua duoc xac nhan: chu email can dang nhap bang ma email hoac Google truoc';
+  end if;
   update public.accounts
      set status = p_status, updated_at = now()
    where user_id = p_user_id;
+  if a.status = 'cho_duyet' and p_status = 'hoat_dong'
+     and a.ten_dang_nhap = '' and not a.dung_chung then
+    perform public.drop_self_signup_password(p_user_id);
+  end if;
 end;
 $$;
 
@@ -1698,6 +1782,11 @@ begin
   if a.status <> 'cho_duyet' then
     raise exception 'Tai khoan da duoc duyet truoc do';
   end if;
+  -- Hàng chờ duyệt do người tự đăng ký để lại mà email chưa xác nhận: không
+  -- cấp quyền cho nó (api/provision-account.ts xóa hàng đó rồi tạo mới).
+  if not public.auth_email_confirmed(p_user_id) then
+    raise exception 'Email cua tai khoan nay chua duoc xac nhan';
+  end if;
   if coalesce(trim(p_ho_ten), '') = '' then
     raise exception 'Thieu ho ten';
   end if;
@@ -1748,6 +1837,12 @@ begin
          approved_at = now(),
          updated_at = now()
    where user_id = p_user_id;
+  -- Cấp theo email: tài khoản đăng nhập bằng mã email / Google, không có mật
+  -- khẩu. Hàng này có thể do người khác đăng ký trước: bỏ mật khẩu cũ nếu có.
+  -- Tài khoản tên đăng nhập thì mật khẩu là của Admin vừa đặt: giữ.
+  if v_ten = '' then
+    perform public.drop_self_signup_password(p_user_id);
+  end if;
 end;
 $$;
 
@@ -1786,6 +1881,15 @@ begin
   if not public.is_system_context() then
     raise exception 'Chi chay tu SQL Editor';
   end if;
+  -- Email chưa xác nhận = chưa ai chứng minh mình cầm email này (có thể người
+  -- lạ đã đăng ký trước bằng email của Admin). Mật khẩu ở đây KHÔNG bỏ: lối
+  -- "Admin đăng nhập bằng mật khẩu" (VITE_ADMIN_EMAIL) dùng mật khẩu đặt trong
+  -- Supabase.
+  if exists (select 1 from public.accounts a
+              where lower(a.email) = lower(trim(p_email))
+                and not public.auth_email_confirmed(a.user_id)) then
+    raise exception 'Email % chua duoc xac nhan: dang nhap app bang Google hoac ma email truoc', p_email;
+  end if;
   update public.accounts
      set role = 'admin', status = 'hoat_dong', branch_roots = '{}',
          dung_chung = false, approved_at = now(), updated_at = now()
@@ -1805,6 +1909,8 @@ $$;
 -- Kết quả: mảng { id, ok, new_version | reason, ... } theo đúng thứ tự.
 --   reason: data_rule (vi phạm R1/R2/R3/R7/R10, kèm rule + message), exists
 --   (người mới nhưng mã đã có), version_conflict, missing.
+-- TẤT CẢ HOẶC KHÔNG: có dòng ok = false thì KHÔNG dòng nào được ghi; các
+-- dòng ok = true khi đó mang thêm rolled_back = true.
 -- Admin và trưởng chi gọi được; cổng phạm vi (3.2) kiểm từng dòng ghi.
 -- Chỉ ADMIN bỏ qua được quy tắc dữ liệu, bằng ghi chú có tiền tố
 -- "[Bỏ qua R3 <id>: lý do]" (lý do nằm lại trong nhật ký).
@@ -1844,6 +1950,7 @@ declare
   v_is_admin boolean := public.my_role() = 'admin';
   v_index jsonb;
   v_dups text[];
+  v_preexisting boolean;
   results jsonb := '[]'::jsonb;
 begin
   if public.my_role() not in ('admin', 'truong_chi') then
@@ -1876,6 +1983,13 @@ begin
            where coalesce(e.value ->> 'id', '') <> ''
            group by 1 having count(*) > 1) d;
 
+  -- TẤT CẢ HOẶC KHÔNG: khối begin ... exception dưới đây là một điểm lưu.
+  -- Một dòng không ghi được thì các dòng đã ghi trong lần gọi này được hoàn
+  -- lại; kết quả vẫn trả đủ từng dòng (dòng lẽ ra ghi được mang thêm
+  -- rolled_back = true) để app báo đúng người, đúng lý do. Trước 1/2027 hàm
+  -- ghi các dòng còn lại rồi báo lỗi: app nói "chưa lưu" trong khi một phần
+  -- đã nằm trong database.
+  begin
   for r, v_ord in
     select elem.value, elem.ord
     from jsonb_array_elements(rows) with ordinality as elem(value, ord)
@@ -2052,7 +2166,39 @@ begin
       end loop;
     end if;
 
+    -- Vi phạm CÓ SẴN không khóa lần ghi này: dòng đang có trong database, lần
+    -- ghi không đổi cột nào mà các quy tắc xét (vai trò, đời, bố, chồng, mẹ,
+    -- loại con, bố đẻ, loại vợ), và người được trỏ tới cũng không đổi vai trò /
+    -- đời / bố trong đợt ghi. Lỗi như vậy không do lần ghi này gây ra, nên vẫn
+    -- sửa được ngày giỗ, ghi chú... của người đó, khớp với cổng phía trình
+    -- duyệt (newBlockingIssues chỉ tính lỗi MỚI). Trước 1/2027 máy chủ chặn
+    -- luôn, trình duyệt lại không hiện ô lý do: người thiếu bố, lệch đời từ
+    -- trước không sửa được ô nào. R1 (thiếu / trùng mã) thì luôn chặn.
+    v_preexisting := false;
+    if v_rule is not null and v_rule <> 'R1' and r_expected_version is not null then
+      select true into v_preexisting
+        from public.members m
+       where m.id = r_id
+         and m.vai_tro = v_vai_tro and m.doi = v_doi
+         and m.id_bo = v_id_bo and m.id_chong = v_id_chong and m.id_me = v_id_me
+         and (v_loai_con is null or m.loai_con = v_loai_con)
+         and (v_id_bo_de is null or m.id_bo_de = v_id_bo_de)
+         and (v_loai_vo is null or m.loai_vo = v_loai_vo)
+         and not exists (
+           select 1
+             from unnest(array[v_id_bo, v_id_chong, v_id_me, coalesce(v_id_bo_de, '')]) as t(ref_id)
+            where t.ref_id <> '' and v_index ? t.ref_id
+              and not exists (
+                select 1 from public.members p
+                 where p.id = t.ref_id
+                   and p.vai_tro = v_index -> t.ref_id ->> 'vai_tro'
+                   and p.doi = (v_index -> t.ref_id ->> 'doi')::integer
+                   and p.id_bo = v_index -> t.ref_id ->> 'id_bo'));
+      v_preexisting := coalesce(v_preexisting, false);
+    end if;
+
     if v_rule is not null
+       and not v_preexisting
        and not (v_is_admin and v_note like '%[Bỏ qua ' || v_rule || ' %') then
       results := results || jsonb_build_object(
         'id', r_id, 'ok', false, 'reason', 'data_rule',
@@ -2192,6 +2338,25 @@ begin
     end if;
   end loop;
 
+  if exists (select 1 from jsonb_array_elements(results) e
+              where coalesce((e ->> 'ok')::boolean, false) is not true) then
+    raise exception 'GP_ROLLBACK_ROWS';
+  end if;
+  exception when raise_exception then
+    -- Lỗi khác (cổng phạm vi chi, trigger...) thì ném tiếp như cũ.
+    if sqlerrm <> 'GP_ROLLBACK_ROWS' then
+      raise;
+    end if;
+    -- Các lệnh ghi trong khối đã được hoàn lại; biến results vẫn còn.
+    select coalesce(jsonb_agg(
+             case when coalesce((e.value ->> 'ok')::boolean, false)
+                  then e.value || jsonb_build_object('rolled_back', true)
+                  else e.value end
+             order by e.ord), '[]'::jsonb)
+      into results
+      from jsonb_array_elements(results) with ordinality as e(value, ord);
+  end;
+
   return results;
 end;
 $$;
@@ -2241,14 +2406,34 @@ begin
      or jsonb_array_length(p_rows) = 0 then
     raise exception 'Khong co dong nao de ghi';
   end if;
-  -- Dòng ghi phải khớp đề xuất (CROSS-01). Thêm người: đúng MỘT dòng và là
+  -- Dòng ghi phải khớp đề xuất (CROSS-01). Thêm người: đúng MỘT dòng là
   -- người mới (expected_version null), nên trùng mã thì save_members báo
   -- 'exists' chứ không ghi đè. Sửa: phải có dòng của chính người được đề
   -- xuất (các dòng khác là ghi chú phối ngẫu đi kèm).
   if coalesce(v_req.changes #>> '{_action,new}', '') = 'CREATE_MEMBER' then
-    if jsonb_array_length(p_rows) <> 1
-       or coalesce(p_rows -> 0 ->> 'expected_version', '') <> '' then
+    -- Đúng MỘT người mới. Các dòng khác (nếu có) phải là người ĐANG CÓ, ghi
+    -- theo khóa phiên bản: app gửi kèm anh chị em bị đổi thứ tự (thu_tu) do
+    -- người mới chen vào theo năm sinh.
+    if (select count(*) from jsonb_array_elements(p_rows) e
+         where coalesce(e ->> 'expected_version', '') = '') <> 1 then
       raise exception 'De xuat them nguoi chi duoc them dung mot nguoi moi';
+    end if;
+    -- Dòng đi kèm chỉ được là ANH CHỊ EM của người mới (cùng bố, cả trong
+    -- database lẫn trong dòng gửi lên): không mượn lần duyệt thêm người để
+    -- sửa người khác dưới tên người gửi đề xuất.
+    if exists (
+      select 1 from jsonb_array_elements(p_rows) e
+       where coalesce(e ->> 'expected_version', '') <> ''
+         and not exists (
+           select 1
+             from public.members m,
+                  jsonb_array_elements(p_rows) n
+            where coalesce(n ->> 'expected_version', '') = ''
+              and coalesce(n ->> 'id_bo', '') <> ''
+              and m.id = e ->> 'id'
+              and m.id_bo = n ->> 'id_bo'
+              and coalesce(e ->> 'id_bo', '') = m.id_bo)) then
+      raise exception 'Dong kem theo de xuat them nguoi phai la anh chi em cua nguoi moi';
     end if;
   elsif not exists (select 1 from jsonb_array_elements(p_rows) e
                      where e ->> 'id' = v_req.target_id
@@ -2878,6 +3063,83 @@ begin
 end;
 $$;
 
+-- Tên tệp này đang được một ảnh trong album dùng (ảnh lớn hoặc ảnh nhỏ).
+-- Policy tải lên của kho ảnh từ chối tên đang dùng: trước 1/2027 người gửi
+-- xóa tệp lớn lúc ảnh còn chờ, đợi duyệt xong rồi tải tệp KHÁC vào đúng đường
+-- dẫn cũ, thế là nội dung chưa ai duyệt hiện ra dưới ảnh đã duyệt.
+create or replace function public.event_file_registered(p_name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.event_photos p
+                  where p.url = p_name or (p.url_nho <> '' and p.url_nho = p_name))
+$$;
+
+-- Được đọc (liệt kê, lấy link ký) tệp này trong thư mục su-kien/ của kho ảnh:
+-- tệp của một ảnh mà người gọi đọc được dòng event_photos (cùng điều kiện với
+-- policy ep_read), hoặc tệp chưa gắn ảnh nào do chính người gọi tải lên.
+-- Trước 1/2027 mọi tài khoản đã duyệt (kể cả tài khoản dùng chung) liệt kê và
+-- mở được tệp của ảnh ĐANG CHỜ DUYỆT của người khác.
+-- p_owner: chủ tệp, policy đọc từ chính dòng storage.objects đang xét (hàm
+-- không tự tra bảng đó: lúc tải lên, dòng mới chưa hiện ra với hàm STABLE).
+create or replace function public.can_read_event_file(p_name text, p_owner text) returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_role text := public.my_role();
+  v_n integer;
+  v_ok boolean;
+begin
+  if public.current_role_name() not in ('admin', 'member') then
+    return false;
+  end if;
+  if v_role = 'admin' then
+    return true;
+  end if;
+  select count(*),
+         coalesce(bool_or(
+           p.trang_thai = 'da_duyet'
+           or (p.tai_boi_uid = auth.uid() and not public.is_shared_account())
+           or (v_role = 'truong_chi' and p.tai_boi_member <> ''
+               and public.in_my_branch(p.tai_boi_member))), false)
+    into v_n, v_ok
+    from public.event_photos p
+   where p.url = p_name or (p.url_nho <> '' and p.url_nho = p_name);
+  if v_n > 0 then
+    return v_ok;
+  end if;
+  return auth.uid() is not null
+     and not public.is_shared_account()
+     and coalesce(p_owner, '') = auth.uid()::text;
+end;
+$$;
+
+-- Hạn mức tải lên kho ảnh của một tài khoản không phải Admin: trong 24 giờ
+-- gần nhất tối đa 600 tệp và 300 MB (một album 200 ảnh đã nén kèm ảnh nhỏ
+-- khoảng 400 tệp, 100 MB). Trước 1/2027 không có hạn mức: một tài khoản tải
+-- thẳng vào kho bao nhiêu tệp cũng được, đủ làm đầy 1 GB của gói miễn phí.
+-- Policy tải lên của avatars/ và su-kien/ gọi hàm này.
+create or replace function public.media_upload_quota_ok() returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_n bigint;
+  v_bytes bigint;
+begin
+  if auth.uid() is null then
+    return false;
+  end if;
+  if public.my_role() = 'admin' then
+    return true;
+  end if;
+  -- Đọc qua to_jsonb: bảng storage.objects mỗi bản Storage một khác.
+  select count(*), coalesce(sum(coalesce(nullif(x.j -> 'metadata' ->> 'size', ''), '0')::bigint), 0)
+    into v_n, v_bytes
+    from storage.objects o
+   cross join lateral (select to_jsonb(o) as j) x
+   where o.bucket_id = 'gia-pha-media'
+     and coalesce(x.j ->> 'owner_id', x.j ->> 'owner', '') = auth.uid()::text
+     and coalesce((x.j ->> 'created_at')::timestamptz, now()) > now() - interval '24 hours';
+  return v_n < 600 and v_bytes < 300 * 1024 * 1024;
+end;
+$$;
+
 -- Tạo (p_id null) hoặc sửa một sự kiện. Trả về dòng đã lưu.
 create or replace function public.save_family_event(
   p_id uuid, p_loai text, p_ten text, p_ngay date, p_nam integer,
@@ -3113,6 +3375,13 @@ begin
   end if;
   if not public.can_review_event_photo(v_row.tai_boi_member) then
     raise exception 'Ban khong duoc duyet anh nay';
+  end if;
+  -- Tệp phải còn trong kho lúc duyệt: người gửi xóa được tệp của ảnh đang
+  -- chờ, mà màn xem ảnh lấy ảnh nhỏ khi thiếu ảnh lớn nên người duyệt không
+  -- thấy gì lạ. Thiếu tệp thì không duyệt (từ chối ảnh, nhờ người gửi tải lại).
+  if not public.valid_event_file(v_row.event_id, v_row.url)
+     or (v_row.url_nho <> '' and not public.valid_event_file(v_row.event_id, v_row.url_nho)) then
+    raise exception 'Tep cua anh nay khong con trong kho, hay tu choi anh va nho nguoi gui tai lai';
   end if;
   update public.event_photos p
      set trang_thai = 'da_duyet',
@@ -4099,7 +4368,7 @@ $$;
 -- để biết database đã chạy bản SQL mới chưa. Sửa tệp này thì tăng số ở cả
 -- hai nơi (test kiểm hai số khớp nhau).
 create or replace function public.schema_version() returns integer
-language sql immutable as $$ select 20270101 $$;
+language sql immutable as $$ select 20270102 $$;
 
 -- ---------------------------------------------------------------------
 -- 6. QUYỀN BẢNG + RLS
@@ -4430,6 +4699,9 @@ grant execute on function public.member_id_exists(text) to authenticated;
 grant execute on function public.can_review_event_photo(text) to authenticated;
 grant execute on function public.can_manage_event_photo(uuid) to authenticated;
 grant execute on function public.can_delete_event_file(text) to authenticated;
+grant execute on function public.event_file_registered(text) to authenticated;
+grant execute on function public.media_upload_quota_ok() to authenticated;
+grant execute on function public.can_read_event_file(text, text) to authenticated;
 grant execute on function public.save_family_event(uuid, text, text, date, integer, text, text) to authenticated;
 grant execute on function public.delete_family_event(uuid) to authenticated;
 grant execute on function public.add_event_photo(uuid, text, text, text, text[]) to authenticated;
@@ -4472,9 +4744,12 @@ grant execute on function public.schema_version() to anon, authenticated;
 -- 7. KHO FILE (STORAGE)
 -- ---------------------------------------------------------------------
 -- Bucket riêng tư gia-pha-media: ảnh và ghi âm xem bằng link ký có hạn.
--- Người đã được duyệt đọc; Thành viên, trưởng chi (không tính tài khoản dùng
--- chung) tải file mới vào avatars/ và su-kien/<mã sự kiện có thật>/, xóa tệp
--- trong su-kien/ theo can_delete_event_file(); trưởng chi tải, xóa ghi âm bài
+-- Người đã được duyệt đọc (riêng su-kien/ theo can_read_event_file(): tệp của
+-- ảnh chờ duyệt chỉ người gửi, người duyệt được và Admin đọc); Thành viên,
+-- trưởng chi (không tính tài khoản dùng chung) tải file mới vào avatars/ và
+-- su-kien/<mã sự kiện có thật>/ (không tải đè tên tệp một ảnh đang dùng, trong
+-- hạn mức mỗi ngày của media_upload_quota_ok()), xóa
+-- tệp trong su-kien/ theo can_delete_event_file(); trưởng chi tải, xóa ghi âm bài
 -- kể <mã người trong chi>/audio-* và ảnh mộ <mã người trong chi>/mo-*; Admin
 -- toàn quyền.
 insert into storage.buckets (id, name, public)
@@ -4511,7 +4786,12 @@ end $$;
 create policy "gia-pha-media read" on storage.objects
   for select to authenticated
   using (bucket_id = 'gia-pha-media'
-         and (select public.current_role_name()) in ('admin', 'member'));
+         and (select public.current_role_name()) in ('admin', 'member')
+         and ((storage.foldername(name))[1] is distinct from 'su-kien'
+              or public.can_read_event_file(
+                   name,
+                   -- Qua to_jsonb: bản Storage mới có cột owner_id, bản cũ chỉ có owner.
+                   coalesce(to_jsonb(objects) ->> 'owner_id', to_jsonb(objects) ->> 'owner', ''))));
 create policy "gia-pha-media member avatar insert" on storage.objects
   for insert to authenticated
   with check (bucket_id = 'gia-pha-media'
@@ -4519,7 +4799,8 @@ create policy "gia-pha-media member avatar insert" on storage.objects
               and not (select public.is_shared_account())
               and (storage.foldername(name))[1] = 'avatars'
               and cardinality(storage.foldername(name)) = 2
-              and public.member_id_exists((storage.foldername(name))[2]));
+              and public.member_id_exists((storage.foldername(name))[2])
+              and (select public.media_upload_quota_ok()));
 create policy "gia-pha-media su-kien insert" on storage.objects
   for insert to authenticated
   with check (bucket_id = 'gia-pha-media'
@@ -4527,7 +4808,9 @@ create policy "gia-pha-media su-kien insert" on storage.objects
               and not (select public.is_shared_account())
               and (storage.foldername(name))[1] = 'su-kien'
               and cardinality(storage.foldername(name)) = 2
-              and public.family_event_exists((storage.foldername(name))[2]));
+              and public.family_event_exists((storage.foldername(name))[2])
+              and not public.event_file_registered(name)
+              and (select public.media_upload_quota_ok()));
 create policy "gia-pha-media su-kien delete" on storage.objects
   for delete to authenticated
   using (bucket_id = 'gia-pha-media'
