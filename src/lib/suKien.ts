@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase';
+import { fetchAllRows } from './dbRead';
 import { MEDIA_BUCKET, compressImage, uploadErrorMessage } from '../utils/media';
 import { prepErrorMessage } from '../utils/chuanBi';
 import {
@@ -126,9 +127,21 @@ export function useFamilyEvents(enabled: boolean): AlbumState {
     }
     setLoading(true);
     try {
+      // Đọc theo trang: API Supabase cắt mỗi lần đọc ở 1.000 dòng, album
+      // nhiều năm vượt con số đó thì ảnh mới nhất sẽ biến mất khỏi màn hình.
+      const client = supabase;
       const [ev, ph] = await Promise.all([
-        supabase.from('family_events').select('*'),
-        supabase.from('event_photos').select('*').order('tai_luc', { ascending: true }),
+        fetchAllRows<Record<string, unknown>>((from, to) =>
+          client.from('family_events').select('*', { count: 'exact' }).order('id').range(from, to),
+        ),
+        fetchAllRows<Record<string, unknown>>((from, to) =>
+          client
+            .from('event_photos')
+            .select('*', { count: 'exact' })
+            .order('tai_luc', { ascending: true })
+            .order('id')
+            .range(from, to),
+        ),
       ]);
       if (ev.error || ph.error) {
         // Bảng chưa có (database chưa chạy SQL mới): ẩn phần này.

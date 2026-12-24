@@ -58,5 +58,34 @@ ok(text.includes('Giảng viên, ĐH Bách khoa'), 'văn bản: có nghề nghi�
 ok(text.includes('TIẾN SĨ (2)\n1. D TIẾN SĨ') && !text.includes('G RỖNG'), 'văn bản: đúng thứ tự, không có người rỗng');
 ok(bangVangToText([]).includes('Chưa có ai'), 'văn bản khi trống');
 
+// Cách viết khác nhau của cùng một học vị (rà soát 12/2026)
+const nhomCua = (hoc_vi: string) => buildBangVang([person({ id: 'z', ho_ten: 'Z', hoc_vi })])[0]?.key;
+for (const [v, k] of [
+  ['Bác sĩ CKI', 'vi-ck1'],
+  ['BS CK1', 'vi-ck1'],
+  ['Bác sĩ chuyên khoa I', 'vi-ck1'],
+  ['Bác sĩ chuyên khoa cấp 1', 'vi-ck1'],
+  ['Bác sĩ CKII', 'vi-ck2'],
+  ['BS CK2', 'vi-ck2'],
+  ['BS CK II', 'vi-ck2'],
+  ['Bác sĩ chuyên khoa II', 'vi-ck2'],
+  ['Tiến sỹ', 'vi-ts'],
+  ['Tiến sĩ khoa học', 'vi-ts'],
+  ['TSKH', 'vi-ts'],
+  ['Thạc sỹ', 'vi-ths'],
+  ['ThS', 'vi-ths'],
+  ['Bác sỹ', 'vi-bs'],
+  ['Kĩ sư', 'vi-ks'],
+  ['Kỹ sư xây dựng', 'vi-ks'],
+  ['Cử nhân luật', 'vi-cn'],
+] as const) {
+  ok(nhomCua(v) === k, `"${v}" → ${k} (ra ${nhomCua(v)})`);
+}
+const gop = buildBangVang([
+  person({ id: 'p', ho_ten: 'P', hoc_vi: 'Tiến sỹ' }),
+  person({ id: 'q', ho_ten: 'Q', hoc_vi: 'Tiến sĩ', thu_tu: 2 }),
+]);
+ok(gop.length === 1 && gop[0].entries.length === 2, '"Tiến sỹ" và "Tiến sĩ" gộp một nhóm');
+
 console.log(`\n${pass} dat, ${fail} truot`);
 if (fail > 0) process.exit(1);

@@ -60,12 +60,13 @@ const hamLevel = (s: string): Level | null => {
 
 const viLevel = (s: string): Level => {
   const f = foldVietnamese(s);
-  if (/\b(tien si|ts)\b/.test(f)) return { key: 'vi-ts', title: 'Tiến sĩ', rank: 10 };
-  if (/chuyen khoa (ii|2)|\bcki?i\b|\bck2\b/.test(f)) return { key: 'vi-ck2', title: 'Chuyên khoa II', rank: 11 };
-  if (/\b(thac si|ths)\b/.test(f)) return { key: 'vi-ths', title: 'Thạc sĩ', rank: 12 };
-  if (/chuyen khoa (i|1)\b|\bcki\b|\bck1\b/.test(f)) return { key: 'vi-ck1', title: 'Chuyên khoa I', rank: 13 };
-  if (/\bbac si\b/.test(f)) return { key: 'vi-bs', title: 'Bác sĩ', rank: 14 };
-  if (/\bky su\b/.test(f)) return { key: 'vi-ks', title: 'Kỹ sư', rank: 15 };
+  // Nhận cả cách viết "sỹ", "kĩ sư", "tiến sĩ khoa học"; "CKI" không được lọt vào Chuyên khoa II.
+  if (/\b(tien s[iy]|ts|tskh)\b/.test(f)) return { key: 'vi-ts', title: 'Tiến sĩ', rank: 10 };
+  if (/chuyen khoa (cap )?(ii|2)\b|\bck ?(ii|2)\b/.test(f)) return { key: 'vi-ck2', title: 'Chuyên khoa II', rank: 11 };
+  if (/\b(thac s[iy]|ths)\b/.test(f)) return { key: 'vi-ths', title: 'Thạc sĩ', rank: 12 };
+  if (/chuyen khoa (cap )?(i|1)\b|\bck ?(i|1)\b/.test(f)) return { key: 'vi-ck1', title: 'Chuyên khoa I', rank: 13 };
+  if (/\bbac s[iy]\b/.test(f)) return { key: 'vi-bs', title: 'Bác sĩ', rank: 14 };
+  if (/\bk[yi] su\b/.test(f)) return { key: 'vi-ks', title: 'Kỹ sư', rank: 15 };
   if (/\bcu nhan\b/.test(f)) return { key: 'vi-cn', title: 'Cử nhân', rank: 16 };
   return { key: `vi-${f}`, title: s, rank: 20 };
 };

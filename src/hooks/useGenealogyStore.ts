@@ -58,6 +58,14 @@ import { neutralizeBypassMarker } from '../utils/dataRules.mjs';
 import { buildMemberFromChanges, normalizeMemberRow } from '../utils/memberRow';
 import { motherConfirmRows } from '../utils/motherProposal';
 import { branchMemberIds, requestInBranch } from '../utils/branchScope';
+import {
+  clearContacts,
+  contactIdsToFetch,
+  contactVisibleIds,
+  fillUnloadedContact,
+  mergeNewlyVisibleContacts,
+  type ContactMap,
+} from '../utils/lienHe';
 import { accentInsensitivePattern, queryWords } from '../utils/search';
 import { chuanLeHo, moTaLeHo } from '../utils/honNhan';
 import type { SelectedWritePlan } from '../utils/diffCompare';
@@ -190,8 +198,6 @@ const LOCAL_TRIAL_MSG = 'Bản chạy thử trên máy chưa nối máy chủ n�
 export const XAC_NHAN_NOT_ACTIVATED_MSG =
   'Phần xác nhận thông tin chưa bật trên máy chủ. Hãy báo Admin (trưởng họ). Admin: chạy lại tệp supabase/schema.sql trong Supabase.';
 
-/** SĐT + địa chỉ theo mã người: { id: [so_dien_thoai, dia_chi] }. */
-type ContactMap = Record<string, [string, string]>;
 /**
  * Cách máy chủ trả SĐT / địa chỉ: 'rpc' = bản mới, đọc qua member_contacts()
  * theo vai trò; 'legacy' = database bản cũ, ai đăng nhập cũng đọc thẳng được;
@@ -561,6 +567,14 @@ export function useGenealogyStore() {
     contactModeRef.current = mode;
     setContactModeState(mode);
   }, []);
+  /**
+   * Mã những người mà hai ô SĐT / địa chỉ trên màn hình ĐÃ được tải từ máy
+   * chủ theo quyền hiện tại. Người xem được nhưng chưa có ở đây (cả nhánh vừa
+   * được chuyển vào chi) thì ô trống trên màn hình KHÔNG có nghĩa là "không
+   * có": phải tải rồi mới được gửi hai ô đó lên (xem src/utils/lienHe.ts).
+   */
+  const contactLoadedRef = useRef<Set<string>>(new Set());
+  const contactFetchingRef = useRef<Set<string>>(new Set());
   // Bản Nâng cấp: ảnh/ghi âm (member_media) + ký ức/lời kể (member_stories).
   // `*Available` = bảng đã tồn tại trên Supabase; chưa chạy migration thì false
   // và giao diện ẩn các mục nâng cấp, app chạy như cũ.
@@ -654,6 +668,18 @@ export function useGenealogyStore() {
   const accessScopeRef = useRef('guest#####'); // = phạm vi của khách (chưa đăng nhập)
 
   const accountRef = useRef<AccountInfo | null>(null);
+  /** Phạm vi xem SĐT / địa chỉ của tài khoản đang đăng nhập (đọc từ ref, dùng ngay sau khi tải). */
+  const contactViewerNow = useCallback(() => {
+    const acc = accountRef.current;
+    const active = acc?.status === 'hoat_dong' && acc.dung_chung !== true;
+    return {
+      admin: accessRoleRef.current === 'admin',
+      active,
+      truongChi: active && acc?.effective_role === 'truong_chi',
+      branchRoots: acc?.branch_roots ?? [],
+      myMemberId: active ? (acc?.member_id ?? '') : '',
+    };
+  }, []);
   const accessRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resolveAccess = useCallback(async (session: Session | null, attempt = 0) => {
     if (!supabase) return;
@@ -777,6 +803,36 @@ export function useGenealogyStore() {
   const seesSomeContactRef = useRef(false);
   seesSomeContactRef.current =
     contactMode === 'legacy' || role === 'admin' || isTruongChi || myMemberId !== '';
+  // Phạm vi xem liên hệ nở ra mà không tải lại trang (một nhánh được chuyển
+  // vào chi của trưởng chi): tải SĐT / địa chỉ của những người mới lọt vào.
+  // Người ra khỏi phạm vi thì bỏ hai ô đang giữ trên máy.
+  useEffect(() => {
+    if (contactMode !== 'rpc' || supabaseNeedsSeed) return;
+    const loaded = contactLoadedRef.current;
+    const ra = new Set<string>();
+    for (const id of loaded) if (!canSeeContact(id)) ra.add(id);
+    if (ra.size > 0) {
+      for (const id of ra) loaded.delete(id);
+      setMembers((prev) => clearContacts(prev, ra));
+    }
+    const fetching = contactFetchingRef.current;
+    const missing = members
+      .filter((m) => canSeeContact(m.id) && !loaded.has(m.id) && !fetching.has(m.id))
+      .map((m) => m.id);
+    if (missing.length === 0) return;
+    for (const id of missing) fetching.add(id);
+    void (async () => {
+      try {
+        const res = await fetchContactMap(missing);
+        if (!res || res.mode !== 'rpc') return;
+        const con = new Set(missing.filter((id) => canSeeContactRef.current(id)));
+        setMembers((prev) => mergeNewlyVisibleContacts(prev, res.map, con));
+        for (const id of con) contactLoadedRef.current.add(id);
+      } finally {
+        for (const id of missing) fetching.delete(id);
+      }
+    })();
+  }, [members, canSeeContact, contactMode, supabaseNeedsSeed]);
   /** Đề xuất người đang đăng nhập được duyệt (trưởng chi: trong chi). */
   const reviewRequests = useMemo(() => {
     if (role === 'admin') return requests;
@@ -1213,6 +1269,8 @@ export function useGenealogyStore() {
           setLoadError('');
           setContactMode(contactsRes?.mode ?? 'unknown');
           const rows = mergeContacts(membersRes.data.map(normalizeMemberRow), contactsRes?.map ?? {});
+          contactLoadedRef.current =
+            contactsRes?.mode === 'rpc' ? contactVisibleIds(rows, contactViewerNow()) : new Set();
           if (rows.length > 0) {
             setMembers(rows);
             setSupabaseNeedsSeed(false);
@@ -1374,6 +1432,10 @@ export function useGenealogyStore() {
       if (cancelled || !res) return;
       const only = new Set(ids);
       setMembers((prev) => mergeContacts(prev, res.map, only));
+      for (const id of ids) {
+        if (canSeeContactRef.current(id)) contactLoadedRef.current.add(id);
+        else contactLoadedRef.current.delete(id);
+      }
     };
     const queueContactRefresh = (id: string) => {
       if (!seesSomeContactRef.current) return;
@@ -1525,12 +1587,45 @@ export function useGenealogyStore() {
       }
 
       // 2) Dựng các dòng gửi lên.
+      // Người sửa xem được liên hệ của dòng này nhưng màn hình chưa tải hai ô
+      // đó (vừa lọt vào chi): hỏi máy chủ trước, ô trống thì giữ giá trị máy
+      // chủ. Không hỏi được thì dừng, không gửi ô trống đè lên giá trị thật.
+      const chuaTai =
+        mode === 'rpc'
+          ? contactIdsToFetch(rows, {
+              isNew: (id) => expectedOf(id) === null,
+              canSee: canSeeContactRef.current,
+              loaded: contactLoadedRef.current,
+            })
+          : [];
+      let lienHeMayChu: ContactMap = {};
+      if (chuaTai.length > 0) {
+        const res = await fetchContactMap(chuaTai);
+        if (!res) {
+          const msg =
+            'Chưa tải được số điện thoại và địa chỉ nên chưa lưu (để không ghi đè mất). Hãy tải lại trang rồi thử lại.';
+          showToast(msg, 'error');
+          throw new Error(msg);
+        }
+        lienHeMayChu = res.map;
+      }
+      const chuaTaiSet = new Set(chuaTai);
+      const guiLienHe: string[] = [];
       const rpcRows = rows.map((m) => {
         const expected = expectedOf(m.id);
         const withContact = mode === 'legacy' || expected === null || canSeeContactRef.current(m.id);
-        const { version: _v, updated_at: _u, ...rest } = stripToDbMember(m, ctxFor(m), withContact);
+        if (withContact) guiLienHe.push(m.id);
+        const row = withContact && chuaTaiSet.has(m.id) ? fillUnloadedContact(m, lienHeMayChu[m.id]) : m;
+        const { version: _v, updated_at: _u, ...rest } = stripToDbMember(row, ctxFor(m), withContact);
         return { ...rest, expected_version: expected };
       });
+      // Lưu xong: hai ô trên máy chủ đúng bằng giá trị vừa gửi.
+      const danhDauDaTai = () => {
+        if (mode !== 'rpc') return;
+        for (const id of guiLienHe) {
+          if (!chuaTaiSet.has(id) && canSeeContactRef.current(id)) contactLoadedRef.current.add(id);
+        }
+      };
       const failOnRowResults = (results: unknown) => {
         const list = Array.isArray(results) ? results : [];
         const failedRows = list.filter((r: any) => r && r.ok === false);
@@ -1560,7 +1655,10 @@ export function useGenealogyStore() {
         });
         if (!error) {
           const out = (data ?? {}) as { ok?: boolean; reason?: string; results?: unknown };
-          if (out.ok) return result;
+          if (out.ok) {
+            danhDauDaTai();
+            return result;
+          }
           if (out.reason === 'already_decided') throw new RequestAlreadyDecidedError();
           if (out.reason === 'earlier_pending') {
             throw new Error(EARLIER_PENDING_MSG);
@@ -1580,6 +1678,7 @@ export function useGenealogyStore() {
           .eq('status', 'PENDING')
           .select('req_id');
         if (upd.error) failOnRpcError(upd.error);
+        danhDauDaTai();
         return result;
       }
 
@@ -1603,6 +1702,7 @@ export function useGenealogyStore() {
         if (error) failOnRpcError(error);
         failOnRowResults(data);
       }
+      danhDauDaTai();
       return result;
     },
     [showToast],
@@ -1731,6 +1831,8 @@ export function useGenealogyStore() {
     if (contactsRes) {
       setContactMode(contactsRes.mode);
       fresh = mergeContacts(fresh, contactsRes.map);
+      contactLoadedRef.current =
+        contactsRes.mode === 'rpc' ? contactVisibleIds(fresh, contactViewerNow()) : new Set();
     } else {
       // Không đọc lại được SĐT / địa chỉ: giữ giá trị đang có trên màn hình.
       const old = new Map(members.map((m) => [m.id, m]));
@@ -3161,15 +3263,22 @@ export function useGenealogyStore() {
       if (!isSupabaseConfigured || !supabase || memberIds.length === 0) {
         return { available: isSupabaseConfigured, rows: [] };
       }
+      const client = supabase;
       const rows: MemberChange[] = [];
       const CHUNK = 100;
       for (let i = 0; i < memberIds.length; i += CHUNK) {
-        const { data, error } = await supabase
-          .from('member_changes')
-          .select('*')
-          .in('member_id', memberIds.slice(i, i + CHUNK))
-          .order('created_at', { ascending: false })
-          .limit(5000);
+        const ids = memberIds.slice(i, i + CHUNK);
+        // Đọc theo trang: máy chủ cắt mỗi lần đọc ở 1.000 dòng, `.limit(5000)`
+        // không vượt được trần đó nên nhật ký bị thiếu mà không ai biết.
+        const { data, error } = await fetchAllRows<any>((from, to) =>
+          client
+            .from('member_changes')
+            .select('*', { count: 'exact' })
+            .in('member_id', ids)
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(from, to),
+        );
         if (error) {
           if (!isMissingMemberChangesTableError(error)) {
             console.warn('Không đọc được nhật ký sửa:', error.message);
@@ -3187,13 +3296,14 @@ export function useGenealogyStore() {
   const fetchChangesSince = useCallback(
     async (sinceIso: string | null): Promise<MemberChangesResult> => {
       if (!isSupabaseConfigured || !supabase) return { available: false, rows: [] };
-      let query = supabase
-        .from('member_changes')
-        .select('*')
-        .order('created_at', { ascending: true })
-        .limit(5000);
-      if (sinceIso) query = query.gt('created_at', sinceIso);
-      const { data, error } = await query;
+      const client = supabase;
+      // Đọc theo trang (xem fetchChangesForMembers): tệp thay-doi-tu-ban-truoc.csv
+      // phải đủ mọi thay đổi kể từ lần xuất trước, không dừng ở 1.000 dòng.
+      const { data, error } = await fetchAllRows<any>((from, to) => {
+        let query = client.from('member_changes').select('*', { count: 'exact' });
+        if (sinceIso) query = query.gt('created_at', sinceIso);
+        return query.order('created_at', { ascending: true }).order('id').range(from, to);
+      });
       if (error) {
         if (!isMissingMemberChangesTableError(error)) {
           console.warn('Không đọc được nhật ký sửa:', error.message);
