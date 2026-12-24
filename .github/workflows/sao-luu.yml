@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# Bản sao lưu chứa dữ liệu cá nhân của cả họ (SĐT, địa chỉ, sổ quỹ). Mục
+# Artifacts của một kho mã công khai thì ai có tài khoản GitHub cũng tải được,
+# nên mọi tệp đều được mã hóa (gpg, AES-256) bằng mật khẩu ở secret
+# SAO_LUU_MAT_KHAU TRƯỚC khi tải lên. Thiếu mật khẩu thì dừng, không tải bản rõ.
+# Bước tải lên chỉ nhận tệp *.gpg. Cách giải mã: docs/TRIEN-KHAI.md, mục G.
+
 jobs:
   sao-luu:
     runs-on: ubuntu-latest
@@ -20,6 +26,16 @@ jobs:
         run: |
           if [ -z "$SUPABASE_DB_URL" ]; then
             echo "::error title=Chưa đặt secret::Chưa có secret SUPABASE_DB_URL. Phải dùng chuỗi kết nối Session pooler (cổng 5432, host dạng aws-0-<vùng>.pooler.supabase.com, user postgres.<project-ref>), vì máy chạy GitHub không có IPv6 còn host trực tiếp db.<ref>.supabase.co chỉ có IPv6. Đặt bằng lệnh gh secret set SUPABASE_DB_URL (xem docs/TRIEN-KHAI.md, mục G)."
+            exit 1
+          fi
+
+      # Kiểm trước khi dump: thiếu mật khẩu thì không tạo ra bản rõ nào.
+      - name: Kiểm tra đã đặt secret SAO_LUU_MAT_KHAU (mật khẩu mã hóa)
+        env:
+          SAO_LUU_MAT_KHAU: ${{ secrets.SAO_LUU_MAT_KHAU }}
+        run: |
+          if [ "${#SAO_LUU_MAT_KHAU}" -lt 20 ] || [ "$(printf '%s' "$SAO_LUU_MAT_KHAU" | wc -l)" -ne 0 ]; then
+            echo "::error title=Chưa đặt mật khẩu mã hóa::Secret SAO_LUU_MAT_KHAU chưa đặt, ngắn hơn 20 ký tự hoặc có xuống dòng. Bản sao lưu KHÔNG được tải lên khi chưa mã hóa. Đặt bằng lệnh gh secret set SAO_LUU_MAT_KHAU và cất mật khẩu ở nơi an toàn: mất mật khẩu là không mở được bản sao lưu (xem docs/TRIEN-KHAI.md, mục G)."
             exit 1
           fi
 
@@ -59,11 +75,28 @@ jobs:
           done
           ls -l sao-luu
 
-      - name: Tải bản sao lưu lên (giữ 90 ngày)
+      - name: Mã hóa bản sao lưu (gpg, AES-256)
+        env:
+          SAO_LUU_MAT_KHAU: ${{ secrets.SAO_LUU_MAT_KHAU }}
+        run: |
+          set -euo pipefail
+          for f in sao-luu/*.sql.gz; do
+            gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 \
+              --symmetric --cipher-algo AES256 --s2k-mode 3 --s2k-digest-algo SHA512 --s2k-count 65011712 \
+              --compress-algo none --output "$f.gpg" "$f" 3<<<"$SAO_LUU_MAT_KHAU"
+            # Giải mã thử rồi so từng byte với bản gốc: bản không mở lại được thì báo đỏ ngay.
+            gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 \
+              --decrypt "$f.gpg" 3<<<"$SAO_LUU_MAT_KHAU" | cmp - "$f"
+            rm -f "$f"
+          done
+          ls -l sao-luu
+
+      # Chỉ nhận *.gpg: bước mã hóa hỏng thì không có gì để tải, không lọt bản rõ.
+      - name: Tải bản sao lưu đã mã hóa lên (giữ 90 ngày)
         uses: actions/upload-artifact@v7
         with:
           name: sao-luu-gia-pha
-          path: sao-luu/*.sql.gz
+          path: sao-luu/*.sql.gz.gpg
           retention-days: 90
           if-no-files-found: error
 
@@ -77,7 +110,7 @@ jobs:
         run: |
           PSQL=/usr/lib/postgresql/17/bin/psql
           [ -x "$PSQL" ] || PSQL=psql
-          BYTE=$(cat sao-luu/*.gz 2>/dev/null | wc -c)
+          BYTE=$(cat sao-luu/*.gpg 2>/dev/null | wc -c)
           "$PSQL" "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q \
             -v ket_qua="$KET_QUA" -v byte="${BYTE:-0}" -v ghi_chu="GitHub Actions, lần chạy $GITHUB_RUN_ID" <<'SQL'
           select public.record_backup('database', :'ket_qua', :byte, :'ghi_chu');
@@ -111,6 +144,17 @@ jobs:
             exit 1
           fi
 
+      # Kiểm trước khi tải ảnh: thiếu mật khẩu thì không tạo ra bản rõ nào.
+      - name: Kiểm tra đã đặt secret SAO_LUU_MAT_KHAU (mật khẩu mã hóa)
+        env:
+          SAO_LUU_MAT_KHAU: ${{ secrets.SAO_LUU_MAT_KHAU }}
+        run: |
+          if [ "${#SAO_LUU_MAT_KHAU}" -lt 20 ] || [ "$(printf '%s' "$SAO_LUU_MAT_KHAU" | wc -l)" -ne 0 ]; then
+            echo "::error title=Chưa đặt mật khẩu mã hóa::Secret SAO_LUU_MAT_KHAU chưa đặt, ngắn hơn 20 ký tự hoặc có xuống dòng. Bản sao lưu KHÔNG được tải lên khi chưa mã hóa. Đặt bằng lệnh gh secret set SAO_LUU_MAT_KHAU và cất mật khẩu ở nơi an toàn: mất mật khẩu là không mở được bản sao lưu (xem docs/TRIEN-KHAI.md, mục G)."
+            exit 1
+          fi
+          command -v gpg > /dev/null || { echo "::error::Máy chạy không có gpg."; exit 1; }
+
       - name: Tải ảnh và ghi âm từ kho gia-pha-media
         run: node scripts/sao-luu-kho-anh.mjs sao-luu-anh
 
@@ -130,14 +174,33 @@ jobs:
             echo "::warning title=Bản sao lưu ảnh lớn::Bản sao lưu ảnh đã trên 400 MB. Gói GitHub Free chỉ có khoảng 500 MB chỗ chứa artifact, hãy tải về và xóa bớt các lần chạy cũ."
           fi
 
-      # Giữ 14 ngày (không phải 90 như database): repo riêng tư gói GitHub Free
-      # chỉ có khoảng 500 MB chỗ chứa artifact, mà ảnh nặng hơn database nhiều.
-      - name: Tải bản sao lưu ảnh lên (giữ 14 ngày)
+      - name: Mã hóa bản sao lưu ảnh (gpg, AES-256)
+        if: ${{ !cancelled() }}
+        env:
+          SAO_LUU_MAT_KHAU: ${{ secrets.SAO_LUU_MAT_KHAU }}
+        run: |
+          set -euo pipefail
+          [ "${#SAO_LUU_MAT_KHAU}" -ge 20 ] || { echo "::error::Chưa có mật khẩu mã hóa, không tải bản sao lưu ảnh lên."; exit 1; }
+          for f in dong-goi/*.tar.gz; do
+            gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 \
+              --symmetric --cipher-algo AES256 --s2k-mode 3 --s2k-digest-algo SHA512 --s2k-count 65011712 \
+              --compress-algo none --output "$f.gpg" "$f" 3<<<"$SAO_LUU_MAT_KHAU"
+            # Giải mã thử rồi so từng byte với bản gốc: bản không mở lại được thì báo đỏ ngay.
+            gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 \
+              --decrypt "$f.gpg" 3<<<"$SAO_LUU_MAT_KHAU" | cmp - "$f"
+            rm -f "$f"
+          done
+          ls -l dong-goi
+
+      # Giữ 14 ngày (không phải 90 như database): ảnh nặng hơn database nhiều;
+      # kho mã riêng tư gói GitHub Free chỉ có khoảng 500 MB chỗ chứa artifact.
+      # Chỉ nhận *.gpg: bước mã hóa hỏng thì không có gì để tải, không lọt bản rõ.
+      - name: Tải bản sao lưu ảnh đã mã hóa lên (giữ 14 ngày)
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: sao-luu-anh-gia-pha
-          path: dong-goi/*.tar.gz
+          path: dong-goi/*.tar.gz.gpg
           retention-days: 14
           if-no-files-found: error
 
@@ -146,4 +209,4 @@ jobs:
         continue-on-error: true
         env:
           KET_QUA: ${{ job.status == 'success' && 'ok' || 'loi' }}
-        run: node scripts/sao-luu-kho-anh.mjs --ghi-ket-qua "$KET_QUA" anh dong-goi/*.tar.gz
+        run: node scripts/sao-luu-kho-anh.mjs --ghi-ket-qua "$KET_QUA" anh dong-goi/*.gpg

@@ -302,18 +302,38 @@ Có hai lớp sao lưu.
 File `.github/workflows/sao-luu.yml` mỗi tuần (đêm Chủ nhật, giờ Việt Nam là
 sáng thứ Hai) chạy hai việc độc lập, việc này lỗi không làm hỏng việc kia:
 
-- **Database**: chạy `pg_dump`, nén gzip, lưu thành file tải về, **giữ 90
-  ngày** (artifact `sao-luu-gia-pha`).
+- **Database**: chạy `pg_dump`, nén gzip, mã hóa, lưu thành file tải về,
+  **giữ 90 ngày** (artifact `sao-luu-gia-pha`).
 - **Ảnh và ghi âm**: tải toàn bộ kho Storage `gia-pha-media`, nén `tar.gz`,
-  **giữ 14 ngày** (artifact `sao-luu-anh-gia-pha`). Giữ ngắn vì repo riêng tư
-  gói GitHub Free chỉ có khoảng 500 MB chỗ chứa, ảnh nặng hơn database nhiều.
-  Bản trên 400 MB thì lần chạy có cảnh báo vàng.
+  mã hóa, **giữ 14 ngày** (artifact `sao-luu-anh-gia-pha`). Giữ ngắn vì ảnh
+  nặng hơn database nhiều (kho mã riêng tư gói GitHub Free chỉ có khoảng
+  500 MB chỗ chứa). Bản trên 400 MB thì lần chạy có cảnh báo vàng.
 
 Việc database mỗi lần ra hai file:
 
-- `gia-pha-<ngày>-day-du.sql.gz`: cấu trúc + dữ liệu schema `public`.
-- `gia-pha-<ngày>-chi-du-lieu.sql.gz`: chỉ dữ liệu (trừ bảng tài khoản), để
-  nạp vào project mới.
+- `gia-pha-<ngày>-day-du.sql.gz.gpg`: cấu trúc + dữ liệu schema `public`.
+- `gia-pha-<ngày>-chi-du-lieu.sql.gz.gpg`: chỉ dữ liệu (trừ bảng tài khoản),
+  để nạp vào project mới.
+
+**Mọi file đều được mã hóa trước khi tải lên GitHub** (đuôi `.gpg`, gpg
+AES-256, mật khẩu ở secret `SAO_LUU_MAT_KHAU`). Lý do: mục Artifacts của một
+kho mã **công khai** thì ai có tài khoản GitHub cũng tải được, mà bản sao lưu
+chứa SĐT, địa chỉ, sổ quỹ của cả họ. Thiếu mật khẩu thì workflow báo đỏ và
+không tải gì lên. Sau khi mã hóa, workflow giải mã thử và so với bản gốc, bản
+không mở lại được thì báo đỏ ngay.
+
+Mật khẩu mã hóa là thứ duy nhất mở được bản sao lưu:
+
+- GitHub không cho đọc lại secret. **Mất mật khẩu là mất mọi bản sao lưu đã
+  mã hóa bằng nó.** Cất mật khẩu ở hai nơi ngoài GitHub: trình quản lý mật
+  khẩu của Admin, và một bản giấy cất cùng Sổ bàn giao ở nhà thờ họ.
+- Không gửi mật khẩu qua Zalo, email, không ghi vào tệp trong repo.
+- Đổi mật khẩu: đặt lại secret. Bản cũ vẫn mở bằng mật khẩu cũ, nên ghi cả
+  ngày đổi bên cạnh mật khẩu cũ cho tới khi các bản đó hết hạn (90 ngày).
+
+Các bản sao lưu chạy trước khi có bước mã hóa (trước tháng 1/2027) là bản rõ.
+Nếu kho mã từng công khai trong lúc đó: tải các bản cần giữ về máy, rồi xóa
+từng Artifact cũ (Actions → lần chạy → mục Artifacts → biểu tượng thùng rác).
 
 Vì sao chỉ sao lưu schema `public`: toàn bộ dữ liệu gia phả và danh sách tài
 khoản/vai trò của app nằm ở đó. Schema `auth` của Supabase chứa mật khẩu đã
@@ -324,15 +344,15 @@ Cuối mỗi việc, workflow ghi kết quả (được hay hỏng, dung lượn
 vào database qua hàm `record_backup` (bảng `backup_log`, giữ 100 lần mỗi
 loại). Admin xem ở **Quản trị → Tình trạng hệ thống**: sao lưu hỏng, hoặc quá
 10 ngày chưa chạy được, thì màn đó báo đỏ hoặc vàng và menu Quản trị có số.
-Bước ghi kết quả dùng chung ba secret dưới đây; ghi không được thì bỏ qua,
-không làm hỏng bản sao lưu.
+Bước ghi kết quả dùng chung các secret kết nối dưới đây; ghi không được thì
+bỏ qua, không làm hỏng bản sao lưu.
 
 Lưu ý: GitHub tự tắt lịch chạy của workflow nếu repo **công khai** không có
 commit nào trong 60 ngày (repo riêng tư không bị). Màn Tình trạng hệ thống sẽ
 báo "quá 10 ngày chưa sao lưu"; khi đó vào tab Actions bật lại workflow.
 
 **Ảnh và ghi âm (bucket `gia-pha-media`) không nằm trong `pg_dump`**, nên có
-việc thứ hai ở trên lo riêng. File `.sql.gz` chỉ có dòng tham chiếu tới ảnh;
+việc thứ hai ở trên lo riêng. File `.sql.gz.gpg` chỉ có dòng tham chiếu tới ảnh;
 file ảnh nằm trong bản `sao-luu-anh-gia-pha`. Muốn khôi phục đủ thì cần cả hai.
 
 #### Bước 1. Lấy chuỗi kết nối
@@ -348,26 +368,34 @@ file ảnh nằm trong bản `sao-luu-anh-gia-pha`. Muốn khôi phục đủ th
    ký tự đặc biệt (`@ : / ? #`), phải mã hóa dạng `%40`, `%3A`...; cách dễ là
    đặt lại mật khẩu chỉ gồm chữ và số.
 
-#### Bước 2. Đặt ba secret trong GitHub
+#### Bước 2. Đặt bốn secret trong GitHub
 
-Cần ba secret. Chạy từng lệnh trong thư mục repo (đã cài và đăng nhập `gh`).
+Cần bốn secret. Chạy từng lệnh trong thư mục repo (đã cài và đăng nhập `gh`).
 Lệnh tự hỏi giá trị, bạn dán vào đó; không dán khóa vào dòng lệnh.
 
 ```
 gh secret set SUPABASE_DB_URL
 gh secret set SUPABASE_URL
 gh secret set SUPABASE_SERVICE_ROLE_KEY
+gh secret set SAO_LUU_MAT_KHAU
 ```
 
 - `SUPABASE_DB_URL`: chuỗi Session pooler ở Bước 1 (đã thay mật khẩu).
 - `SUPABASE_URL`: Supabase → **Project Settings → API → Project URL**.
 - `SUPABASE_SERVICE_ROLE_KEY`: cùng trang đó, khóa **service_role**. Khóa này
   có toàn quyền với project: chỉ dán vào đây, không gửi cho ai.
+- `SAO_LUU_MAT_KHAU`: mật khẩu mã hóa bản sao lưu, do bạn tự đặt. Một dòng,
+  **từ 20 ký tự trở lên** (ngắn hơn thì workflow từ chối), nên để trình quản
+  lý mật khẩu sinh ngẫu nhiên 30 ký tự trở lên, hoặc chạy
+  `openssl rand -base64 32` rồi chép kết quả. Kho mã công khai thì ai cũng
+  tải được file đã mã hóa về thử mật khẩu, nên không dùng tên người, ngày
+  sinh, số điện thoại. **Cất mật khẩu vào trình quản lý mật khẩu và một bản
+  giấy trước khi dán vào GitHub** (GitHub không cho xem lại).
 
 Cách khác không dùng lệnh: repo → **Settings → Secrets and variables →
 Actions → New repository secret**.
 
-Cả ba đều nhạy cảm. File sao lưu chạy không in chúng ra nhật ký.
+Cả bốn đều nhạy cảm. File sao lưu chạy không in chúng ra nhật ký.
 
 #### Bước 3. Chạy thử
 
@@ -376,6 +404,7 @@ Cả ba đều nhạy cảm. File sao lưu chạy không in chúng ra nhật ký
 3. Chờ vài phút (ảnh nhiều thì lâu hơn), thấy dấu tích xanh ở cả hai việc
    (`sao-luu` và `sao-luu-anh`) là thành công.
 4. Chưa đặt secret thì việc tương ứng báo đỏ, nêu rõ tên secret còn thiếu.
+   Thiếu `SAO_LUU_MAT_KHAU` thì cả hai việc báo đỏ và không tải gì lên.
    - `sao-luu` báo `password authentication failed for user "postgres"`: sai
      mật khẩu trong `SUPABASE_DB_URL` (để sót dấu `[ ]`, dùng nhầm mật khẩu
      tài khoản Supabase, hoặc mật khẩu có ký tự đặc biệt). Đặt lại mật khẩu
@@ -395,10 +424,27 @@ Cả ba đều nhạy cảm. File sao lưu chạy không in chúng ra nhật ký
 1. Actions → bấm vào lần chạy muốn lấy.
 2. Cuộn xuống mục **Artifacts**: `sao-luu-gia-pha` (database) và
    `sao-luu-anh-gia-pha` (ảnh, ghi âm). Bấm để tải file zip.
-3. Giải nén, cất file `.sql.gz` và `.tar.gz` ở nơi an toàn (ổ cá nhân, không
-   để chung nơi công khai). File chứa dữ liệu cá nhân của dòng họ.
+3. Giải nén file zip, được các file đuôi `.gpg` (đã mã hóa). Cứ cất nguyên
+   file `.gpg` lên Drive hoặc OneDrive: không có mật khẩu thì không ai đọc
+   được.
 4. **Admin nên tải cả hai về Drive hoặc OneDrive mỗi tháng một lần.** GitHub
    tự xóa bản database sau 90 ngày và bản ảnh sau 14 ngày.
+5. **Mỗi năm mở thử một bản** (bước dưới) để chắc mật khẩu đang cất còn đúng.
+
+**Giải mã (khi cần khôi phục hoặc mở thử).** Cần `gpg`: Windows cài Gpg4win
+(hoặc dùng Git Bash, có sẵn `gpg`), macOS chạy `brew install gnupg`, Linux có
+sẵn. Trong thư mục chứa file, chạy từng lệnh; `gpg` hỏi mật khẩu, dán mật khẩu
+`SAO_LUU_MAT_KHAU` vào:
+
+```
+gpg --output gia-pha-<ngay>-chi-du-lieu.sql.gz --decrypt gia-pha-<ngay>-chi-du-lieu.sql.gz.gpg
+gpg --output gia-pha-anh-<ngay>.tar.gz --decrypt gia-pha-anh-<ngay>.tar.gz.gpg
+```
+
+Sai mật khẩu thì `gpg` báo `decryption failed: Bad session key` và không ra
+file. File đã giải mã (`.sql.gz`, `.tar.gz`) là bản rõ, chứa dữ liệu cá nhân
+của dòng họ: chỉ để trên máy đang khôi phục, dùng xong thì xóa, không tải lên
+nơi công khai.
 
 #### Bước 5. Khôi phục (cách an toàn)
 
@@ -411,8 +457,8 @@ Cách khuyên dùng: **khôi phục vào một project Supabase mới**.
    `supabase/migrations/101_quy_ho.sql` (như cài mới).
 3. Cài `psql` trên máy (bản 15 trở lên), lấy chuỗi kết nối Session pooler của
    project **mới**.
-4. Giải nén file `...-chi-du-lieu.sql.gz` thành `.sql`, rồi chạy (một lệnh,
-   một dòng):
+4. Giải mã file `...-chi-du-lieu.sql.gz.gpg` (Bước 4), giải nén
+   `...-chi-du-lieu.sql.gz` thành `.sql`, rồi chạy (một lệnh, một dòng):
    `psql "<chuoi-ket-noi-project-moi>" --single-transaction -v ON_ERROR_STOP=1 -c "SET session_replication_role = replica" -c "DELETE FROM public.quy_cai_dat" -f gia-pha-<ngay>-chi-du-lieu.sql`
    - `session_replication_role = replica` tạm tắt trigger (nhật ký sửa,
      cổng phạm vi chi, khóa ngoại) trong lúc nạp, để dữ liệu vào nguyên
@@ -433,13 +479,14 @@ project cũ, nên bản "chỉ dữ liệu" không chứa bảng này. Ở proje
 1. Người làm Admin đăng nhập một lần, chạy lại
    `select public.bootstrap_admin('email-cua-admin');` trong SQL Editor.
 2. Mọi người đăng nhập lại (Google/email), Admin hoặc trưởng chi duyệt lại.
-   Vai trò cũ (ai là trưởng chi, gốc chi nào) xem trong file `...-day-du.sql.gz`
-   (tìm đoạn `COPY public.accounts`).
+   Vai trò cũ (ai là trưởng chi, gốc chi nào) xem trong file
+   `...-day-du.sql.gz` sau khi giải mã (tìm đoạn `COPY public.accounts`).
 
 **Khôi phục ảnh và ghi âm.** Sau khi database đã nạp xong:
 
-1. Giải nén `gia-pha-anh-<ngày>.tar.gz` vào một thư mục, ví dụ `sao-luu-anh`
-   (trong đó có `danh-sach.json` và các thư mục ảnh).
+1. Giải mã `gia-pha-anh-<ngày>.tar.gz.gpg` (Bước 4), rồi giải nén
+   `gia-pha-anh-<ngày>.tar.gz` vào một thư mục, ví dụ `sao-luu-anh` (trong đó
+   có `danh-sach.json` và các thư mục ảnh).
 2. Trong thư mục repo, đặt `SUPABASE_URL` và `SUPABASE_SERVICE_ROLE_KEY` của
    project **đích** vào biến môi trường (không dán lên chat hay nhật ký), rồi
    chạy `node scripts/sao-luu-kho-anh.mjs --khoi-phuc sao-luu-anh`.
@@ -453,8 +500,8 @@ Lệnh ở bước 4 được diễn tập tự động trên Postgres cục b�
 `scripts/test-khoi-phuc.mjs` (chạy trong `npm test`). Phần khôi phục chưa thử
 trên Supabase thật: nên thử một lần vào project thử nghiệm khi chưa có sự cố.
 
-File `...-day-du.sql.gz` dùng khi cần xem lại cấu trúc hoặc nạp vào một
-database Postgres trống (không phải Supabase).
+File `...-day-du.sql.gz` (sau khi giải mã) dùng khi cần xem lại cấu trúc hoặc
+nạp vào một database Postgres trống (không phải Supabase).
 
 ### G2. Lớp thứ hai: nút xuất trong app
 
