@@ -115,9 +115,15 @@ export function createQuyApi(client: RpcClient | null) {
     async luuDot(input: QuyDotInput): Promise<string> {
       return String(await call('quy_luu_dot', { p_dot: input }));
     },
-    async lapDanhSach(dotId: string): Promise<{ them: number; bo: number; cap_nhat: number }> {
+    async lapDanhSach(dotId: string): Promise<{ them: number; bo: number; cap_nhat: number; giu: number }> {
       const r = (await call('quy_lap_danh_sach', { p_dot_id: dotId })) as Record<string, unknown> | null;
-      return { them: Number(r?.them ?? 0), bo: Number(r?.bo ?? 0), cap_nhat: Number(r?.cap_nhat ?? 0) };
+      return {
+        them: Number(r?.them ?? 0),
+        bo: Number(r?.bo ?? 0),
+        cap_nhat: Number(r?.cap_nhat ?? 0),
+        // Người đã đóng nhiều hơn mức mới / sẽ thành miễn: máy chủ giữ nguyên dòng.
+        giu: Number(r?.giu ?? 0),
+      };
     },
     async chotDot(dotId: string, chot: boolean): Promise<void> {
       await call('quy_chot_dot', { p_dot_id: dotId, p_chot: chot });

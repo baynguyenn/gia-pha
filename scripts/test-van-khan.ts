@@ -189,6 +189,36 @@ check(
     xh('F', '') === 'cụ',
   ['F', 'M', 'G', 'GM', 'GG', 'GGG', 'G5', 'U'].map((id) => xh(id)).join(', '),
 );
+// Con của con gái trong họ nối theo mẹ: id_bo là mã của MẸ.
+const famNgoai = [
+  ...fam,
+  { id: 'D', id_bo: 'G', id_me: 'GM', gioi_tinh: 'Nu' }, // con gái của G và GM
+  { id: 'CN', id_bo: 'D', id_me: '', gioi_tinh: 'Nam' }, // cháu ngoại, nối theo mẹ D
+  { id: 'CN2', id_bo: 'CN', id_me: '', gioi_tinh: 'Nam' }, // con của cháu ngoại
+  { id: 'X', id_bo: 'R', id_me: 'D', gioi_tinh: 'Nam' }, // ghi đủ bố R và mẹ D
+  { id: 'R', id_bo: '', id_me: '', gioi_tinh: 'Nam' },
+];
+const xn = (id: string, me: string) => xungHoTheoQuanHe(famNgoai, me, id);
+check(
+  'cháu ngoại (nối theo mẹ): mẹ → Hiển tỷ, ông bà ngoại → Hiển ngoại tổ…, cụ ngoại trở lên → "cụ", không dùng danh xưng bên nội',
+  xn('D', 'CN') === 'Hiển tỷ' &&
+    xn('G', 'CN') === 'Hiển ngoại tổ khảo' &&
+    xn('GM', 'CN') === 'Hiển ngoại tổ tỷ' &&
+    xn('GG', 'CN') === 'cụ' &&
+    xn('GGG', 'CN') === 'cụ',
+  ['D', 'G', 'GM', 'GG', 'GGG'].map((id) => xn(id, 'CN')).join(', '),
+);
+check(
+  'con của cháu ngoại: cha → Hiển khảo, bà nội (con gái họ) → Hiển tổ tỷ, bố mẹ của bà nội → "cụ"',
+  xn('CN', 'CN2') === 'Hiển khảo' && xn('D', 'CN2') === 'Hiển tổ tỷ' && xn('G', 'CN2') === 'cụ' && xn('GM', 'CN2') === 'cụ',
+  ['CN', 'D', 'G', 'GM'].map((id) => xn(id, 'CN2')).join(', '),
+);
+check(
+  'mẹ ghi ở id_me là con gái họ: ông bà ngoại vẫn nhận ra',
+  xn('R', 'X') === 'Hiển khảo' && xn('D', 'X') === 'Hiển tỷ' && xn('G', 'X') === 'Hiển ngoại tổ khảo' && xn('GM', 'X') === 'Hiển ngoại tổ tỷ',
+  ['R', 'D', 'G', 'GM'].map((id) => xn(id, 'X')).join(', '),
+);
+check('người khấn không có trên cây → "cụ"', xungHoTheoQuanHe(fam, 'KHONG-CO', 'F') === 'cụ');
 
 console.log('4) Lịch các ngày cúng trong năm');
 check(

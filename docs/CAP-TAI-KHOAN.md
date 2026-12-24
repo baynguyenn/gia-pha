@@ -87,6 +87,12 @@ thì lần sau mở sẵn thẻ đó.
 - **"Email này đã có tài khoản"**: người đó đã có tài khoản đang hoạt động
   hoặc đã khóa; tìm trong thẻ **Đang hoạt động** hoặc **Đã khóa** để đổi vai
   trò, mở khóa.
+- **"Chưa duyệt được: chưa ai đăng nhập bằng email này (email chưa được xác
+  nhận)"** khi duyệt hoặc mở khóa
+  (database 20270102): có người đã đăng ký bằng email đó mà chưa nhập mã gửi
+  về hộp thư, có thể không phải chủ email. Nhờ đúng người đó tự đăng nhập bằng
+  mã email hoặc Google rồi duyệt lại. Cấp tài khoản theo email từ màn **Cấp
+  tài khoản** thì app tự xóa tài khoản chưa xác nhận đó và tạo mới.
 - **"Email chưa đúng, hoặc máy chủ đăng nhập không nhận địa chỉ này"** khi cấp
   tài khoản tên đăng nhập: xem mục 6.
 - **Người được cấp báo "Tên đăng nhập hoặc mật khẩu không đúng"**: kiểm tra

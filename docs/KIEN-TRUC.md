@@ -61,6 +61,20 @@ thử**: dữ liệu chỉ lưu trong trình duyệt, không có Quỹ họ.
 - Tài khoản chưa có họ tên thì không duyệt được. Admin điền hộ và duyệt trong
   một lần qua `approve_account_with_name` (database 20261231), không ghi đè tên
   người đó đã tự điền.
+- **Email chưa xác nhận thì không duyệt, không cấp quyền** (database 20270102).
+  Ai cũng gọi được địa chỉ đăng ký của Supabase với email của người khác và
+  mật khẩu của mình; việc đó sinh ra một hàng chờ duyệt mang đúng email ấy.
+  `approve_account`, `set_account_status`, `provision_account` và
+  `bootstrap_admin` từ chối tài khoản mà `auth.users.email_confirmed_at` còn
+  trống (`auth_email_confirmed()`); `api/provision-account.ts` gặp hàng chờ
+  như vậy thì xóa người dùng đó rồi tạo mới. Khi duyệt một tài khoản tự đăng
+  ký (không phải tài khoản tên đăng nhập), `drop_self_signup_password()` bỏ mật
+  khẩu và các phiên đăng nhập bằng mật khẩu của nó: app chỉ cho tự đăng ký
+  bằng mã email hoặc Google, nên mật khẩu ở đó là của người đăng ký trước.
+  Phần này đụng bảng của Supabase Auth, chưa thử được trên Supabase thật
+  (PGlite chỉ giả lập bảng); lỗi ở đó không chặn việc duyệt mà ghi cảnh báo
+  vào log database. `bootstrap_admin` không bỏ mật khẩu (lối Admin đăng nhập
+  bằng mật khẩu `VITE_ADMIN_EMAIL` cần nó).
 - Họ tên chỉ tự sửa được khi đang chờ duyệt (`update_my_intro`); đã duyệt rồi
   thì không tự đổi, để tránh mạo danh trong nhật ký. Tên ghi vào nhật ký, tin,
   sự kiện lấy theo tài khoản (`my_display_name()`); tài khoản chưa có họ tên
@@ -97,9 +111,35 @@ trò thì giao diện đổi theo ngay, không cần tải lại trang.
     ghi của nó, cổng chỉ cho lối tắt "chỉ đổi cột xác nhận" khi có cờ này.
     Không có cờ thì `save_members` cho người ngoài chi bị chặn như mọi lần sửa
     khác (trước đây gửi kèm số điện thoại đoán thử là dò được số thật).
+- **`save_members` ghi tất cả hoặc không ghi gì** (database 20270102): một
+  dòng hỏng (vi phạm quy tắc, lệch phiên bản, trùng mã) thì các dòng đã ghi
+  trong lần gọi đó được hoàn lại. Kết quả vẫn trả đủ từng dòng; dòng lẽ ra
+  ghi được mang `ok: true` kèm `rolled_back: true` để app (kể cả bản cũ) báo
+  đúng người, đúng lý do. App chia lô lớn thành nhiều lần gọi: lần sau hỏng
+  thì các lần trước đã nằm trong database, app báo "Mới lưu được X/Y người"
+  (`PartialSaveError`) và tải lại theo máy chủ.
+- **Vi phạm có sẵn không khóa lần ghi**: dòng đang có trong database mà lần
+  ghi không đổi cột nào các quy tắc R2/R3/R7/R10 xét (vai trò, đời, bố, chồng,
+  mẹ, loại con, bố đẻ, loại vợ), và người nó trỏ tới cũng không đổi vai trò,
+  đời, bố trong đợt ghi, thì vẫn ghi được. Nhờ vậy người thiếu bố hay lệch đời
+  từ trước vẫn sửa được ngày giỗ, ghi chú; cổng phía trình duyệt
+  (`newBlockingIssues`) cũng chỉ tính lỗi mới. R1 luôn chặn.
+- **Thứ tự anh chị em** (`thu_tu`): sau mỗi lần ghi, app xếp lại theo tuổi
+  CHỈ các nhóm anh chị em bị lần ghi đụng tới và gửi luôn những người bị đổi
+  số lên máy chủ trong cùng lần ghi (`planSiblingOrder`,
+  `src/utils/genealogyRules.ts`), để máy khác và bản in thấy cùng thứ tự.
+  Nhóm có người mà tài khoản không ghi được (anh em ngoài chi) thì giữ nguyên.
+- **Hoàn tác** (`src/utils/hoanTac.ts`): mỗi mục giữ phần chênh lệch của đúng
+  thao tác đó (ô nào đổi kèm giá trị cũ, ai được thêm, ai bị xóa). Bấm Hoàn
+  tác là đảo phần đó trên cây HIỆN TẠI rồi mở màn So sánh; những gì người khác
+  sửa, thêm sau đó giữ nguyên. Mục không có phần chênh lệch (ghi dở một phần)
+  thì so với ảnh chụp cả cây và mở ra chưa tích ô nào.
 - `members_delete_guard` chặn xóa người khi còn người khác trỏ tới. Xóa được
   thì dọn ảnh, bài kể, mộ phần, lượt xác nhận của người đó và bỏ gắn tin họ,
-  vì app cấp lại mã còn trống cho người thêm sau.
+  vì app cấp lại mã còn trống cho người thêm sau. Cùng lý do đó, số điện
+  thoại, địa chỉ của người bị xóa trong nhật ký sửa được che ("đã ẩn khi xóa
+  người", dòng nhật ký vẫn còn), đề xuất sửa của người đó bỏ hai ô này và đề
+  xuất đang chờ chuyển sang từ chối.
 - **Lượt xác nhận** (`member_confirmations`): trigger
   `member_confirmations_guard` đặt tài khoản ghi (`created_by`) và giờ ghi,
   giới hạn độ dài, chỉ nhận người có trên cây, mỗi tài khoản tối đa 200 lượt
@@ -109,15 +149,18 @@ trò thì giao diện đổi theo ngay, không cần tải lại trang.
   thị. Admin khôi phục từng giá trị từ màn Lịch sử thay đổi.
 - **Đề xuất**: trigger `pending_requests_guard` ép người gửi là tài khoản đang
   đăng nhập, trạng thái ban đầu `PENDING` và chỉ cho đổi sang `APPROVED` hoặc
-  `REJECTED`; mỗi tài khoản (trừ Admin) tối đa 300 đề xuất đang chờ. Thời
+  `REJECTED`; mỗi tài khoản (trừ Admin) tối đa 300 đề xuất đang chờ, mọi cột
+  chữ có giới hạn độ dài (ghi chú 2.000, nội dung 20.000, tên người gửi 200,
+  `type` 60, `target_id` và `req_id` 200 ký tự). Thời
   điểm `ts` lấy theo giờ máy chủ, tăng dần theo từng người được đề xuất
   (`approve_request` xử lý đề xuất sửa cùng một người theo `ts`). Mã trong
   `changes.id` phải trùng `target_id`; chữ `[Bỏ qua` trong họ tên / ghi chú
   người gửi bị đổi thành `(Bỏ qua` (lệnh bỏ qua quy tắc chỉ dành cho Admin).
 - **Duyệt**: `approve_request(id, rows)` ghi người và đổi trạng thái đề xuất
   trong cùng một giao dịch. Đề xuất thêm người chỉ ghi đúng một người MỚI
-  (trùng mã thì báo, không ghi đè); đề xuất sửa phải có dòng của chính người
-  được đề xuất. Ô nào trên hồ sơ đã đổi sau lúc gửi đề xuất thì màn duyệt bắt
+  (trùng mã thì báo, không ghi đè); kèm theo chỉ được là anh chị em cùng bố
+  của người mới (để ghi thứ tự mới của họ), ghi theo khóa phiên bản. Đề xuất
+  sửa phải có dòng của chính người được đề xuất. Ô nào trên hồ sơ đã đổi sau lúc gửi đề xuất thì màn duyệt bắt
   chọn giữ giá trị hiện tại hay dùng giá trị đề xuất.
 
 ## 5. Số điện thoại và địa chỉ
@@ -140,7 +183,9 @@ Kho `gia-pha-media` riêng tư, mỗi tệp tối đa 25 MB, nhận ảnh, âm t
 viên (trừ tài khoản dùng chung) chỉ tải ảnh đại diện vào
 `avatars/<mã người có trên cây>/<tên tệp>` (`member_id_exists()`). Ảnh được nén ở
 trình duyệt trước khi tải lên: ảnh đại diện 512 px, ảnh tư liệu 1600 px
-(`src/utils/media.ts`).
+(`src/utils/media.ts`). Mỗi tài khoản không phải Admin tải vào `avatars/` và
+`su-kien/` tối đa 600 tệp và 300 MB trong 24 giờ (`media_upload_quota_ok()`,
+database 20270102), để một tài khoản không làm đầy kho 1 GB.
 
 **Ký ức và lời kể** (`member_stories`): Admin ghi mọi người. Trưởng chi (không
 phải tài khoản dùng chung) thêm, sửa, xóa bài kể của người trong chi mình
@@ -166,7 +211,8 @@ danh sách cụ cần ghi lời.
   trưởng chi chỉ xóa sự kiện mình tạo khi chưa có ảnh. Hàm trả danh sách tệp
   để trình duyệt xóa khỏi kho.
 - Tải ảnh: tệp lên kho trước (quy tắc "gia-pha-media su-kien insert": đã
-  duyệt, không phải tài khoản dùng chung, đúng thư mục của sự kiện có thật),
+  duyệt, không phải tài khoản dùng chung, đúng thư mục của sự kiện có thật,
+  tên tệp chưa được ảnh nào dùng (`event_file_registered()`), còn hạn mức),
   rồi gọi `add_event_photo()`; hàm kiểm tệp có trong kho, không trùng, chú
   thích tối đa 500 ký tự, tối đa 100 người trong ảnh (chỉ giữ mã có trên
   cây), Thành viên có tối đa 200 ảnh đang chờ. Admin và trưởng chi tải là
@@ -176,8 +222,9 @@ danh sách cụ cần ghi lời.
   trên cây thuộc chi mình. Ảnh của tài khoản chưa gắn với ai trên cây chỉ
   Admin duyệt.
 - `update_event_photo()` sửa chú thích và người trong ảnh,
-  `approve_event_photo()` duyệt, `delete_event_photo()` xóa (trả đường dẫn
-  tệp). Quyền chung ở `can_manage_event_photo()`: Admin; trưởng chi với ảnh
+  `approve_event_photo()` duyệt (tệp lớn và tệp nhỏ phải còn trong kho; người
+  gửi xóa được tệp của ảnh đang chờ, thiếu tệp thì từ chối ảnh),
+  `delete_event_photo()` xóa (trả đường dẫn tệp). Quyền chung ở `can_manage_event_photo()`: Admin; trưởng chi với ảnh
   mình tải; người gửi và người duyệt được khi ảnh còn chờ.
 - Trình duyệt xóa tệp khỏi kho **trước** rồi mới gọi hàm xóa dòng, vì quy tắc
   "gia-pha-media su-kien delete" (`can_delete_event_file()`) cần dòng ảnh còn
@@ -186,8 +233,14 @@ danh sách cụ cần ghi lời.
   hay bản nhỏ của ảnh khác (để xóa một ảnh chờ duyệt không kéo theo tệp của
   ảnh đã duyệt). Tệp mồ côi (tải lên mà chưa ghi được dòng) do chính người tải
   hoặc Admin xóa.
-- Tệp chờ duyệt vẫn nằm trong kho chung, nên tài khoản đã duyệt nào biết đúng
-  đường dẫn (có phần ngẫu nhiên) thì tải được; danh sách ảnh chờ thì không lộ.
+- Tệp trong `su-kien/` chỉ đọc được (liệt kê, lấy link ký) theo
+  `can_read_event_file()`: tệp của ảnh mà người gọi đọc được dòng
+  `event_photos` (cùng điều kiện với `ep_read`), hoặc tệp chưa gắn ảnh nào do
+  chính người gọi tải lên; Admin đọc hết. Tệp của ảnh đang chờ vì thế không lộ
+  cho tài khoản khác, kể cả khi biết đường dẫn (database 20270102).
+- Tên tệp đang được một ảnh dùng thì không tải đè được: trước đây người gửi
+  xóa tệp lớn lúc ảnh còn chờ, đợi duyệt xong rồi tải tệp khác vào đúng đường
+  dẫn cũ.
 - `media_storage_usage()` (chỉ Admin): số tệp và tổng dung lượng kho, để app
   cảnh báo khi gần 1 GB của gói miễn phí.
 

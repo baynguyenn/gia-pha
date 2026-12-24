@@ -23,7 +23,7 @@ Danh sách dịch vụ và việc của từng dịch vụ:
 |---|---|---|
 | Supabase | Database, kho ảnh và ghi âm, đăng nhập | Gói miễn phí tự tạm dừng khi lâu không dùng (xem [TRIEN-KHAI.md](TRIEN-KHAI.md) mục F) |
 | Vercel | Chạy trang web, nhắc giỗ mỗi sáng, giữ Supabase không ngủ | Biến môi trường ở mục A1 của TRIEN-KHAI.md |
-| GitHub | Mã nguồn, kiểm thử, sao lưu tự động hằng tuần | Ba secret ở mục G của TRIEN-KHAI.md |
+| GitHub | Mã nguồn, kiểm thử, sao lưu tự động hằng tuần | Bốn secret ở mục G của TRIEN-KHAI.md; **mật khẩu mã hóa bản sao lưu** (`SAO_LUU_MAT_KHAU`) phải có bản giấy cất cùng sổ này, GitHub không cho xem lại |
 | Tên miền (nếu có) | Địa chỉ trang | Ghi ngày hết hạn; quên gia hạn là mất địa chỉ |
 | Resend (nếu bật nhắc giỗ qua email) | Gửi email nhắc giỗ | Mục E của TRIEN-KHAI.md |
 | Gmail của dòng họ (nếu có) | Gửi thư có mã đăng nhập | Mục D của TRIEN-KHAI.md |
@@ -37,6 +37,8 @@ Danh sách dịch vụ và việc của từng dịch vụ:
    cũ).
 3. Tải bản sao lưu mới nhất trên GitHub (tab **Actions**, lần chạy "Sao lưu
    database hằng tuần" gần nhất, mục **Artifacts**) về Drive hoặc OneDrive.
+   File đuôi `.gpg` là đã mã hóa; mở thử một file bằng mật khẩu đang cất
+   (mục G, Bước 4 của TRIEN-KHAI.md) để chắc mật khẩu còn đúng.
 4. Xem tên miền, các gói trả tiền còn hạn không.
 5. Trước giỗ Tổ vài tuần: tạo sự kiện giỗ Tổ có ngày trong **Sự kiện & Album**,
    bấm **Chép lời mời báo số người** gửi nhóm Zalo, **Thêm việc mẫu** rồi ghi
@@ -56,6 +58,8 @@ Tình trạng hệ thống đọc bảng này qua `system_status()`:
 - Chưa thấy lần nào: workflow chưa chạy bản mới, hoặc thiếu secret
   (`SUPABASE_DB_URL` cho dữ liệu; `SUPABASE_URL` và
   `SUPABASE_SERVICE_ROLE_KEY` cho ảnh).
+- Lần gần nhất hỏng ngay bước đầu: thường là thiếu `SAO_LUU_MAT_KHAU` (mật
+  khẩu mã hóa); thiếu thì workflow không tải bản sao lưu nào lên.
 - Lần gần nhất hỏng: mở lần chạy đó trong tab Actions xem lỗi.
 - Quá 10 ngày chưa có lần được: lịch chạy đã bị tắt (GitHub tự tắt lịch của
   kho mã công khai sau 60 ngày không có thay đổi), hoặc secret hết hạn. Bật

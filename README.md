@@ -426,9 +426,14 @@ mọi đường dẫn không thuộc `/api/` về `index.html`.
     mới. Giữ 90 ngày ở mục Artifacts.
   - Ảnh và ghi âm: tải toàn bộ kho Storage `gia-pha-media` bằng
     `scripts/sao-luu-kho-anh.mjs`, nén `tar.gz`. Giữ 14 ngày.
-  - Cần ba secret: `SUPABASE_DB_URL` (chuỗi Session pooler),
-    `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`. Cách đặt và cách khôi phục
-    ảnh (`--khoi-phuc`) ở [docs/TRIEN-KHAI.md](docs/TRIEN-KHAI.md), mục G.
+  - Mọi tệp được mã hóa (gpg, AES-256, đuôi `.gpg`) trước khi tải lên: mục
+    Artifacts của kho mã công khai thì ai có tài khoản GitHub cũng tải được.
+    Thiếu mật khẩu mã hóa thì workflow báo đỏ, không tải gì lên.
+  - Cần bốn secret: `SUPABASE_DB_URL` (chuỗi Session pooler),
+    `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SAO_LUU_MAT_KHAU` (mật khẩu
+    mã hóa, từ 20 ký tự; mất là không mở được bản sao lưu). Cách đặt, cách
+    giải mã và cách khôi phục ảnh (`--khoi-phuc`) ở
+    [docs/TRIEN-KHAI.md](docs/TRIEN-KHAI.md), mục G.
 - Cuối mỗi lần chạy, workflow ghi kết quả (được hay hỏng, dung lượng) vào
   bảng `backup_log` qua hàm `record_backup`; Admin xem ở **Quản trị → Tình
   trạng hệ thống**. Không đặt được secret thì bước này tự bỏ qua.

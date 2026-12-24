@@ -27,6 +27,12 @@ export interface CompareChangesModalProps {
   onCancel: () => void;
   /** Người dùng xác nhận: nhận kế hoạch ghi theo các ô được giữ lại. */
   onConfirm: (plan: SelectedWritePlan) => Promise<void>;
+  /**
+   * Mở ra chưa tích ô nào (người dùng tự chọn từng ô). Dùng khi đề xuất là
+   * một ảnh chụp cả cây cũ: tích sẵn mọi ô sẽ trả cả thay đổi của người khác
+   * về cũ.
+   */
+  startUnselected?: boolean;
 }
 
 function formatWhen(iso: string): string {
@@ -61,6 +67,7 @@ export const CompareChangesModal: React.FC<CompareChangesModalProps> = ({
   onVerifyAdminPassword,
   onCancel,
   onConfirm,
+  startUnselected = false,
 }) => {
   const titleId = useId();
   const dialogProps = useDialog(open, { onClose: onCancel, closeOnEsc: true, labelledBy: titleId });
@@ -76,10 +83,11 @@ export const CompareChangesModal: React.FC<CompareChangesModalProps> = ({
   const [error, setError] = useState('');
   const [bypassReasons, setBypassReasons] = useState<Record<string, string>>({});
 
-  // Mỗi lần mở: mặc định giữ mọi thay đổi, chưa tích xem/xác nhận lùi phiên bản.
+  // Mỗi lần mở: mặc định giữ mọi thay đổi (trừ khi startUnselected), chưa
+  // tích xem/xác nhận lùi phiên bản.
   useEffect(() => {
     if (!open) return;
-    setSelected(new Set(diff.cells.map((c) => c.key)));
+    setSelected(startUnselected ? new Set() : new Set(diff.cells.map((c) => c.key)));
     setRegressionAck(new Set());
     setReviewed(false);
     setAdminPassword('');

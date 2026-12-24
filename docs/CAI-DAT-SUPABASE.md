@@ -47,7 +47,10 @@ VITE_SUPABASE_ANON_KEY=...
 
 - **Allow new users to sign up**: **BẬT**. Người lạ đăng nhập được nhưng chỉ
   thấy màn hình chờ duyệt, không xem được dữ liệu.
-- **Email**: bật. "Confirm email" để mặc định.
+- **Email**: bật. "Confirm email" để mặc định (**BẬT**), đừng tắt: database
+  chỉ cho duyệt tài khoản đã xác nhận email (nhập mã gửi về hộp thư, hoặc
+  đăng nhập Google). Tắt mục này thì ai cũng đăng ký trước được bằng email
+  của người khác kèm mật khẩu của mình, và lớp chặn đó mất tác dụng.
 - **Google**: bật sau khi làm xong mục 5.
 
 **Authentication → URL Configuration**:

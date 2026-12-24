@@ -50,6 +50,14 @@ Danh sách lập tự động khi tạo đợt. Bấm **Cập nhật theo cây**
 xóa khỏi cây...) **nếu chưa đóng đồng nào và chưa ai sửa tay**; dòng đã sửa
 tay hoặc đã có phiếu giữ nguyên. Đổi mức đóng thì dòng chưa sửa tay tính lại.
 
+**Hạ mức đóng hoặc đặt tuổi miễn sau khi đã thu** (Quỹ họ 20270102): người đã
+đóng tiền mà theo mức mới sẽ thành miễn, hoặc phải thu ít hơn số đã đóng, thì
+dòng của người đó được **giữ nguyên** (vẫn số phải thu cũ). App báo có bao
+nhiêu người như vậy và nhật ký đợt ghi lại. Muốn đổi cho họ thì hủy phiếu thu
+hoặc sửa tay từng dòng. Số "còn thiếu" ở mọi nơi (màn hình, tin Zalo, trang
+in, database) là tổng phần thiếu của từng người: người đóng dư không bù cho
+người chưa đóng.
+
 Mỗi người trong đợt có **số thứ tự 4 chữ số** (cấp khi vào danh sách, không
 đổi). Nội dung chuyển khoản của người đó là `mã đợt + số`, ví dụ `GH27 0042`.
 
@@ -178,6 +186,14 @@ Người ngoài cây chuyển công đức (không có mã): ghi tay bằng **Gh
 - **Tồn quỹ**: tồn đầu đợt = số dư đầu + (thu − chi) của mọi đợt trước (xếp
   theo năm rồi ngày tạo). Tồn cuối = tồn đầu + thu − chi. Năm sau mở đợt mới
   là tồn tự chuyển sang.
+- **Chốt đợt đóng băng tồn đầu** (Quỹ họ 20270102): lúc chốt, tồn đầu của đợt
+  được lưu lại (`quy_dot.ton_dau_chot`, nhật ký chốt ghi số này). Sau đó có ai
+  ghi thêm phiếu vào một đợt trước còn mở, hay Admin sửa số dư đầu, thì báo
+  cáo đã chốt **không đổi số**; tab Báo cáo, trang in và tin nhắn hiện thêm
+  một dòng ghi chú nêu số tính theo sổ hiện tại và phần chênh. Muốn báo cáo
+  lấy số mới thì Admin mở lại đợt rồi chốt lại. Nên chốt các đợt theo thứ tự
+  thời gian để tồn cuối đợt trước khớp tồn đầu đợt sau. Đợt đã chốt từ bản cũ
+  được điền số đang hiện khi chạy tệp `101_quy_ho.sql` mới.
 - Tab **Báo cáo**: tồn đầu, thu (tiền suất, công đức, số người công đức; tiền
   mặt / chuyển khoản), chi theo hạng mục, tồn cuối, tiền suất theo từng chi,
   các khoản chi, **bảng vàng công đức** (gộp theo người, cao xuống thấp; mỗi
@@ -225,7 +241,7 @@ Người ngoài cây chuyển công đức (không có mã): ghi tay bằng **Gh
 | Hàm thuần | `src/utils/quyHo.ts` (trạng thái, tiền, lọc, tin nhắn, trang in, báo cáo, bảng vàng), `src/utils/vietQr.ts` (chuỗi VietQR, danh sách ngân hàng, đọc mã từ nội dung), `src/utils/qrSvg.ts` (vẽ QR thành SVG), `src/utils/saoKe.ts` (đọc, ghép sao kê) |
 | Giao diện | `src/components/QuyHoModal.tsx` (màn chính, nút trong `src/App.tsx`), `src/components/quy/` (`ChiTieuTab`, `BaoCaoTab`, `CaiDatQuy`, `QrChuyenKhoan`, `BaoDongPanel`, `ChoXacNhanTab`, `SaoKeTab`, `ui`) |
 | Thư viện thêm | `qrcode-generator` (MIT, không phụ thuộc gói khác) để vẽ mã QR |
-| Test | `scripts/test-quy-ho.mjs` (trên PGlite: quyền, cách tính, chốt, thủ quỹ, phiếu chi, tồn quỹ, công bố, bảng vàng, sao kê, báo đóng, chạy lại tệp 101), `scripts/test-quy-ho-client.ts`, `scripts/test-vietqr-saoke.ts` |
+| Test | `scripts/test-quy-ra-soat-2026-12.mjs` (giữ nguyên dòng đã đóng khi hạ mức, đóng băng tồn đầu), `scripts/test-quy-ho.mjs` (trên PGlite: quyền, cách tính, chốt, thủ quỹ, phiếu chi, tồn quỹ, công bố, bảng vàng, sao kê, báo đóng, chạy lại tệp 101), `scripts/test-quy-ho-client.ts`, `scripts/test-vietqr-saoke.ts` |
 
 Tiền lưu số nguyên đồng (`bigint`), tối đa 1 tỷ một phiếu. Phiếu thu, phiếu
 chi có số thứ tự riêng (`so_phieu`) để đọc cho nhau ("phiếu số 12").

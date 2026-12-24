@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
+import { fetchAllRows } from './dbRead';
 import { putFile, removeFiles } from './suKien';
 import { compressImage } from '../utils/media';
 import {
@@ -54,7 +55,11 @@ export function useGraves(enabled: boolean): GravesState {
     setLoading(true);
     try {
       // select('*'): database cũ chưa có cột anh vẫn đọc được.
-      const { data, error } = await supabase.from('member_graves').select('*');
+      // Đọc theo trang: API Supabase cắt mỗi lần đọc ở 1.000 dòng.
+      const client = supabase;
+      const { data, error } = await fetchAllRows<Record<string, unknown>>((from, to) =>
+        client.from('member_graves').select('*', { count: 'exact' }).order('member_id').range(from, to),
+      );
       if (error) {
         // Bảng chưa có (database chưa chạy SQL mới): ẩn phần mộ phần.
         setAvailable(false);

@@ -421,11 +421,13 @@ function birthYearOf(m: Member): number | null {
  * order; same birth year keeps current order (stable sort). thu_tu is
  * renumbered 1..n contiguously. Returns the same array reference when nothing
  * changes, otherwise a new array with only the changed members replaced.
+ * `onlyFathers`: chỉ xếp lại con của những người bố này (các nhóm anh chị em
+ * mà lần ghi vừa đụng tới); bỏ trống = cả cây.
  */
-export function reassignThuTuByAge(members: Member[]): Member[] {
+export function reassignThuTuByAge(members: Member[], onlyFathers?: ReadonlySet<string>): Member[] {
   const byFather = new Map<string, Member[]>();
   for (const m of members) {
-    if ((m.vai_tro === 'xuat_dinh' || m.vai_tro === 'con_gai') && m.id_bo) {
+    if ((m.vai_tro === 'xuat_dinh' || m.vai_tro === 'con_gai') && m.id_bo && (!onlyFathers || onlyFathers.has(m.id_bo))) {
       const list = byFather.get(m.id_bo) ?? [];
       list.push(m);
       byFather.set(m.id_bo, list);
@@ -465,6 +467,53 @@ export function reassignThuTuByAge(members: Member[]): Member[] {
     return m;
   });
   return changed ? next : members;
+}
+
+/**
+ * Xếp lại thứ tự anh chị em sau một lần ghi, sao cho màn hình và máy chủ
+ * LUÔN giống nhau.
+ * - `before`: cây trước lần ghi (bản máy chủ đang giữ).
+ * - `raw`: cây sau khi áp các dòng vừa sửa / thêm / xóa, chưa xếp lại.
+ * - `touchedIds`: mã các dòng lần ghi này sửa, thêm hoặc xóa.
+ * - `canWrite`: người sửa có ghi được dòng này không (trưởng chi: trong chi).
+ * Chỉ xếp lại các nhóm anh chị em mà lần ghi đụng tới. Nhóm nào có người bị
+ * đổi thứ tự mà người sửa không ghi được thì giữ nguyên cả nhóm.
+ * Trả về `next` (cây để hiện) và `extras`: những người ĐANG CÓ, ngoài
+ * `touchedIds`, bị đổi thu_tu — phải gửi lên máy chủ cùng lần ghi.
+ */
+export function planSiblingOrder(
+  before: Member[],
+  raw: Member[],
+  touchedIds: ReadonlySet<string>,
+  canWrite: (id: string) => boolean,
+): { next: Member[]; extras: Member[] } {
+  const beforeById = new Map(before.map((m) => [m.id, m]));
+  const rawById = new Map(raw.map((m) => [m.id, m]));
+  const fathers = new Set<string>();
+  for (const id of touchedIds) {
+    const b = beforeById.get(id);
+    const r = rawById.get(id);
+    if (b?.id_bo) fathers.add(b.id_bo);
+    if (r?.id_bo) fathers.add(r.id_bo);
+  }
+  if (fathers.size === 0) return { next: raw, extras: [] };
+  const sorted = reassignThuTuByAge(raw, fathers);
+  if (sorted === raw) return { next: raw, extras: [] };
+  const blocked = new Set<string>();
+  for (const m of sorted) {
+    const r = rawById.get(m.id);
+    if (r && r.thu_tu !== m.thu_tu && !touchedIds.has(m.id) && !canWrite(m.id)) blocked.add(m.id_bo);
+  }
+  const next =
+    blocked.size === 0
+      ? sorted
+      : sorted.map((m) => (blocked.has(m.id_bo) ? (rawById.get(m.id) ?? m) : m));
+  const extras = next.filter((m) => {
+    if (touchedIds.has(m.id)) return false;
+    const b = beforeById.get(m.id);
+    return !!b && b.thu_tu !== m.thu_tu;
+  });
+  return { next, extras };
 }
 
 export interface FamilyRelations {
