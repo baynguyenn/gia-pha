@@ -83,7 +83,7 @@ import { branchMemberIds } from './utils/branchScope';
 import { searchPeople } from './utils/search';
 import { isCreateRequest } from './utils/confirmation';
 import { isMartyr } from './utils/dataRules.mjs';
-import { detectDataWarnings, hasOcrWarningText } from './utils/genealogyRules';
+import { detectDataWarnings, noteNeedsReview } from './utils/genealogyRules';
 import { motherConfirmNote } from './utils/motherProposal';
 import { daysLeftLabel, upcomingAnniversaries } from './utils/lunar';
 import { ngayCungSapToi } from './utils/ngayCung';
@@ -472,7 +472,7 @@ export function App() {
       if (filterStatus !== 'all' && m.trang_thai !== filterStatus) return false;
       if (filterAcademic === 'hoc_vi' && !m.hoc_vi.trim() && !m.hoc_ham.trim()) return false;
       if (filterAcademic === 'liet_sy' && !isMartyr(m)) return false;
-      if (filterNeedsCheck && !warningMemberIds.has(m.id) && !hasOcrWarningText(m.ghi_chu)) {
+      if (filterNeedsCheck && !warningMemberIds.has(m.id) && !noteNeedsReview(m)) {
         return false;
       }
       return true;
