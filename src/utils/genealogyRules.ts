@@ -3,7 +3,13 @@ import { gioAmHint, parseGioAm } from './lunar';
 import { hangMe, voTheoChong } from './nhieuVo';
 import { hangLoaiCon } from './loaiCon';
 
+// Chữ trong ghi chú báo thông tin lúc nhập chưa chắc (ảnh phả giấy mờ, chưa
+// chắc, cần kiểm tra). Dò theo cả từ: "mời" không tính là "mờ".
 const OCR_KEYWORDS = ['MỜ', 'CHƯA CHẮC', 'KIỂM TRA'];
+// Dấu hiệu đã xem lại xong: "đã [được] kiểm tra", "đã xác nhận", "đã xem lại"…
+const DA_XEM_LAI = [
+  'KIỂM TRA', 'XÁC NHẬN', 'XÁC MINH', 'XEM LẠI', 'ĐỐI CHIẾU', 'RÀ SOÁT', 'SOÁT', 'CHỐT', 'RÕ', 'CHẮC',
+];
 
 /**
  * Chuẩn viết hoa họ tên: thành viên cập nhật chỉ cần đánh tên thường,
@@ -24,10 +30,51 @@ export function isStandaloneDaughterInLaw(m: Member): boolean {
   return m.vai_tro === 'vo_dau' && !String(m.id_chong || '').trim() && Boolean(String(m.id_bo || '').trim());
 }
 
+/** Ghi chú viết hoa, chỉ còn chữ và số, mỗi từ cách nhau một dấu cách và có
+ *  dấu cách ở hai đầu, để dò theo cả từ bằng includes(' TỪ '). */
+function tuTrongGhiChu(ghiChu: string): string {
+  const words = String(ghiChu ?? '')
+    .normalize('NFC')
+    .toLocaleUpperCase('vi-VN')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+    .trim();
+  return ` ${words} `;
+}
+
+/**
+ * Ghi chú có chữ báo chưa chắc ("mờ", "chưa chắc", "kiểm tra"), kể cả khi đã
+ * ghi thêm "đã kiểm tra". Sách gia phả dùng hàm này để không in các ghi chú
+ * làm việc. Còn cần xem lại hay không: noteNeedsReview.
+ */
 export function hasOcrWarningText(ghiChu: string): boolean {
   if (!ghiChu) return false;
-  const upper = ghiChu.toLocaleUpperCase('vi-VN');
-  return OCR_KEYWORDS.some((kw) => upper.includes(kw));
+  const text = tuTrongGhiChu(ghiChu);
+  return OCR_KEYWORDS.some((kw) => text.includes(` ${kw} `));
+}
+
+/** Ghi chú đã ghi rõ là xem lại xong: "đã kiểm tra", "đã được xác nhận", "đã xem lại"… */
+export function ghiChuDaXemLai(ghiChu: string): boolean {
+  if (!ghiChu) return false;
+  const text = tuTrongGhiChu(ghiChu);
+  return DA_XEM_LAI.some((v) => text.includes(` ĐÃ ${v} `) || text.includes(` ĐÃ ĐƯỢC ${v} `));
+}
+
+/**
+ * Ghi chú của người này còn cần xem lại: có chữ báo chưa chắc, chưa ghi "đã
+ * kiểm tra / đã xác nhận / đã xem lại…", và người đó chưa có tích xanh xác
+ * nhận. Sửa thông tin sau khi xác nhận thì mất tích xanh, cảnh báo hiện lại.
+ */
+export function noteNeedsReview(m: Pick<Member, 'ghi_chu' | 'xac_nhan'>): boolean {
+  if (m.xac_nhan === 'da_xac_nhan') return false;
+  return hasOcrWarningText(m.ghi_chu) && !ghiChuDaXemLai(m.ghi_chu);
+}
+
+/** Ghi chú sau khi Admin bấm "Đã xem lại": thêm câu "Đã xem lại (nguồn)." vào cuối. */
+export function markNoteReviewed(ghiChu: string, nguon: string): string {
+  const base = String(ghiChu ?? '').trim().replace(/[\s.;,]+$/, '');
+  const src = String(nguon ?? '').trim().replace(/\s+/g, ' ').replace(/[\s.;,]+$/, '');
+  const mark = `Đã xem lại${src ? ` (${src})` : ''}.`;
+  return base ? `${base}. ${mark}` : mark;
 }
 
 /**
@@ -293,8 +340,9 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
       }
     }
 
-    // 2. Cảnh báo OCR
-    if (hasOcrWarningText(m.ghi_chu)) {
+    // 2. Ghi chú cần xem lại (hết khi ghi chú có "đã kiểm tra / đã xem lại…"
+    // hoặc người đó đã có tích xanh xác nhận).
+    if (noteNeedsReview(m)) {
       warnings.push({
         id: `ocr-${m.id}`,
         category: 'ocr_warning',

@@ -4,12 +4,20 @@
  *    câu riêng, nói rõ là ai và sai gì;
  *  - checkDataRules (dataRules.mjs): thông báo bằng lời thường, không lộ tên
  *    cột / tên bảng thô;
- *  - isMartyr: nhận cả "liệt sỹ" lẫn "liệt sĩ", ở ô Giải thưởng hoặc Ghi chú.
+ *  - isMartyr: nhận cả "liệt sỹ" lẫn "liệt sĩ", ở ô Giải thưởng hoặc Ghi chú;
+ *  - ghi chú cần xem lại ("mờ", "chưa chắc", "kiểm tra"): hết cảnh báo khi
+ *    ghi chú có "đã kiểm tra / đã xem lại…" hoặc người đó đã có tích xanh.
  *
  * Chạy: node scripts/run-tests.mjs canh-bao-du-lieu
  */
 import type { Member } from '../src/types/genealogy';
-import { detectDataWarnings } from '../src/utils/genealogyRules';
+import {
+  detectDataWarnings,
+  ghiChuDaXemLai,
+  hasOcrWarningText,
+  markNoteReviewed,
+  noteNeedsReview,
+} from '../src/utils/genealogyRules';
 import {
   DATA_RULES,
   checkDataRules,
@@ -173,6 +181,65 @@ check(
   'computeDataStats đếm liệt sỹ theo cùng cách',
   computeDataStats(MARTYR_CASES.map(([, partial], i) => member({ id: `M${i}`, ...partial }))).martyrs ===
     MARTYR_CASES.filter(([, , want]) => want).length,
+);
+
+console.log('4) Ghi chú cần xem lại: hết cảnh báo khi đã xem lại hoặc đã xác nhận');
+const NOTE_CASES: Array<[string, Partial<Member>, boolean]> = [
+  ['"Ảnh gốc mờ, cần kiểm tra"', { ghi_chu: 'Ảnh gốc mờ, cần kiểm tra' }, true],
+  ['"Tên chưa chắc"', { ghi_chu: 'Tên chưa chắc' }, true],
+  ['chữ hoa "KIỂM TRA năm sinh"', { ghi_chu: 'KIỂM TRA năm sinh' }, true],
+  ['chữ có dấu dạng tổ hợp (NFD)', { ghi_chu: 'Chữ mờ, chưa chắc'.normalize('NFD') }, true],
+  ['"mời" không phải "mờ"', { ghi_chu: 'Được mời làm chủ tế hằng năm' }, false],
+  ['ghi chú thường', { ghi_chu: 'Trưởng họ đời thứ ba' }, false],
+  ['ghi chú trống', { ghi_chu: '' }, false],
+  ['"Đã kiểm tra" một mình', { ghi_chu: 'Đã kiểm tra với cụ Ba' }, false],
+  ['"mờ" rồi "đã kiểm tra"', { ghi_chu: 'Ảnh gốc mờ. Đã kiểm tra với cụ Ba: tên đúng là TRÍ' }, false],
+  ['"chưa chắc" rồi "đã được xác nhận"', { ghi_chu: 'Năm sinh chưa chắc; đã được xác nhận 1920' }, false],
+  ['"đã xem lại" viết trước chữ "mờ"', { ghi_chu: 'Đã xem lại: chữ mờ trên phả giấy là TRÍ' }, false],
+  ['"ĐÃ XÁC MINH" chữ hoa', { ghi_chu: 'KIỂM TRA tên. ĐÃ XÁC MINH' }, false],
+  ['"cần các cụ xác nhận" chưa phải đã xác nhận', { ghi_chu: 'Tên mờ, cần các cụ xác nhận' }, true],
+  ['"chưa kiểm tra"', { ghi_chu: 'Chưa kiểm tra được năm mất' }, true],
+  ['có tích xanh xác nhận', { ghi_chu: 'Ảnh gốc mờ, cần kiểm tra', xac_nhan: 'da_xac_nhan' }, false],
+  ['Admin đã gỡ tích xanh', { ghi_chu: 'Ảnh gốc mờ, cần kiểm tra', xac_nhan: 'chua' }, true],
+  ['đang tranh chấp', { ghi_chu: 'Tên chưa chắc', xac_nhan: 'tranh_chap' }, true],
+];
+for (const [name, partial, want] of NOTE_CASES) {
+  check(
+    `${name} → ${want ? 'cần xem lại' : 'không cảnh báo'}`,
+    noteNeedsReview(member({ id: 'N', ...partial })) === want,
+  );
+}
+const noteMembers = NOTE_CASES.map(([, partial], i) => member({ id: `N${i}`, ...partial }));
+const noteWarnings = detectDataWarnings(noteMembers).filter((w) => w.category === 'ocr_warning');
+check(
+  'detectDataWarnings báo đúng những người còn cần xem lại',
+  noteWarnings.map((w) => w.memberId).join(',') ===
+    NOTE_CASES.map(([, , want], i) => (want ? `N${i}` : '')).filter(Boolean).join(','),
+  show(noteWarnings.map((w) => w.memberId)),
+);
+const marked = markNoteReviewed('Tên mờ, chưa chắc.', '  Căn cứ theo cách đặt tên con của cụ ');
+check(
+  'bấm "Đã xem lại": thêm câu vào cuối ghi chú, giữ nguyên ghi chú cũ',
+  marked === 'Tên mờ, chưa chắc. Đã xem lại (Căn cứ theo cách đặt tên con của cụ).',
+  marked,
+);
+check('sau khi bấm "Đã xem lại" thì hết cảnh báo', !noteNeedsReview(member({ id: 'N', ghi_chu: marked })));
+check(
+  'nguồn có chữ "kiểm tra" vẫn hết cảnh báo',
+  !noteNeedsReview(member({ id: 'N', ghi_chu: markNoteReviewed('Ảnh mờ', 'Cụ Ba kiểm tra phả giấy') })),
+);
+check('không ghi nguồn thì chỉ thêm "Đã xem lại."', markNoteReviewed('Ảnh mờ', '') === 'Ảnh mờ. Đã xem lại.');
+check(
+  'ghiChuDaXemLai: "đã rõ", "đã chốt", "đã đối chiếu" có tính; "đã mất", "xem lại" trơn không tính',
+  ghiChuDaXemLai('Nay đã rõ') &&
+    ghiChuDaXemLai('đã chốt với trưởng chi') &&
+    ghiChuDaXemLai('Đã đối chiếu phả giấy') &&
+    !ghiChuDaXemLai('Đã mất năm 1950') &&
+    !ghiChuDaXemLai('Cần xem lại'),
+);
+check(
+  'sách gia phả vẫn không in ghi chú làm việc, kể cả khi đã xem lại; "mời" thì in',
+  hasOcrWarningText(marked) && hasOcrWarningText('Ảnh gốc mờ') && !hasOcrWarningText('Được mời làm chủ tế'),
 );
 
 console.log(`\nKết quả: ${passed} đạt, ${failed} hỏng`);

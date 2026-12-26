@@ -465,7 +465,11 @@ nhập Admin giữa chừng thì trang đầu tự đóng.
 - Nội dung sách do `src/utils/sachGiaPha.ts` dựng (hàm thuần, có test): người
   huyết thống có mục riêng đánh số theo đời, trong đời theo thứ tự đi cây; vợ
   ghi trong mục của chồng; lịch giỗ, mộ phần, bảng vàng trỏ về số mục. Sách
-  không đọc số điện thoại, địa chỉ, tọa độ mộ, và bỏ ghi chú cảnh báo OCR.
+  không đọc số điện thoại, địa chỉ, tọa độ mộ, và bỏ ghi chú cảnh báo OCR
+  (có chữ "mờ", "chưa chắc", "kiểm tra", kể cả khi đã đánh dấu "Đã xem lại":
+  `hasOcrWarningText`). Cảnh báo "Ghi chú cần xem lại" trên cây và trong tab
+  Sửa & Nối thì dùng `noteNeedsReview`: hết khi ghi chú có "đã kiểm tra / đã
+  xem lại…" hoặc người đó đã có tích xanh xác nhận.
 
 ## 10. Phiên bản database
 
