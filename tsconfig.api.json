@@ -1,0 +1,9 @@
+// Kiểm kiểu các hàm máy chủ trong api/ (tsconfig.json chỉ gồm src/).
+// Vercel tự biên dịch api/; tệp này chỉ dùng cho npm run build và CI.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["api"]
+}

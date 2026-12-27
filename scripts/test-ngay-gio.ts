@@ -102,6 +102,9 @@ const ACCEPT: Array<[string, number, number]> = [
   ['Rằm tháng Bảy', 15, 7],
   ['ram thang 7', 15, 7],
   ['Rằm tháng Giêng', 15, 1],
+  // Cách app viết gọn ngày âm (ngayAmNgan): chép lại vào ô vẫn đọc được.
+  ['Rằm/7', 15, 7],
+  ['rằm 7', 15, 7],
   ['mùng 5 tháng Giêng', 5, 1],
   ['Mùng 10 tháng 3 âm lịch', 10, 3],
   ['mồng 3/2', 3, 2],

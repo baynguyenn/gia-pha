@@ -18,6 +18,11 @@ interface Props {
   role: UserRole;
   /** Chỉ xem (tài khoản dùng chung): không hiện nút tải / đổi ảnh đại diện. */
   readOnly?: boolean;
+  /**
+   * Được thêm, sửa, xóa ký ức & lời kể của người này: Admin mọi người,
+   * trưởng chi người trong chi (database kiểm lại). Không truyền thì chỉ Admin.
+   */
+  canEditStories?: boolean;
   /** Toàn bộ media của người này (avatar + photo). */
   media: MemberMedia[];
   stories: MemberStory[];
@@ -42,7 +47,8 @@ interface Props {
 
 /**
  * Bản Nâng cấp trong bảng chi tiết: ảnh đại diện, kho ảnh tư liệu,
- * ký ức & lời kể kèm ghi âm. Thành viên tải/đổi ảnh đại diện trực tiếp; kho ảnh/ký ức Admin mới tải/sửa/xóa.
+ * ký ức & lời kể kèm ghi âm. Thành viên tải/đổi ảnh đại diện trực tiếp; kho ảnh Admin mới tải/sửa/xóa;
+ * ký ức & lời kể: Admin, và trưởng chi với người trong chi.
  * Bảng chưa tồn tại trên Supabase (chưa chạy migration) thì mục tương ứng
  * ẩn đi; Admin thấy một dòng nhắc kích hoạt.
  */
@@ -68,7 +74,9 @@ export function MemberMediaSections(props: Props) {
       {mediaAvailable && (
         <PhotoSection {...props} isAdmin={isAdmin} canEditAvatar={role !== 'guest' && !props.readOnly} avatar={avatar} photos={photos} />
       )}
-      {storiesAvailable && <StorySection {...props} isAdmin={isAdmin} stories={stories} />}
+      {storiesAvailable && (
+        <StorySection {...props} isAdmin={(props.canEditStories ?? isAdmin) && !props.readOnly} stories={stories} />
+      )}
     </>
   );
 }
@@ -473,15 +481,25 @@ function StoryForm({
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
   const audioInputRef = useRef<HTMLInputElement | null>(null);
-  const previewUrl = audioBlob ? URL.createObjectURL(audioBlob) : '';
+  // Một đường dẫn nghe thử cho mỗi bản ghi (tạo trong effect, thu hồi khi đổi
+  // bản ghi hay đóng hộp). Trước đây tạo lại mỗi lần vẽ nên gõ chữ là bản
+  // nghe thử chạy lại từ đầu và rò bộ nhớ.
+  const [previewUrl, setPreviewUrl] = useState('');
+  useEffect(() => {
+    if (!audioBlob) {
+      setPreviewUrl('');
+      return;
+    }
+    const url = URL.createObjectURL(audioBlob);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [audioBlob]);
 
   useEffect(
     () => () => {
       if (timerRef.current) window.clearInterval(timerRef.current);
       recorderRef.current?.stream.getTracks().forEach((t) => t.stop());
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
 

@@ -11,7 +11,9 @@ import {
 } from '../src/utils/vietQr';
 import { qrSvg, qrSvgMarkup } from '../src/utils/qrSvg';
 import {
+  cungDongSaoKe,
   docSaoKe,
+  docSaoKeChiTiet,
   ghepSaoKe,
   tachTheoConThieu,
   type DongCanThu,
@@ -158,6 +160,47 @@ const g10 = ghepSaoKe([dk], ctx([{ ...tay, hinh_thuc: 'tien_mat' }]))[0];
 ok(g10.chonSan, 'phiếu tiền mặt không bị nghi trùng');
 const g11 = ghepSaoKe(docSaoKe('GH27 0042 300,000'), ctx())[0];
 ok(!g11.chonSan && g11.canhBao.includes('Không đọc được ngày'), 'thiếu ngày → không chọn sẵn');
+
+// --- Số giao dịch, số tài khoản, đơn vị tiền, ghi nợ (rà soát 12/2026) ---
+const soGd = docSaoKe('5153\t20/12/2026\tNGUYEN VAN A GH27 0042\t300,000\t12,200,000')[0];
+ok(soGd.soTien === 300000 && soGd.chacSoTien, 'số giao dịch đứng trước cột tiền không bị lấy làm tiền');
+ok(JSON.stringify(soGd.cacSoTien) === '[5153,300000,12200000]', 'vẫn liệt kê đủ các số để chọn lại');
+ok(docSaoKe('20/12/2026\t123156789\tGH27 0042\t300,000\t12,200,000')[0].soTien === 300000, 'số tài khoản đối ứng không bị lấy làm tiền');
+ok(docSaoKe('20/12/2026\tGH27 0042\t300000 VND\t12,200,000')[0].soTien === 300000, 'ô "300000 VND" đọc được, không lấy số dư');
+ok(docSaoKe('20/12/2026 GH27 0042 300000đ')[0].soTien === 300000, '"300000đ" trong dòng cách nhau bằng dấu cách');
+ok(docSaoKe('20/12/2026\tGH27 0042\t300000.00')[0].soTien === 300000, 'ô "300000.00"');
+ok(docSaoKe('20/12/2026\tPhi quan ly\t(200,000)\t12,000,000')[0].soTien === 12000000, 'ghi nợ trong ngoặc không lấy');
+ok(docSaoKe('20/12/2026\tPhi quan ly\t200,000-\t12,000,000')[0].soTien === 12000000, 'ghi nợ dấu trừ đứng sau không lấy');
+ok(docSaoKe('20/12/2026\tPhi quan ly\t- 200,000\t12,000,000')[0].soTien === 12000000, 'ghi nợ "- 200,000" trong ô không lấy');
+ok(docSaoKe('20/12/2026 GH27 0042 - 300,000 VND')[0].soTien === 300000, 'gạch nối trong câu chữ không bị coi là ghi nợ');
+const ct1 = docSaoKeChiTiet('20/12/2026\tGH27 0042\tba tram nghin\nNgày\tNội dung\n20/12/2026\tGH27 0043\t300,000');
+ok(ct1.dong.length === 1 && ct1.boQua === 1, 'đếm dòng có ngày mà không đọc được số tiền; dòng tiêu đề không tính');
+const tran3 = docSaoKe('5153,20/12/2026,GH27 0043,200000,9000000')[0];
+ok(tran3.soTien === 5153 && !tran3.chacSoTien, 'ba số trần: chưa chắc số nào là tiền');
+const gTran = ghepSaoKe([tran3], ctx())[0];
+ok(gTran.dong.soTien === 200000 && gTran.dinh === 200000 && gTran.chonSan, 'số trần khớp số còn thiếu (200.000) thì lấy số đó');
+ok(gTran.dong.khoa === tran3.khoa, 'đổi số tiền gợi ý không đổi khóa dòng');
+const tran3b = docSaoKe('5153,20/12/2026,GH27 0042,450000,9000000')[0];
+const gTranB = ghepSaoKe([tran3b], ctx())[0];
+ok(!gTranB.chonSan && gTranB.canhBao.some((c) => c.startsWith('Dòng có nhiều số')), 'số trần không khớp: không chọn sẵn, có cảnh báo');
+ok(cungDongSaoKe('2027-03-15|5153|ABC', '2027-03-15|300000|ABC'), 'cùng dòng, khác số tiền đã chọn');
+ok(!cungDongSaoKe('2027-03-15|300000|ABC', '2027-03-16|300000|ABC') && !cungDongSaoKe('x', 'y') && cungDongSaoKe('x', 'x'), 'khác ngày / khóa lạ');
+const gCu = ghepSaoKe([soGd], { maCk: 'GH27', dong, phieu: [{ ...phieuKe, ngay_thu: '2026-12-20', sao_ke_key: soGd.khoa.replace('|300000|', '|5153|') }] })[0];
+ok(gCu.daGhi && !gCu.chonSan, 'dòng đã ghi bằng bản app cũ (khóa mang số tiền khác) vẫn nhận là đã ghi');
+// Cùng giao dịch chép từ trang web rồi từ Excel: chữ khác nhau, khóa khác nhau
+const keWeb: PhieuDaCo = { so_phieu: 11, member_id: 'm1', so_tien: 300000, hinh_thuc: 'chuyen_khoan', ngay_thu: '2027-03-15', huy: false, sao_ke_key: '2027-03-15|300000|BANWEB' };
+const g12 = ghepSaoKe([dk], ctx([keWeb]))[0];
+ok(!g12.daGhi && !g12.chonSan && g12.canhBao.some((c) => c.startsWith('Có thể đã ghi từ một bản sao kê khác: phiếu #11')), 'nghi trùng với phiếu từ bản sao kê khác');
+const g13 = ghepSaoKe([dk], ctx([{ ...keWeb, ngay_thu: '2027-03-10' }]))[0];
+ok(g13.chonSan, 'phiếu sao kê ngày khác không bị nghi trùng');
+// Một khoản 300.000 đ ghi tay thành 200.000 suất + 100.000 công đức
+const tay2: PhieuDaCo[] = [
+  { so_phieu: 21, member_id: 'm2', so_tien: 200000, hinh_thuc: 'chuyen_khoan', ngay_thu: '2027-03-15', huy: false, sao_ke_key: '' },
+  { so_phieu: 22, member_id: 'm2', so_tien: 100000, hinh_thuc: 'chuyen_khoan', ngay_thu: '2027-03-15', huy: false, sao_ke_key: '' },
+];
+const dong2 = dong.map((d) => (d.member_id === 'm2' ? { ...d, da_dong: 300000 } : d));
+const g14 = ghepSaoKe(docSaoKe(L('GH27 0043', '300,000')), { maCk: 'GH27', dong: dong2, phieu: tay2 })[0];
+ok(!g14.chonSan && g14.canhBao.some((c) => c === 'Có thể đã ghi tay: phiếu #21, 300.000 đ ngày 15/03/2027'), 'nghi trùng khi các phiếu ghi tay cùng ngày cộng lại đúng số tiền');
 
 ok(JSON.stringify(tachTheoConThieu(500000, 200000, false)) === '{"dinh":200000,"congDuc":300000}', 'tachTheoConThieu');
 ok(JSON.stringify(tachTheoConThieu(100000, 200000, false)) === '{"dinh":100000,"congDuc":0}', 'tachTheoConThieu thiếu');

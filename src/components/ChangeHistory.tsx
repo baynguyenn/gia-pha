@@ -40,6 +40,7 @@ export function formatChangeTime(iso: string): string {
 const EXTRA_FIELD_LABELS: Record<string, string> = {
   avatar_url: 'Ảnh đại diện',
   mo_noi_an_tang: 'Mộ phần: nơi an táng',
+  mo_anh: 'Mộ phần: ảnh',
   mo_vi_tri: 'Mộ phần: vị trí',
   mo_ghi_chu: 'Mộ phần: ghi chú',
 };

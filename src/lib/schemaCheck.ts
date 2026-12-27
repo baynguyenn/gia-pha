@@ -1,7 +1,7 @@
 /**
  * So phiên bản database với phiên bản code cần (src/schemaVersion.ts), để
  * báo Admin khi đưa code mới lên mà chưa chạy SQL mới trên Supabase, hoặc
- * chạy lại schema.sql mà quên chạy tiếp 101_quy_ho.sql.
+ * chưa chạy 101_quy_ho.sql (tệp Quỹ họ).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { QUY_SCHEMA_VERSION, SCHEMA_VERSION } from '../schemaVersion';

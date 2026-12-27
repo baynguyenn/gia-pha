@@ -1,4 +1,7 @@
 import { supabase } from '../lib/supabase';
+import { MEDIA_BUCKET, storagePathFromUrl } from './mediaPath';
+
+export { MEDIA_BUCKET, storagePathFromUrl };
 
 /**
  * Bản Nâng cấp: nén ảnh phía trình duyệt + tải file lên Supabase Storage
@@ -6,7 +9,6 @@ import { supabase } from '../lib/supabase';
  * Việt khi chưa nối Supabase / bucket chưa tồn tại — nơi gọi phải bắt lỗi và
  * suy giảm nhẹ nhàng (ẩn tính năng), không làm crash app.
  */
-export const MEDIA_BUCKET = 'gia-pha-media';
 
 /**
  * Thu nhỏ ảnh xuống tối đa `maxSize` px (cạnh dài nhất) và nén JPEG.
@@ -74,7 +76,7 @@ function extForBlob(blob: Blob, fallback: string): string {
  * Tải 1 file (ảnh đã nén / audio) lên bucket riêng tư, trả về đường dẫn file.
  * Ảnh đại diện: `avatars/<memberId>/avatar-<timestamp>-<ngẫu nhiên>.<ext>`
  * — policy Storage chỉ cho Thành viên tải vào thư mục `avatars/`
- * ((storage.foldername(name))[1] = 'avatars'), nên avatar bắt buộc nằm
+ * (avatars/<mã người có trên cây>/<tên file>), nên avatar bắt buộc nằm
  * dưới tiền tố này. Ảnh tư liệu/audio (chỉ Admin tải):
  * `<memberId>/<kind>-<timestamp>-<ngẫu nhiên>.<ext>`.
  * Tên file kèm thời gian + ngẫu nhiên để không ghi đè file cũ.
@@ -110,7 +112,7 @@ export function uploadErrorMessage(raw: string): string {
     return 'Kho ảnh chưa được tạo trên máy chủ. Hãy báo Admin (trưởng họ). Admin: chạy lại tệp supabase/schema.sql trong Supabase.';
   }
   if (/row-level security|unauthorized|not authorized|permission|403/i.test(msg)) {
-    return 'Bạn không có quyền tải tệp này lên.';
+    return 'Bạn không có quyền tải tệp này lên, hoặc hôm nay tài khoản đã tải đủ hạn mức (600 tệp hoặc 300 MB trong 24 giờ). Nếu đã tải nhiều, hãy thử lại vào ngày mai hoặc nhờ Admin tải giúp.';
   }
   if (/exceeded|too large|payload|413/i.test(msg)) {
     return 'Tệp quá lớn (tối đa 25 MB). Hãy chọn tệp nhỏ hơn.';
@@ -122,18 +124,6 @@ export function uploadErrorMessage(raw: string): string {
     return 'Không kết nối được máy chủ nên chưa tải được tệp. Hãy kiểm tra mạng rồi thử lại.';
   }
   return 'Chưa tải được tệp lên máy chủ. Hãy thử lại sau ít phút.';
-}
-
-/** Lấy đường dẫn trong bucket từ URL công khai/link ký/đường dẫn thuần. */
-export function storagePathFromUrl(url: string): string | null {
-  if (!url) return null;
-  if (!url.startsWith('http')) return url;
-  for (const kind of ['public', 'sign', 'authenticated']) {
-    const marker = `/storage/v1/object/${kind}/${MEDIA_BUCKET}/`;
-    const idx = url.indexOf(marker);
-    if (idx !== -1) return decodeURIComponent(url.slice(idx + marker.length).split('?')[0]);
-  }
-  return null;
 }
 
 /** Link ký hạn 6 giờ cho 1 file trong bucket riêng tư. */

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FileText, RotateCcw, Save } from 'lucide-react';
 import type { DongGhiSaoKe } from '../../lib/quyHo';
-import { docSaoKe, ghepSaoKe, tachTheoConThieu, type GoiYSaoKe } from '../../utils/saoKe';
+import { docSaoKe, docSaoKeChiTiet, ghepSaoKe, tachTheoConThieu, type GoiYSaoKe } from '../../utils/saoKe';
 import { foldVietnamese } from '../../utils/search';
 import {
   conThieu,
@@ -142,7 +142,14 @@ export function SaoKeTab({
       setThongBao('Không đọc được dòng nào có số tiền. Kiểm tra lại đã dán đúng các dòng sao kê chưa.');
       return;
     }
-    setThongBao('');
+    // Dòng có ngày mà không đọc được số tiền (ô tiền viết kiểu lạ): báo để thủ
+    // quỹ đối chiếu, không lặng lẽ bỏ.
+    const boQua = docSaoKeChiTiet(text).boQua;
+    setThongBao(
+      boQua > 0
+        ? `Có ${boQua} dòng có ngày nhưng không đọc được số tiền nên không hiện ở dưới. Đối chiếu lại với sao kê, ghi tay các dòng đó nếu là tiền vào.`
+        : '',
+    );
     setDoiNguoi(new Set());
     setHang(h);
     setDaDoc(true);

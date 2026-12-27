@@ -20,6 +20,8 @@ import { FinalExportSection, type FinalExportReason } from './FinalExportSection
 import { buildMemberDiff, SelectedWritePlan } from '../utils/diffCompare';
 import { PasswordInput } from './PasswordInput';
 import { serializeMemberChangesCsv } from '../utils/changeLog';
+import { chuanLoaiCon } from '../utils/loaiCon';
+import { chuanLoaiVo } from '../utils/nhieuVo';
 import {
   ExportRecord,
   MemberChangesResult,
@@ -28,10 +30,18 @@ import {
 import {
   parseBackupJson,
   parseCSVToMembers,
+  checkCsvEncoding,
   serializeBackupJson,
   serializeMembersCsv,
   triggerFileDownload,
 } from '../utils/csv';
+
+// Khung ba hộp trong tệp này: cao tối đa bằng màn hình (max-h-full tính theo lớp
+// nền đã trừ lề), tiêu đề đứng yên, phần thân cuộn. Thiếu giới hạn này thì trên
+// điện thoại hộp dài hơn màn hình, nút Đóng và phần cuối bị khuất, không cuộn được.
+const DIALOG_FRAME =
+  'bg-[#fdfaf3] w-full max-h-full flex flex-col rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden outline-none';
+const DIALOG_BODY = 'flex-1 min-h-0 overflow-y-auto overscroll-contain';
 
 interface LoginModalProps {
   open: boolean;
@@ -270,8 +280,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]">
-      <div {...dialogProps} className="bg-[#fdfaf3] w-full max-w-md rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden outline-none">
-        <div className="px-5 py-4 bg-gradient-to-r from-red-900 to-stone-900 text-white flex items-center justify-between">
+      <div {...dialogProps} className={`${DIALOG_FRAME} max-w-md`}>
+        <div className="shrink-0 px-5 py-4 bg-gradient-to-r from-red-900 to-stone-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
             <KeyRound className="w-5 h-5 text-amber-300" />
             <h2 id={titleId} className="font-bold text-base">
@@ -288,7 +298,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           </button>
         </div>
 
-        <div className="p-5 space-y-4 text-sm">
+        <div className={`${DIALOG_BODY} p-5 space-y-4 text-sm`}>
           {loggedIn && (
             <div className="p-3 rounded-xl bg-white border border-stone-200 space-y-1.5">
               <div className="text-stone-500 text-xs">Bạn đang đăng nhập với quyền</div>
@@ -563,12 +573,19 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
     setStatusMsg('');
     try {
       const text = await file.text();
-      // File cũ chưa có cột id_me / ten_khac: giữ nguyên giá trị hiện tại theo
-      // ID, tránh nhập file cũ làm mất thông tin mẹ hoặc tên khác đã ghi.
+      if (format === 'csv') {
+        const encodingError = checkCsvEncoding(text);
+        if (encodingError) throw new Error(encodingError);
+      }
+      // File cũ chưa có cột id_me / ten_khac / loai_con / loai_vo: giữ nguyên
+      // giá trị hiện tại theo ID, tránh nhập file cũ làm mất thông tin mẹ, tên
+      // khác, con nuôi / thừa tự, vợ kế / vợ lẽ đã ghi.
       const preserveMothers = (
         imported: Member[],
         keepCurrentMothers = true,
         keepCurrentAltNames = true,
+        keepCurrentLoaiCon = true,
+        keepCurrentLoaiVo = true,
       ): Member[] => {
         const currentById = new Map(members.map((m) => [m.id, m]));
         return imported.map((m) => {
@@ -578,6 +595,9 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
             // File có cột id_me thì tôn trọng file; file cũ mới giữ mẹ hiện tại.
             id_me: keepCurrentMothers ? (cur?.id_me ?? m.id_me ?? '') : (m.id_me ?? ''),
             ten_khac: keepCurrentAltNames ? (cur?.ten_khac ?? m.ten_khac ?? '') : (m.ten_khac ?? ''),
+            loai_con: keepCurrentLoaiCon ? (cur?.loai_con ?? m.loai_con ?? '') : chuanLoaiCon(m.loai_con),
+            id_bo_de: keepCurrentLoaiCon ? (cur?.id_bo_de ?? m.id_bo_de ?? '') : (m.id_bo_de ?? ''),
+            loai_vo: keepCurrentLoaiVo ? (cur?.loai_vo ?? m.loai_vo ?? '') : chuanLoaiVo(m.loai_vo),
             // Mục 4: file CSV/JSON cũ không mang trạng thái xác nhận cả họ
             // — giữ nguyên trạng thái hiện tại, nhập file không xóa xác nhận.
             xac_nhan: cur?.xac_nhan ?? m.xac_nhan ?? 'chua',
@@ -591,27 +611,39 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
       // Dòng lỗi trong tệp bị bỏ qua: báo rõ ở màn So sánh, không lặng lẽ bỏ.
       let skippedNotice: string | undefined;
       if (format === 'csv') {
-        const { members: parsedRaw, errors, hasIdMeColumn, hasTenKhacColumn } = parseCSVToMembers(text);
+        const { members: parsedRaw, errors, hasIdMeColumn, hasTenKhacColumn, hasLoaiConColumn, hasLoaiVoColumn } =
+          parseCSVToMembers(text);
         if (parsedRaw.length === 0) {
           throw new Error(errors[0] || 'Tệp CSV không có dòng dữ liệu nào đọc được.');
+        }
+        // Thay toàn bộ: người ở dòng lỗi sẽ bị tính là XÓA, nên phải sửa hết
+        // lỗi trong tệp trước khi nhập.
+        if (errors.length > 0 && replaceAllMode) {
+          throw new Error(
+            `Tệp có ${errors.length} dòng lỗi. Chế độ "thay toàn bộ" sẽ coi người ở dòng lỗi là bị xóa, hãy sửa tệp rồi nhập lại. ${errors.slice(0, 5).join(' ')}${errors.length > 5 ? ' …' : ''}`,
+          );
         }
         if (errors.length > 0) {
           skippedNotice = `Đã bỏ qua ${errors.length} dòng lỗi trong tệp: ${errors.slice(0, 5).join(' ')}${errors.length > 5 ? ' …' : ''}`;
         }
-        parsed = preserveMothers(parsedRaw, !hasIdMeColumn, !hasTenKhacColumn);
+        parsed = preserveMothers(parsedRaw, !hasIdMeColumn, !hasTenKhacColumn, !hasLoaiConColumn, !hasLoaiVoColumn);
         const keptNotes = [
           hasIdMeColumn ? '' : 'thông tin mẹ',
           hasTenKhacColumn ? '' : 'tên khác',
+          hasLoaiConColumn ? '' : 'con nuôi, thừa tự',
+          hasLoaiVoColumn ? '' : 'vợ kế, vợ lẽ',
         ].filter(Boolean);
         label = `Nhập tệp CSV "${file.name}" (${parsed.length} người)${
-          keptNotes.length ? `, tệp cũ thiếu cột nên giữ nguyên ${keptNotes.join(' và ')}` : ''
+          keptNotes.length ? `, tệp cũ thiếu cột nên giữ nguyên ${keptNotes.join(', ')}` : ''
         }`;
       } else {
         const { members: parsedRaw } = parseBackupJson(text);
         const hasIdMe = parsedRaw.some((m) => Object.prototype.hasOwnProperty.call(m, 'id_me'));
         const hasTenKhac = parsedRaw.some((m) => Object.prototype.hasOwnProperty.call(m, 'ten_khac'));
+        const hasLoaiCon = parsedRaw.some((m) => Object.prototype.hasOwnProperty.call(m, 'loai_con'));
+        const hasLoaiVo = parsedRaw.some((m) => Object.prototype.hasOwnProperty.call(m, 'loai_vo'));
         // Luôn giữ trạng thái xác nhận hiện tại (file sao lưu cũ chưa có).
-        parsed = preserveMothers(parsedRaw, !hasIdMe, !hasTenKhac);
+        parsed = preserveMothers(parsedRaw, !hasIdMe, !hasTenKhac, !hasLoaiCon, !hasLoaiVo);
         label = `Khôi phục từ tệp JSON "${file.name}" (${parsed.length} người)`;
       }
 
@@ -686,8 +718,8 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]">
-      <div {...dialogProps} className="bg-[#fdfaf3] w-full max-w-lg rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden outline-none">
-        <div className="px-5 py-4 bg-gradient-to-r from-stone-900 to-red-900 text-white flex items-center justify-between">
+      <div {...dialogProps} className={`${DIALOG_FRAME} max-w-lg`}>
+        <div className="shrink-0 px-5 py-4 bg-gradient-to-r from-stone-900 to-red-900 text-white flex items-center justify-between">
           <div>
             <h2 id={titleId} className="font-bold text-base">Sao lưu và nhập dữ liệu (chỉ Admin)</h2>
             <p className="text-xs text-amber-200/85">
@@ -704,7 +736,7 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
           </button>
         </div>
 
-        <div className="p-5 space-y-4 text-xs">
+        <div className={`${DIALOG_BODY} p-5 space-y-4 text-xs`}>
           {isSupabaseConfigured && supabaseNeedsSeed && (
             <div className="p-3.5 rounded-xl bg-amber-100 border border-amber-400 text-amber-950 space-y-2">
               <div className="font-bold">Gia phả trên máy chủ đang trống.</div>
@@ -847,13 +879,20 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
               </button>
             </div>
           </div>
+        </div>
 
-          {statusMsg && (
-            <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 font-semibold text-stone-800">
+        {/* Kết quả vừa bấm (đã xuất, chưa nhập được…): nằm ngoài vùng cuộn để
+            lúc nào cũng thấy, không phải kéo xuống cuối hộp mới biết. */}
+        {statusMsg && (
+          <div className="shrink-0 px-5 py-3 border-t border-amber-900/15 text-xs">
+            <div
+              role="status"
+              className="max-h-32 overflow-y-auto p-3 rounded-xl bg-amber-50 border border-amber-300 font-semibold text-stone-800"
+            >
               {statusMsg}
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {compareState && (
@@ -899,8 +938,8 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]">
-      <div {...dialogProps} className="bg-[#fdfaf3] w-full max-w-md rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden outline-none">
-        <div className="px-5 py-4 bg-gradient-to-r from-red-900 to-amber-900 text-white flex items-center justify-between">
+      <div {...dialogProps} className={`${DIALOG_FRAME} max-w-md`}>
+        <div className="shrink-0 px-5 py-4 bg-gradient-to-r from-red-900 to-amber-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Smartphone className="w-5 h-5 text-amber-300" />
             <h2 id={titleId} className="font-bold text-base">Cài app gia phả ra màn hình chính</h2>
@@ -915,7 +954,7 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
           </button>
         </div>
 
-        <div className="p-5 space-y-3.5 text-xs text-stone-700">
+        <div className={`${DIALOG_BODY} p-5 space-y-3.5 text-xs text-stone-700`}>
           {canNativeInstall && (
             <button
               type="button"

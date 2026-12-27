@@ -47,7 +47,10 @@ VITE_SUPABASE_ANON_KEY=...
 
 - **Allow new users to sign up**: **BẬT**. Người lạ đăng nhập được nhưng chỉ
   thấy màn hình chờ duyệt, không xem được dữ liệu.
-- **Email**: bật. "Confirm email" để mặc định.
+- **Email**: bật. "Confirm email" để mặc định (**BẬT**), đừng tắt: database
+  chỉ cho duyệt tài khoản đã xác nhận email (nhập mã gửi về hộp thư, hoặc
+  đăng nhập Google). Tắt mục này thì ai cũng đăng ký trước được bằng email
+  của người khác kèm mật khẩu của mình, và lớp chặn đó mất tác dụng.
 - **Google**: bật sau khi làm xong mục 5.
 
 **Authentication → URL Configuration**:
@@ -131,4 +134,4 @@ Mỗi khi `supabase/schema.sql` hoặc `supabase/migrations/101_quy_ho.sql` có
 thay đổi, dán lại toàn bộ tệp đó vào SQL Editor và bấm Run (đổi `schema.sql`
 thì chạy lại cả 101 sau nó). Làm việc này **trước** khi đưa code mới lên
 Vercel. Hai tệp chạy lại bao nhiêu lần cũng được và không xóa dữ liệu, kể cả
-sổ quỹ. Nên xuất một bản sao lưu trước (**Sao lưu** trong app) cho yên tâm.
+sổ quỹ. Nên xuất một bản sao lưu trước (**Quản trị → Sao lưu và nhập dữ liệu** trong app) cho yên tâm.

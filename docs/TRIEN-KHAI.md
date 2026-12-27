@@ -67,6 +67,9 @@ làm các bước dưới đây và **dừng** khi có điều không ổn:
 2. So với bản đang chạy (đọc `https://nguyenvandaitoc.com/phien-ban.json`, tệp
    script ghi vào mỗi lần triển khai): in các commit sẽ lên; chặn nếu bản mới
    không chứa bản đang chạy (sẽ mất tính năng), trừ khi thêm `--cho-phep-lui`.
+   Cũng chặn khi không biết trang đang chạy bản nào (thiếu `phien-ban.json`,
+   hoặc commit đang chạy chưa có trên GitHub vì triển khai từ máy khác): xem
+   bản đang chạy ở Vercel → Deployments rồi mới thêm `--cho-phep-lui`.
 3. Database phải đã chạy SQL mới: gọi `schema_version()` và
    `quy_schema_version()` trên Supabase, so với `src/schemaVersion.ts`. Chưa
    chạy thì script báo chạy tệp nào. Script chỉ dùng khóa công khai (anon)
@@ -98,6 +101,8 @@ nhưng SQL chưa chạy: chạy ngay theo lời nhắc trên dải đỏ.
    cd ../gia-pha-deploy
    npx vercel link --yes --project gia-pha --scope baynguyenn
    rm -f .env.local && git checkout .gitignore   # vercel link tự tạo/sửa hai tệp này
+   # Ghi commit đang đưa lên, để lần sau npm run trien-khai biết trang chạy bản nào
+   printf '{"commit":"%s","ref":"thu-cong","luc":"%s"}\n' "$(git rev-parse HEAD)" "$(date -u +%FT%TZ)" > public/phien-ban.json
    npx vercel deploy --prod --scope baynguyenn
    cd -
    git worktree remove ../gia-pha-deploy
@@ -106,6 +111,63 @@ nhưng SQL chưa chạy: chạy ngay theo lời nhắc trên dải đỏ.
    Repo nằm trong OneDrive nên lệnh xóa worktree đôi khi báo
    `Permission denied`: chờ vài giây rồi chạy lại, sau đó `git worktree prune`.
 5. Mở https://nguyenvandaitoc.com, thử nhanh vài mục ở phần H.
+
+### A2b. Bảng kiểm chạy SQL mới lên Supabase thật
+
+Dùng mỗi khi bản mới có sửa `supabase/schema.sql` hoặc
+`supabase/migrations/101_quy_ho.sql` (số trong `src/schemaVersion.ts` đổi).
+Mất khoảng 15 phút. Nên làm buổi tối, lúc ít người dùng. In ra hoặc chép vào
+ghi chú để đánh dấu từng bước.
+
+**Trước khi chạy**
+
+- [ ] 1. Ghi lại số phiên bản cần lên: mở `src/schemaVersion.ts` của đúng
+  commit định đưa lên (trên GitHub), chép hai số `SCHEMA_VERSION` (ví dụ
+  `20261231`) và `QUY_SCHEMA_VERSION`.
+- [ ] 2. Xem database đang ở bản nào: Supabase → **SQL Editor** → New query,
+  chạy `select public.schema_version(), public.quy_schema_version();`. Đã
+  bằng hai số ở bước 1 thì không cần chạy SQL, sang thẳng bước 10.
+- [ ] 3. Sao lưu lớp một: GitHub → **Actions** → **Sao lưu database hằng tuần** →
+  **Run workflow**, chờ dấu xanh (xem G1). Không chạy được thì ít nhất xem
+  **Quản trị → Tình trạng hệ thống**: lần sao lưu database gần nhất phải
+  trong vòng 7 ngày và báo thành công.
+- [ ] 4. Sao lưu lớp hai: Admin vào **Quản trị → Sao lưu và nhập dữ liệu**,
+  xuất tệp JSON (đầy đủ) và tệp CSV, cất vào ổ cá nhân, tên tệp có ngày.
+- [ ] 5. Nhắn nhóm họ (nếu có người hay sửa): "Tối nay khoảng 15 phút nâng
+  cấp gia phả, mọi người tạm chưa sửa".
+
+**Chạy**
+
+- [ ] 6. SQL Editor → New query → dán **toàn bộ** tệp `supabase/schema.sql`
+  của đúng commit đó (trên GitHub mở tệp, bấm **Raw**, chọn hết, chép) →
+  **Run**. Chờ báo thành công (thường "Success. No rows returned"). Tệp viết
+  để chạy lại nhiều lần, không xóa dữ liệu.
+- [ ] 7. **Luôn** chạy tiếp, ngay sau bước 6: New query → dán toàn bộ
+  `supabase/migrations/101_quy_ho.sql` → **Run**. Kể cả khi tệp này không
+  đổi: `schema.sql` đặt lại quyền của mọi bảng, mọi hàm, nên phải chạy lại
+  101 để Quỹ họ có lại quyền. Bỏ bước này thì Quỹ họ báo lỗi quyền.
+- [ ] 8. Kiểm tra: chạy lại câu ở bước 2, phải ra đúng hai số ở bước 1.
+- [ ] 9. Nếu bước 6 hoặc 7 báo lỗi: dừng, chụp màn hình dòng lỗi (không chụp
+  chuỗi kết nối hay khóa bí mật) gửi người lo kỹ thuật. Không xóa bảng nào để
+  "làm lại từ đầu". Sửa xong thì chạy lại cả tệp 6 rồi 7.
+
+**Sau khi chạy**
+
+- [ ] 10. Đưa code mới lên theo A2 (`npm run trien-khai`). Script tự so số
+  phiên bản database với code; chưa khớp thì dừng và báo chạy tệp nào.
+- [ ] 11. Mở trang, đăng nhập Admin, tải lại trang (Ctrl+F5 trên máy tính):
+  không còn dải đỏ "Database chưa chạy bản SQL mới".
+- [ ] 12. **Quản trị → Tình trạng hệ thống**: phiên bản database đúng số mới.
+- [ ] 13. Mở **Quỹ họ**: xem được đợt thu (kiểm bước 7 đã chạy).
+- [ ] 14. Thử các mục mới của bản này ở phần H (bản 20270102: mục 23;
+  bản 20270101: mục 22;
+  bản 20261231: mục 21; bản 20261229: mục 20; bản 20261227: mục 18;
+  bản 20261226: mục 16, 17; bản 20261225: mục 15), bằng một tài khoản
+  Thành viên trên điện thoại.
+- [ ] 15. Nhắn nhóm họ đã xong.
+
+Hỏng nặng (mất dữ liệu, trang không mở được sau khi đã chạy lại đủ 6, 7):
+khôi phục theo G1 bước 5, hoặc nhập lại tệp JSON ở bước 4 (chỉ dữ liệu cây).
 
 ### A3. Dựng lại dự án Vercel (chỉ khi cần)
 
@@ -211,7 +273,7 @@ nhắc bù mốc vừa lỡ; bảng `gio_reminder_log` ghi lại mốc đã gử
    thực tên miền trên Resend rồi đặt, ví dụ
    `Gia phả Đại tộc Nguyễn Văn <nhac@nguyenvandaitoc.com>`.
 4. Triển khai lại (mục A1, ghi chú cuối).
-5. Đăng nhập Admin trong app, vào **Duyệt → thẻ Cài đặt**: nhập email
+5. Đăng nhập Admin trong app, vào **Quản trị → Duyệt đề xuất → thẻ Cài đặt**: nhập email
    nhận và số ngày nhắc lần đầu.
 6. Thử: Vercel → **Settings → Cron Jobs** → bấm **Run** ở `/api/remind-gio`,
    hoặc xem **Logs**.
@@ -241,26 +303,57 @@ Có hai lớp sao lưu.
 File `.github/workflows/sao-luu.yml` mỗi tuần (đêm Chủ nhật, giờ Việt Nam là
 sáng thứ Hai) chạy hai việc độc lập, việc này lỗi không làm hỏng việc kia:
 
-- **Database**: chạy `pg_dump`, nén gzip, lưu thành file tải về, **giữ 90
-  ngày** (artifact `sao-luu-gia-pha`).
+- **Database**: chạy `pg_dump`, nén gzip, mã hóa, lưu thành file tải về,
+  **giữ 90 ngày** (artifact `sao-luu-gia-pha`).
 - **Ảnh và ghi âm**: tải toàn bộ kho Storage `gia-pha-media`, nén `tar.gz`,
-  **giữ 14 ngày** (artifact `sao-luu-anh-gia-pha`). Giữ ngắn vì repo riêng tư
-  gói GitHub Free chỉ có khoảng 500 MB chỗ chứa, ảnh nặng hơn database nhiều.
-  Bản trên 400 MB thì lần chạy có cảnh báo vàng.
+  mã hóa, **giữ 14 ngày** (artifact `sao-luu-anh-gia-pha`). Giữ ngắn vì ảnh
+  nặng hơn database nhiều (kho mã riêng tư gói GitHub Free chỉ có khoảng
+  500 MB chỗ chứa). Bản trên 400 MB thì lần chạy có cảnh báo vàng.
 
 Việc database mỗi lần ra hai file:
 
-- `gia-pha-<ngày>-day-du.sql.gz`: cấu trúc + dữ liệu schema `public`.
-- `gia-pha-<ngày>-chi-du-lieu.sql.gz`: chỉ dữ liệu (trừ bảng tài khoản), để
-  nạp vào project mới.
+- `gia-pha-<ngày>-day-du.sql.gz.gpg`: cấu trúc + dữ liệu schema `public`.
+- `gia-pha-<ngày>-chi-du-lieu.sql.gz.gpg`: chỉ dữ liệu (trừ bảng tài khoản),
+  để nạp vào project mới.
+
+**Mọi file đều được mã hóa trước khi tải lên GitHub** (đuôi `.gpg`, gpg
+AES-256, mật khẩu ở secret `SAO_LUU_MAT_KHAU`). Lý do: mục Artifacts của một
+kho mã **công khai** thì ai có tài khoản GitHub cũng tải được, mà bản sao lưu
+chứa SĐT, địa chỉ, sổ quỹ của cả họ. Thiếu mật khẩu thì workflow báo đỏ và
+không tải gì lên. Sau khi mã hóa, workflow giải mã thử và so với bản gốc, bản
+không mở lại được thì báo đỏ ngay.
+
+Mật khẩu mã hóa là thứ duy nhất mở được bản sao lưu:
+
+- GitHub không cho đọc lại secret. **Mất mật khẩu là mất mọi bản sao lưu đã
+  mã hóa bằng nó.** Cất mật khẩu ở hai nơi ngoài GitHub: trình quản lý mật
+  khẩu của Admin, và một bản giấy cất cùng Sổ bàn giao ở nhà thờ họ.
+- Không gửi mật khẩu qua Zalo, email, không ghi vào tệp trong repo.
+- Đổi mật khẩu: đặt lại secret. Bản cũ vẫn mở bằng mật khẩu cũ, nên ghi cả
+  ngày đổi bên cạnh mật khẩu cũ cho tới khi các bản đó hết hạn (90 ngày).
+
+Các bản sao lưu chạy trước khi có bước mã hóa (trước tháng 1/2027) là bản rõ.
+Nếu kho mã từng công khai trong lúc đó: tải các bản cần giữ về máy, rồi xóa
+từng Artifact cũ (Actions → lần chạy → mục Artifacts → biểu tượng thùng rác).
 
 Vì sao chỉ sao lưu schema `public`: toàn bộ dữ liệu gia phả và danh sách tài
 khoản/vai trò của app nằm ở đó. Schema `auth` của Supabase chứa mật khẩu đã
 băm và mã đăng nhập, nhạy cảm, không nên để trong file sao lưu; người dùng
 đăng nhập lại (Google/email) là tạo lại được.
 
+Cuối mỗi việc, workflow ghi kết quả (được hay hỏng, dung lượng, số lần chạy)
+vào database qua hàm `record_backup` (bảng `backup_log`, giữ 100 lần mỗi
+loại). Admin xem ở **Quản trị → Tình trạng hệ thống**: sao lưu hỏng, hoặc quá
+10 ngày chưa chạy được, thì màn đó báo đỏ hoặc vàng và menu Quản trị có số.
+Bước ghi kết quả dùng chung các secret kết nối dưới đây; ghi không được thì
+bỏ qua, không làm hỏng bản sao lưu.
+
+Lưu ý: GitHub tự tắt lịch chạy của workflow nếu repo **công khai** không có
+commit nào trong 60 ngày (repo riêng tư không bị). Màn Tình trạng hệ thống sẽ
+báo "quá 10 ngày chưa sao lưu"; khi đó vào tab Actions bật lại workflow.
+
 **Ảnh và ghi âm (bucket `gia-pha-media`) không nằm trong `pg_dump`**, nên có
-việc thứ hai ở trên lo riêng. File `.sql.gz` chỉ có dòng tham chiếu tới ảnh;
+việc thứ hai ở trên lo riêng. File `.sql.gz.gpg` chỉ có dòng tham chiếu tới ảnh;
 file ảnh nằm trong bản `sao-luu-anh-gia-pha`. Muốn khôi phục đủ thì cần cả hai.
 
 #### Bước 1. Lấy chuỗi kết nối
@@ -276,26 +369,34 @@ file ảnh nằm trong bản `sao-luu-anh-gia-pha`. Muốn khôi phục đủ th
    ký tự đặc biệt (`@ : / ? #`), phải mã hóa dạng `%40`, `%3A`...; cách dễ là
    đặt lại mật khẩu chỉ gồm chữ và số.
 
-#### Bước 2. Đặt ba secret trong GitHub
+#### Bước 2. Đặt bốn secret trong GitHub
 
-Cần ba secret. Chạy từng lệnh trong thư mục repo (đã cài và đăng nhập `gh`).
+Cần bốn secret. Chạy từng lệnh trong thư mục repo (đã cài và đăng nhập `gh`).
 Lệnh tự hỏi giá trị, bạn dán vào đó; không dán khóa vào dòng lệnh.
 
 ```
 gh secret set SUPABASE_DB_URL
 gh secret set SUPABASE_URL
 gh secret set SUPABASE_SERVICE_ROLE_KEY
+gh secret set SAO_LUU_MAT_KHAU
 ```
 
 - `SUPABASE_DB_URL`: chuỗi Session pooler ở Bước 1 (đã thay mật khẩu).
 - `SUPABASE_URL`: Supabase → **Project Settings → API → Project URL**.
 - `SUPABASE_SERVICE_ROLE_KEY`: cùng trang đó, khóa **service_role**. Khóa này
   có toàn quyền với project: chỉ dán vào đây, không gửi cho ai.
+- `SAO_LUU_MAT_KHAU`: mật khẩu mã hóa bản sao lưu, do bạn tự đặt. Một dòng,
+  **từ 20 ký tự trở lên** (ngắn hơn thì workflow từ chối), nên để trình quản
+  lý mật khẩu sinh ngẫu nhiên 30 ký tự trở lên, hoặc chạy
+  `openssl rand -base64 32` rồi chép kết quả. Kho mã công khai thì ai cũng
+  tải được file đã mã hóa về thử mật khẩu, nên không dùng tên người, ngày
+  sinh, số điện thoại. **Cất mật khẩu vào trình quản lý mật khẩu và một bản
+  giấy trước khi dán vào GitHub** (GitHub không cho xem lại).
 
 Cách khác không dùng lệnh: repo → **Settings → Secrets and variables →
 Actions → New repository secret**.
 
-Cả ba đều nhạy cảm. File sao lưu chạy không in chúng ra nhật ký.
+Cả bốn đều nhạy cảm. File sao lưu chạy không in chúng ra nhật ký.
 
 #### Bước 3. Chạy thử
 
@@ -304,6 +405,7 @@ Cả ba đều nhạy cảm. File sao lưu chạy không in chúng ra nhật ký
 3. Chờ vài phút (ảnh nhiều thì lâu hơn), thấy dấu tích xanh ở cả hai việc
    (`sao-luu` và `sao-luu-anh`) là thành công.
 4. Chưa đặt secret thì việc tương ứng báo đỏ, nêu rõ tên secret còn thiếu.
+   Thiếu `SAO_LUU_MAT_KHAU` thì cả hai việc báo đỏ và không tải gì lên.
    - `sao-luu` báo `password authentication failed for user "postgres"`: sai
      mật khẩu trong `SUPABASE_DB_URL` (để sót dấu `[ ]`, dùng nhầm mật khẩu
      tài khoản Supabase, hoặc mật khẩu có ký tự đặc biệt). Đặt lại mật khẩu
@@ -323,10 +425,27 @@ Cả ba đều nhạy cảm. File sao lưu chạy không in chúng ra nhật ký
 1. Actions → bấm vào lần chạy muốn lấy.
 2. Cuộn xuống mục **Artifacts**: `sao-luu-gia-pha` (database) và
    `sao-luu-anh-gia-pha` (ảnh, ghi âm). Bấm để tải file zip.
-3. Giải nén, cất file `.sql.gz` và `.tar.gz` ở nơi an toàn (ổ cá nhân, không
-   để chung nơi công khai). File chứa dữ liệu cá nhân của dòng họ.
+3. Giải nén file zip, được các file đuôi `.gpg` (đã mã hóa). Cứ cất nguyên
+   file `.gpg` lên Drive hoặc OneDrive: không có mật khẩu thì không ai đọc
+   được.
 4. **Admin nên tải cả hai về Drive hoặc OneDrive mỗi tháng một lần.** GitHub
    tự xóa bản database sau 90 ngày và bản ảnh sau 14 ngày.
+5. **Mỗi năm mở thử một bản** (bước dưới) để chắc mật khẩu đang cất còn đúng.
+
+**Giải mã (khi cần khôi phục hoặc mở thử).** Cần `gpg`: Windows cài Gpg4win
+(hoặc dùng Git Bash, có sẵn `gpg`), macOS chạy `brew install gnupg`, Linux có
+sẵn. Trong thư mục chứa file, chạy từng lệnh; `gpg` hỏi mật khẩu, dán mật khẩu
+`SAO_LUU_MAT_KHAU` vào:
+
+```
+gpg --output gia-pha-<ngay>-chi-du-lieu.sql.gz --decrypt gia-pha-<ngay>-chi-du-lieu.sql.gz.gpg
+gpg --output gia-pha-anh-<ngay>.tar.gz --decrypt gia-pha-anh-<ngay>.tar.gz.gpg
+```
+
+Sai mật khẩu thì `gpg` báo `decryption failed: Bad session key` và không ra
+file. File đã giải mã (`.sql.gz`, `.tar.gz`) là bản rõ, chứa dữ liệu cá nhân
+của dòng họ: chỉ để trên máy đang khôi phục, dùng xong thì xóa, không tải lên
+nơi công khai.
 
 #### Bước 5. Khôi phục (cách an toàn)
 
@@ -339,12 +458,15 @@ Cách khuyên dùng: **khôi phục vào một project Supabase mới**.
    `supabase/migrations/101_quy_ho.sql` (như cài mới).
 3. Cài `psql` trên máy (bản 15 trở lên), lấy chuỗi kết nối Session pooler của
    project **mới**.
-4. Giải nén file `...-chi-du-lieu.sql.gz` thành `.sql`, rồi chạy (một lệnh,
-   một dòng):
-   `psql "<chuoi-ket-noi-project-moi>" --single-transaction -v ON_ERROR_STOP=1 -c "SET session_replication_role = replica" -f gia-pha-<ngay>-chi-du-lieu.sql`
+4. Giải mã file `...-chi-du-lieu.sql.gz.gpg` (Bước 4), giải nén
+   `...-chi-du-lieu.sql.gz` thành `.sql`, rồi chạy (một lệnh, một dòng):
+   `psql "<chuoi-ket-noi-project-moi>" --single-transaction -v ON_ERROR_STOP=1 -c "SET session_replication_role = replica" -c "DELETE FROM public.quy_cai_dat" -f gia-pha-<ngay>-chi-du-lieu.sql`
    - `session_replication_role = replica` tạm tắt trigger (nhật ký sửa,
      cổng phạm vi chi, khóa ngoại) trong lúc nạp, để dữ liệu vào nguyên
      trạng.
+   - `DELETE FROM public.quy_cai_dat`: bước 2 đã tạo sẵn dòng cài đặt quỹ
+     mặc định; xóa đi để nạp dòng trong bản sao lưu (nếu không, lệnh báo
+     `duplicate key ... quy_cai_dat_pkey` và không nạp gì).
    - `--single-transaction` + `ON_ERROR_STOP`: lỗi giữa chừng thì không nạp
      gì, project mới vẫn sạch để thử lại.
 5. Mở app trỏ vào project mới, kiểm tra số người, ảnh tham chiếu, v.v.
@@ -358,13 +480,14 @@ project cũ, nên bản "chỉ dữ liệu" không chứa bảng này. Ở proje
 1. Người làm Admin đăng nhập một lần, chạy lại
    `select public.bootstrap_admin('email-cua-admin');` trong SQL Editor.
 2. Mọi người đăng nhập lại (Google/email), Admin hoặc trưởng chi duyệt lại.
-   Vai trò cũ (ai là trưởng chi, gốc chi nào) xem trong file `...-day-du.sql.gz`
-   (tìm đoạn `COPY public.accounts`).
+   Vai trò cũ (ai là trưởng chi, gốc chi nào) xem trong file
+   `...-day-du.sql.gz` sau khi giải mã (tìm đoạn `COPY public.accounts`).
 
 **Khôi phục ảnh và ghi âm.** Sau khi database đã nạp xong:
 
-1. Giải nén `gia-pha-anh-<ngày>.tar.gz` vào một thư mục, ví dụ `sao-luu-anh`
-   (trong đó có `danh-sach.json` và các thư mục ảnh).
+1. Giải mã `gia-pha-anh-<ngày>.tar.gz.gpg` (Bước 4), rồi giải nén
+   `gia-pha-anh-<ngày>.tar.gz` vào một thư mục, ví dụ `sao-luu-anh` (trong đó
+   có `danh-sach.json` và các thư mục ảnh).
 2. Trong thư mục repo, đặt `SUPABASE_URL` và `SUPABASE_SERVICE_ROLE_KEY` của
    project **đích** vào biến môi trường (không dán lên chat hay nhật ký), rồi
    chạy `node scripts/sao-luu-kho-anh.mjs --khoi-phuc sao-luu-anh`.
@@ -374,15 +497,16 @@ project cũ, nên bản "chỉ dữ liệu" không chứa bảng này. Ở proje
 4. Kho `gia-pha-media` phải có sẵn ở project đích (do `supabase/schema.sql`
    tạo).
 
-Phần khôi phục chưa thử trên Supabase thật: nên thử một lần vào project
-thử nghiệm khi chưa có sự cố.
+Lệnh ở bước 4 được diễn tập tự động trên Postgres cục bộ bằng
+`scripts/test-khoi-phuc.mjs` (chạy trong `npm test`). Phần khôi phục chưa thử
+trên Supabase thật: nên thử một lần vào project thử nghiệm khi chưa có sự cố.
 
-File `...-day-du.sql.gz` dùng khi cần xem lại cấu trúc hoặc nạp vào một
-database Postgres trống (không phải Supabase).
+File `...-day-du.sql.gz` (sau khi giải mã) dùng khi cần xem lại cấu trúc hoặc
+nạp vào một database Postgres trống (không phải Supabase).
 
 ### G2. Lớp thứ hai: nút xuất trong app
 
-Admin đăng nhập, bấm **Sao lưu**, dùng nút xuất tệp CSV 24 cột (mở được
+Admin đăng nhập, bấm **Quản trị → Sao lưu và nhập dữ liệu**, dùng nút xuất tệp CSV 27 cột (mở được
 bằng Excel) hoặc xuất tệp JSON sao lưu (bản đầy đủ, nhập lại được). Nên xuất
 một lần mỗi quý và trước mỗi lần chỉnh sửa lớn, cất vào ổ cá nhân. File này dễ đọc cho người không chuyên kỹ thuật, nhưng
 không gồm ảnh (ảnh nằm trong bản sao lưu ở G1).
@@ -404,10 +528,15 @@ Thử trên https://nguyenvandaitoc.com:
 6. Admin duyệt tài khoản đó, người ấy vào được với vai trò Thành viên.
 7. Thành viên đề xuất sửa, Admin/Trưởng chi thấy ở hàng chờ duyệt.
    Nếu dùng tài khoản dùng chung: đăng nhập bằng mật khẩu dùng chung trên
-   điện thoại, gửi thử một đề xuất, Admin thấy nút **Duyệt** có số đỏ.
+   điện thoại, gửi thử một đề xuất, Admin thấy nút **Quản trị** có số đỏ.
 8. Tải lại một đường dẫn sâu (F5) vẫn vào được app (không lỗi 404).
 9. Vercel → Settings → Cron Jobs: `/api/keep-alive` chạy được (Run → ok).
 10. Actions → chạy tay **Sao lưu database hằng tuần**, thấy xanh, tải được file.
+    Mở app bằng Admin → **Quản trị → Tình trạng hệ thống**: hai dòng sao lưu
+    hiện lần vừa chạy (nếu vẫn báo "chưa có lần nào", xem nhật ký bước "Ghi
+    kết quả vào database" của lần chạy đó).
+    Bấm **In Sổ bàn giao**, in một bản, ghi tay các ô trống, cất ở nhà thờ họ
+    ([BAN-GIAO.md](BAN-GIAO.md)).
 11. **SĐT/địa chỉ**: Admin nhập SĐT cho một người. Đăng nhập bằng một Thành
     viên **khác chi** (hoặc tài khoản dùng chung): thẻ chi tiết người đó không
     có SĐT, địa chỉ. Đăng nhập bằng chính người đó hoặc trưởng chi của chi ấy:
@@ -430,7 +559,98 @@ Thử trên https://nguyenvandaitoc.com:
     - **Báo cáo**: ghi một phiếu chi thử rồi hủy; tab Báo cáo thấy tồn đầu
       bằng số dư đầu đã đặt. Thành viên chưa thấy báo cáo cho tới khi Admin
       bấm "Công bố cho cả họ"; thử xong bấm "Thôi công bố".
-13. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
+13. **Tin họ, chuẩn bị giỗ Tổ, ảnh mộ, tộc ước** (database 20261222 trở lên):
+    - Thành viên đăng một tin thử; trưởng chi của người được nói tới thấy ở
+      **Quản trị → Duyệt tin họ**, bấm Duyệt; Thành viên khác thấy tin, nút
+      **Tin họ** có số đỏ. Xóa tin thử.
+    - Tạo sự kiện "THỬ" có ngày tuần sau: Thành viên bấm **Báo nhà tôi về dự**,
+      trưởng chi **Ghi hộ một nhà**, thấy tổng người và số mâm; **Thêm việc
+      mẫu**. Xóa sự kiện thử.
+    - Trưởng chi thêm một ảnh mộ cho một cụ trong chi (thấy ảnh hiện), rồi xóa
+      ảnh đó. Với cụ chi khác thì không có nút thêm ảnh.
+    - Admin mở **Lịch sử, tộc ước → Tộc ước → Chèn bản mẫu**, xem rồi Hủy (chỉ
+      lưu khi họ đã họp thông qua).
+14. **Kiểm tra trước khi cưới** (database 20261223 trở lên):
+    - Bấm **Trước khi cưới**, chọn hai anh em con chú con bác: báo **Pháp luật
+      cấm kết hôn**, ghi đời 3, đời 3. Chọn hai người xa hơn: báo **Có họ xa**.
+    - Admin mở dòng "Luật cấm trong ba đời · Lệ họ…", chọn số đời theo tộc ước
+      của họ; một Thành viên mở hộp thấy đúng lệ họ đó. Chưa chạy SQL mới thì
+      app báo cần chạy.
+    - Thẻ **Người ngoài cây**: gõ họ tên bố là tên một người trên cây, thấy
+      gợi ý; đóng hộp mở lại thì các ô đã trống.
+15. **Con nuôi, con thừa tự, con riêng** (database 20261225 trở lên):
+    - Admin mở **Sửa** một người con trai đời giữa, chọn "Con thừa tự", chọn
+      bố đẻ là một người anh em của bố; lưu. Thẻ trên cây có nhãn "Thừa tự",
+      bảng chi tiết có dòng "Bố đẻ", thẻ bố đẻ có dòng "Con đẻ đã làm con thừa
+      tự, con nuôi nhà khác".
+    - **Trước khi cưới** giữa người đó và con của bố đẻ: báo **Pháp luật cấm**
+      (anh chị em ruột theo máu). Đặt lại "Con đẻ" rồi lưu để trả như cũ.
+    - Chưa chạy SQL mới thì lưu loại con báo cần chạy lại `schema.sql`.
+16. **Vợ kế, vợ lẽ; nhãn trên poster** (database 20261226 trở lên):
+    - Admin mở **Sửa** bà hai của một ông nhiều vợ, ô "Vợ cả, vợ kế hay vợ
+      lẽ" chọn "Vợ lẽ (vợ thứ)"; lưu. Thẻ trên cây có nhãn "Vợ lẽ" ở dòng bà,
+      bảng chi tiết ghi "Vợ thứ 2 (vợ lẽ)". Nếu bà cả không có con trai mà bà
+      ba (vợ kế) có, ngôi sao con trưởng sang con bà ba chứ không sang con bà
+      hai. Đặt lại "Vợ cả, hoặc chưa rõ" rồi lưu để trả như cũ.
+    - **In ấn → poster 120×240**: người có loại con, loại vợ có nhãn nhỏ cạnh
+      tên khi ô đủ chỗ; bố cục cây không đổi so với trước.
+17. **Thắp hương tưởng niệm** (database 20261226 trở lên):
+    - Thành viên mở một cụ đã mất → mục **Thắp hương tưởng niệm** → gõ vài
+      lời → **Thắp một nén hương**: số nén tăng một, có khói hương, lời hiện
+      trong danh sách. Bấm lại trong ngày chỉ sửa được lời, không thêm nén.
+    - Admin (hoặc trưởng chi của chi đó) thấy nút thùng rác ở lời của người
+      khác, xóa được; số nén không đổi. Tài khoản dùng chung chỉ xem.
+    - Người còn sống không có mục này.
+18. **Siết quyền sau rà soát** (database 20261227, Quỹ họ 20261218 trở lên):
+    - Trưởng chi đăng tin về người chi khác: tin chờ duyệt, chính trưởng chi
+      đó không thấy nút **Duyệt, cho hiện**; Admin duyệt được.
+    - Trưởng chi bấm **Thông tin đúng** cho một người chi khác: vẫn được.
+    - **Quỹ họ**: ghi một khoản công đức ẩn danh bằng tài khoản thủ quỹ hoặc
+      Admin; trưởng chi của chi đó thấy phiếu ghi "Người hảo tâm", Admin vẫn
+      thấy tên thật. Hủy phiếu thử.
+    - Thành viên gửi một đề xuất sửa: vào hàng chờ như cũ.
+19. **Trang đầu cho các cụ**: đăng nhập Thành viên trên điện thoại, vào là
+    thấy trang đầu; gõ tên không dấu, bấm vào một người thì tới người đó trên
+    cây; bấm **Trang đầu** trên thanh đầu để quay lại. Đăng nhập Admin thì vào
+    thẳng cây.
+20. **Phiếu soát** (database 20261229 trở lên):
+    - Admin: **Công cụ → Phiếu soát → Nhập từ tệp**, chọn tệp câu hỏi; hộp hỏi
+      lại ghi đúng số câu mới. Nhập lại chính tệp đó thì báo 0 câu mới.
+    - Tài khoản dùng chung: gửi góp ý khi chưa ghi họ tên thì bị nhắc; ghi tên
+      rồi gửi được, không có nút xóa.
+    - Admin tải lại trang: nút **Phiếu soát** có số đỏ; mở ra xem thì số mất.
+      Xóa góp ý thử.
+21. **Điền hộ họ tên khi duyệt** (database 20261231 trở lên): một tài khoản
+    mới đăng nhập, chưa gửi lời giới thiệu. Admin mở **Quản trị → Tài khoản →
+    Chờ duyệt**: thẻ ghi lý do chưa duyệt được; gõ họ tên thì nút **Duyệt vào
+    gia phả** sáng lên, bấm là duyệt được.
+22. **Duyệt đề xuất thêm người** (database 20270101 trở lên): hai Thành viên
+    cùng bấm **Thêm con** cho một ông (chưa ai được duyệt) rồi gửi. Admin
+    duyệt cả hai: cây có đủ HAI người con mới, người duyệt trước không bị thay
+    bằng người sau. Gửi một đề xuất có ghi chú bắt đầu bằng "[Bỏ qua R3": hàng
+    chờ hiện "(Bỏ qua R3", và lỗi quy tắc vẫn chặn khi duyệt.
+23. **Sau rà soát 12/2026** (database 20270102, Quỹ họ 20270102 trở lên):
+    - Admin sửa nghề nghiệp của một người rồi lưu; trưởng chi sửa một người
+      khác. Admin bấm **Hoàn tác**: màn So sánh chỉ hiện đúng ô Admin vừa sửa,
+      thay đổi của trưởng chi không nằm trong đó.
+    - Ở một nhà mà các anh chị em khác đều đã rõ năm sinh, điền năm sinh cho
+      người con còn thiếu (để người đó lên trước anh em), lưu, rồi mở trang
+      trên máy khác: thứ tự anh chị em giống nhau ở hai máy.
+    - Một Thành viên tải một ảnh vào album (chờ duyệt). Tài khoản dùng chung
+      và Thành viên chi khác không thấy ảnh đó; trưởng chi của người gửi duyệt
+      được; duyệt xong thì mọi người thấy.
+    - Một tài khoản mới đăng nhập bằng mã email, điền họ tên; Admin duyệt
+      được như trước, người đó vẫn đang đăng nhập (không bị đẩy ra).
+    - Quỹ họ: mở một đợt đã chốt, tab **Báo cáo** vẫn đúng số tồn như trước
+      khi nâng cấp.
+24. **Thứ tự anh chị em** (chỉ đổi app, không cần chạy SQL): mở một nhà có
+    người con cả chưa rõ năm sinh và ít nhất hai người em rõ năm sinh. Sửa ghi
+    chú của một người em rồi lưu: không ai trong nhà đổi số, người con cả vẫn
+    thứ 1, sao con trưởng không đổi chỗ (xem xong sửa ghi chú về như cũ). Ở
+    tab **Sửa & Nối**, tìm một nhà mà mọi người con đều rõ năm sinh, bấm mũi
+    tên đổi chỗ hai người: màn So sánh hiện khung "App sẽ tự đổi số thứ tự của
+    2 người" kèm tên. Bấm **Hủy, không lưu gì**.
+25. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
     dụng Gmail, chuỗi kết nối database) không có trong repo, chat, hay ảnh chụp
     màn hình đã gửi người khác.
 

@@ -144,7 +144,7 @@ ok(midSemi.needHcm * 10 <= midFull.needH + 0.001, 'chiều cao đo nhanh là m�
 // --- 4. Lời báo không vừa khổ ------------------------------------------------
 const plain = (msg: string, what: string) => {
   ok(msg.startsWith('Cây quá lớn so với khổ 120×240 cm'), `${what}: mở đầu bằng lời thường — ${msg}`);
-  ok(/Theo chi/.test(msg) && /Một đời/.test(msg), `${what}: chỉ cách in theo chi / một đời`);
+  ok(/Theo chi/.test(msg) && /Theo đời/.test(msg), `${what}: chỉ cách in theo chi / theo đời`);
   ok(!/Barlow|Be Vietnam|nới mục|semi|cond|\bline\b/i.test(msg), `${what}: không lộ tên phương án nội bộ — ${msg}`);
 };
 

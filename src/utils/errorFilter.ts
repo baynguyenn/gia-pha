@@ -7,6 +7,8 @@ const IGNORED: RegExp[] = [
   /^Load failed$/i,
   /The (user aborted|operation was aborted)/i,
   /AbortError/i,
+  // Trình duyệt trong Zalo tự gọi cầu nối zaloJSV2 của nó khi chưa có; app không dùng biến này.
+  /\bzaloJSV2\b/,
 ];
 
 /** Lỗi này có nên gửi không: bỏ lỗi không phải của app. */

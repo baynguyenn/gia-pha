@@ -19,10 +19,12 @@ import { Member } from '../types/genealogy';
 import {
   computeEldestSonIds,
   getPersonSymbols,
-  hasOcrWarningText,
+  noteNeedsReview,
   lifeTextYearsOnly,
 } from '../utils/genealogyRules';
-import { SymbolBadges } from './SymbolBadges';
+import { LoaiConChip, LoaiVoChip, SoTron, SymbolBadges } from './SymbolBadges';
+import { moTaLoaiCon } from '../utils/loaiCon';
+import { soNhieuVo, tenBa } from '../utils/nhieuVo';
 import { SITE_TITLE_SENTENCE } from '../siteTitle';
 import { TreeControlActions, TreeDisplayControls, TreeDisplayMode } from './TreeDisplayControls';
 import {
@@ -30,19 +32,31 @@ import {
   AVATAR_WIFE_PX,
   buildOrgTreeLayout,
   CARD_WIDTH,
-  detectDisplayMode,
   diffMemberSets,
-  expandAncestorsOf,
   fitNameFontSize,
-  getDefaultCollapsedIds,
-  getTopCollapsedIds,
-  isCollapsedByMode,
   OrthogonalConnector,
   PositionedCard,
   ROOT_DRAGON_H,
   ROOT_SCALE,
   wifeRowHeight,
 } from '../utils/treeLayout';
+import {
+  cardsMatchSpec,
+  computeCollapsedIds,
+  defaultViewState,
+  effectiveFromDoi,
+  isCollapsedBySpec,
+  listBranchOptions,
+  loadTreeView,
+  normalizeSpec,
+  presetSpec,
+  revealMember,
+  saveTreeView,
+  subtreeDoiRange,
+  toggleMemberCollapse,
+  type TreeViewSpec,
+  type TreeViewState,
+} from '../utils/treeView';
 
 // Ngưỡng phân biệt "chạm/bấm" với "kéo cây" (px màn hình). Dưới ngưỡng thì
 // cây chưa dịch và lần nhả tay vẫn là một cú bấm mở thẻ.
@@ -84,9 +98,9 @@ interface OrgChartCanvasProps {
   avatarUrls?: Map<string, string>;
   /** Ẩn thanh chú giải nổi trên cây (App đưa thanh này lên header / nút xổ xuống). */
   hideLegendBar?: boolean;
-  /** Đăng ký 3 thao tác Đời 1–4/Mở hết/Thu gọn để App gọi từ header. */
+  /** Đăng ký các thao tác Mở hết/Thu gọn/Tùy chọn để App gọi từ header. */
   onRegisterTreeControls?: (actions: TreeControlActions | null) => void;
-  // Interactive Admin Edit Mode props (used in tab Sửa & Nối nhánh)
+  // Interactive Admin Edit Mode props (used in tab Sửa & Nối)
   editableMode?: boolean;
   connectingSource?: Member | null;
   onStartConnect?: (member: Member) => void;
@@ -96,6 +110,11 @@ interface OrgChartCanvasProps {
   onQuickFixDoi?: (member: Member) => void;
   /** Nút "Chữ to" ở đầu trang: bật/tắt thì cây phóng to/thu nhỏ theo (ô cây cỡ chữ cố định). */
   chuTo?: boolean;
+  /**
+   * Tên chỗ vẽ cây để ghi nhớ cách mở/thu trên máy (màn xem và tab Sửa nhớ
+   * riêng). null = không ghi nhớ.
+   */
+  viewStorageScope?: string | null;
 }
 
 export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
@@ -120,6 +139,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
   onMoveSiblingOrder,
   onQuickFixDoi,
   chuTo = false,
+  viewStorageScope = 'xem',
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -133,49 +153,64 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
     () => computeEldestSonIds(members),
     [members]
   );
+  // Ông nhiều vợ: số ①②③ của các bà và của mẹ từng người con.
+  const { soVo, soMe } = useMemo(() => soNhieuVo(members), [members]);
+  // Con nuôi, thừa tự, con riêng: câu giải thích cho nhãn trên thẻ.
+  const loaiConTitle = useMemo(() => {
+    const byId = new Map(members.map((m) => [m.id, m]));
+    return (m: Member) => {
+      const t = moTaLoaiCon(m, byId);
+      return t ? `${m.ho_ten}: ${t}` : '';
+    };
+  }, [members]);
 
   // Đời của gốc đang xem (Cụ Tổ = 1, hoặc đời của gốc nhánh đang xem riêng).
   const baseDoi = focusedRootMember ? focusedRootMember.doi : 1;
 
-  // Default open Đời 1 -> Đời 4, collapse from Đời 5 downwards
-  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() =>
-    getDefaultCollapsedIds(members, baseDoi)
+  // Cách mở/thu cây = luật chung (Mở hết — mặc định / Thu gọn / Tùy chọn khoảng
+  // đời + nhánh) + những ô người dùng tự bấm khác luật (utils/treeView.ts).
+  // Luật áp cho mọi người nên người mới thêm, cập nhật realtime hay dữ liệu
+  // thật vừa tải về thay dữ liệu mẫu đều tự xếp đúng, không phải dò lại mã.
+  // Lựa chọn được nhớ trên máy theo từng gốc (cả họ / nhánh đang xem riêng).
+  const [viewState, setViewState] = useState<TreeViewState>(
+    () =>
+      (viewStorageScope ? loadTreeView(viewStorageScope, focusedRootId) : null) ??
+      defaultViewState(),
   );
-  // Nút mở/thu bấm gần nhất: quy tắc áp cho người mới thêm vào dữ liệu. Nút
-  // được TÔ SÁNG thì suy từ cây đang vẽ (activeMode bên dưới), không lấy từ đây.
-  const [displayMode, setDisplayMode] = useState<TreeDisplayMode>('default');
   // Cờ căn lại khung nhìn sau khi layout mới tính xong (tránh căn theo layout cũ).
   const pendingCenterRef = useRef(false);
   // Tăng mỗi lần bộ dữ liệu bị thay toàn bộ hoặc đổi gốc nhánh -> căn lại về gốc.
   const [recenterEpoch, setRecenterEpoch] = useState(0);
 
-  // Trạng thái thu/mở phải đi theo bộ dữ liệu ĐANG vẽ. Lúc mở app, `members`
-  // còn là dữ liệu mẫu đóng kèm; khi dữ liệu thật từ máy chủ về (hoặc nhập lại
-  // toàn bộ) thì các mã đang thu gọn không còn khớp ai, cây bung hết mọi đời
-  // (1.000 người = rộng ~70.000px, màn hình trống). Vì vậy so bộ dữ liệu ngay
-  // trong lúc vẽ: thay toàn bộ / đổi gốc nhánh -> về mặc định Đời 1–4 và căn
-  // lại; sửa lẻ hay realtime từng người -> GIỮ nguyên các nhánh người dùng đã
-  // tự mở/thu, chỉ xếp người mới theo quy tắc của nút đang chọn.
+  // So bộ dữ liệu ngay trong lúc vẽ: đổi gốc nhánh -> lấy cách xem đã nhớ của
+  // gốc đó (chưa có thì hiện hết) và căn lại; thay toàn bộ dữ liệu -> giữ
+  // cách xem, chỉ căn lại về gốc; sửa lẻ / realtime -> giữ nguyên.
   const [syncedView, setSyncedView] = useState({ members, rootId: focusedRootId });
   if (syncedView.members !== members || syncedView.rootId !== focusedRootId) {
     const rootChanged = syncedView.rootId !== focusedRootId;
-    const diff = diffMemberSets(syncedView.members, members);
+    const replaced = !rootChanged && diffMemberSets(syncedView.members, members).replaced;
     setSyncedView({ members, rootId: focusedRootId });
-    if (rootChanged || diff.replaced) {
-      setDisplayMode('default');
-      setCollapsedIds(getDefaultCollapsedIds(members, baseDoi));
-      setRecenterEpoch((n) => n + 1);
-    } else {
-      const fresh = diff.added.filter((m) => isCollapsedByMode(m, displayMode, baseDoi));
-      if (fresh.length > 0) {
-        setCollapsedIds((prev) => {
-          const next = new Set(prev);
-          for (const m of fresh) next.add(m.id);
-          return next;
-        });
-      }
+    if (rootChanged) {
+      setViewState(
+        (viewStorageScope ? loadTreeView(viewStorageScope, focusedRootId) : null) ??
+          defaultViewState(),
+      );
     }
+    if (rootChanged || replaced) setRecenterEpoch((n) => n + 1);
   }
+
+  // Ghi nhớ trên máy mỗi khi đổi cách xem. Khi đổi gốc, viewState đã được
+  // nạp lại cho gốc mới ngay trong lúc vẽ nên không ghi nhầm sang gốc khác.
+  useEffect(() => {
+    if (!viewStorageScope) return;
+    saveTreeView(viewStorageScope, focusedRootId, viewState);
+  }, [viewState, focusedRootId, viewStorageScope]);
+
+  const collapsedIds = useMemo(
+    () => computeCollapsedIds(members, viewState, baseDoi),
+    [members, viewState, baseDoi],
+  );
+  const fromDoi = effectiveFromDoi(viewState.spec, baseDoi);
 
   const avatarIds = useMemo(
     () => (avatarUrls && avatarUrls.size > 0 ? new Set(avatarUrls.keys()) : undefined),
@@ -183,8 +218,17 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
   );
 
   const layout = useMemo(
-    () => buildOrgTreeLayout(members, collapsedIds, focusedRootId, editableMode, undefined, avatarIds),
-    [members, collapsedIds, focusedRootId, editableMode, avatarIds]
+    () =>
+      buildOrgTreeLayout(
+        members,
+        collapsedIds,
+        focusedRootId,
+        editableMode,
+        undefined,
+        avatarIds,
+        fromDoi,
+      ),
+    [members, collapsedIds, focusedRootId, editableMode, avatarIds, fromDoi]
   );
 
   const [transform, setTransform] = useState({ x: 40, y: 30, scale: 1 });
@@ -261,7 +305,13 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
       const rootCard = customLayout.cards[0];
       const baseScale = savedScale(vw) ?? (vw < 640 ? 0.9 : 1.0);
       const targetScale = chuToRef.current ? Math.max(baseScale, CHU_TO_MIN_SCALE) : baseScale;
-      const nextX = xToShowCard(rootCard.x, rootCard.width, targetScale, vw);
+      let nextX = xToShowCard(rootCard.x, rootCard.width, targetScale, vw);
+      // "Từ Đời X": hàng gốc là nhiều người — vừa màn thì căn giữa cả hàng,
+      // không vừa thì bắt đầu từ nhóm đầu tiên (nhánh trưởng) sát mép trái.
+      if (customLayout.rootGroups.length > 0) {
+        const totalW = customLayout.bounds.width * targetScale;
+        nextX = totalW <= vw ? (vw - totalW) / 2 : 16 - (rootCard.x - 40) * targetScale;
+      }
       // Chừa chỗ cho dải "Đang xem riêng nhánh" / "Đang nối" (top 72px) khi có.
       const nextY = focusedRootId || connectingSource ? 76 : 24;
       setTransform({ x: nextX, y: nextY, scale: targetScale });
@@ -276,7 +326,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
     if (recenterEpoch > 0) pendingCenterRef.current = true;
   }, [recenterEpoch]);
 
-  // Sau Đời 1–4/Mở hết/Thu gọn (hoặc đổi gốc nhánh / bộ dữ liệu): layout mới
+  // Sau Mở hết/Thu gọn/Tùy chọn (hoặc đổi gốc nhánh / bộ dữ liệu): layout mới
   // xong mới căn khung nhìn về Cụ Tổ/gốc nhánh, cây luôn trong tầm nhìn.
   useEffect(() => {
     if (pendingCenterRef.current && layout.cards.length > 0) {
@@ -351,9 +401,9 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
     }
 
     handledFocusNonceRef.current = focusRequest.nonce;
-    setCollapsedIds((prev) => expandAncestorsOf(targetId, members, prev));
+    setViewState((prev) => revealMember(prev, targetId, members, baseDoi));
     setPendingFocus({ memberId: targetId, nonce: focusRequest.nonce });
-  }, [focusRequest, members, focusedRootId, onSetFocusedRootId]);
+  }, [focusRequest, members, focusedRootId, onSetFocusedRootId, baseDoi]);
 
   useEffect(() => {
     if (!pendingFocus) return;
@@ -582,52 +632,100 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
     lastTapRef.current = null;
   };
 
+  // Bấm mở/thu một ô: callback giữ nguyên giữa các lần vẽ (đọc dữ liệu qua ref)
+  // để các ô cây không phải vẽ lại chỉ vì đổi hàm.
+  const membersByIdRef = useRef<Map<string, Member>>(new Map());
+  membersByIdRef.current = useMemo(() => new Map(members.map((m) => [m.id, m])), [members]);
+  const baseDoiRef = useRef(baseDoi);
+  baseDoiRef.current = baseDoi;
   const toggleNodeCollapse = useCallback((memberId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    setCollapsedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(memberId)) next.delete(memberId);
-      else next.add(memberId);
-      return next;
+    const member = membersByIdRef.current.get(memberId);
+    if (!member) return;
+    const rootDoi = baseDoiRef.current;
+    setViewState((prev) => {
+      const current = prev.overrides.get(memberId) ?? isCollapsedBySpec(member, prev.spec, rootDoi);
+      return toggleMemberCollapse(prev, member, current, rootDoi);
     });
   }, []);
 
-  const expandDefaultDoi1To4 = useCallback(() => {
-    setDisplayMode('default');
+  // Đổi luật chung (nút có sẵn hoặc Tùy chọn): bỏ các ô tự bấm, căn lại về gốc.
+  const applySpec = useCallback((spec: TreeViewSpec) => {
     pendingCenterRef.current = true;
-    setCollapsedIds(getDefaultCollapsedIds(members, baseDoi));
-  }, [baseDoi, members]);
-
-  const expandAllGenerations = useCallback(() => {
-    setDisplayMode('all');
-    pendingCenterRef.current = true;
-    setCollapsedIds(new Set());
+    setViewState({ spec, overrides: new Map() });
   }, []);
 
-  const collapseToTop = useCallback(() => {
-    setDisplayMode('collapsed');
-    pendingCenterRef.current = true;
-    setCollapsedIds(getTopCollapsedIds(members, baseDoi));
-  }, [baseDoi, members]);
+  const expandAllGenerations = useCallback(() => applySpec(presetSpec('all')), [applySpec]);
+  const collapseToTop = useCallback(() => applySpec(presetSpec('collapsed')), [applySpec]);
 
-  // Nút được tô sáng = chế độ mà cây ĐANG vẽ thật sự khớp (suy từ các ô trên
-  // màn hình); người dùng tự mở/thu một nhánh thì không nút nào sáng.
-  const activeMode = useMemo(
-    () => detectDisplayMode(layout.cards, baseDoi, displayMode),
-    [layout.cards, baseDoi, displayMode],
+  // Dải đời của cây đang xem và danh sách nhánh cho hộp "Tùy chọn".
+  const doiRange = useMemo(
+    () => subtreeDoiRange(members, focusedRootId),
+    [members, focusedRootId],
+  );
+  const getBranchOptions = useCallback(
+    (branchDoi: number) => listBranchOptions(members, focusedRootId, branchDoi),
+    [members, focusedRootId],
+  );
+  const applyCustomSpec = useCallback(
+    (spec: TreeViewSpec) => {
+      const all =
+        spec.branchDoi !== null ? getBranchOptions(spec.branchDoi).map((b) => b.id) : undefined;
+      applySpec(normalizeSpec(spec, baseDoi, all));
+    },
+    [applySpec, baseDoi, getBranchOptions],
+  );
+  // Xem trước số ô sẽ hiện với một tùy chọn (dựng thử bố cục, không vẽ).
+  const previewCardCount = useCallback(
+    (spec: TreeViewSpec) => {
+      const state = { spec, overrides: new Map<string, boolean>() };
+      return buildOrgTreeLayout(
+        members,
+        computeCollapsedIds(members, state, baseDoi),
+        focusedRootId,
+        editableMode,
+        undefined,
+        undefined,
+        effectiveFromDoi(spec, baseDoi),
+      ).cards.length;
+    },
+    [members, baseDoi, focusedRootId, editableMode],
+  );
+
+  // Nút được tô sáng = cách xem đang chọn, nếu cây ĐANG vẽ thật sự khớp (suy từ
+  // các ô trên màn hình); người dùng tự mở/thu một nhánh thì không nút nào sáng.
+  const activeMode = useMemo<TreeDisplayMode>(
+    () =>
+      cardsMatchSpec(layout.cards, viewState.spec, baseDoi) ? viewState.spec.mode : 'custom',
+    [layout.cards, baseDoi, viewState.spec],
   );
   const treeControlActions = useMemo<TreeControlActions>(
     () => ({
-      expandDefault: expandDefaultDoi1To4,
       expandAll: expandAllGenerations,
       collapseTop: collapseToTop,
       activeMode,
       baseDoi,
+      viewSpec: viewState.spec,
+      minDoi: baseDoi,
+      maxDoi: Math.max(baseDoi, doiRange.maxDoi),
+      getBranchOptions,
+      applyCustom: applyCustomSpec,
+      previewCardCount,
     }),
-    [expandDefaultDoi1To4, expandAllGenerations, collapseToTop, activeMode, baseDoi],
+    [
+      expandAllGenerations,
+      collapseToTop,
+      activeMode,
+      baseDoi,
+      viewState.spec,
+      doiRange.maxDoi,
+      getBranchOptions,
+      applyCustomSpec,
+      previewCardCount,
+    ],
   );
 
-  // App (header màn rộng / nút xổ xuống điện thoại) gọi 3 thao tác này;
+  // App (header màn rộng / nút xổ xuống điện thoại) gọi các thao tác này;
   // trạng thái thu/mở cây vẫn một nguồn duy nhất ở đây.
   useEffect(() => {
     if (!onRegisterTreeControls) return;
@@ -814,7 +912,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
           {showUnlinkedTray && (
             <div className="mt-1.5 bg-white/95 backdrop-blur border border-amber-300 rounded-xl shadow-xl p-2.5 max-h-52 overflow-y-auto space-y-1.5">
               <div className="text-[11px] text-stone-500 font-medium">
-                Những người chưa nối vào cây (Admin sẽ nối lại trong tab “Sửa & Nối nhánh”).{' '}
+                Những người chưa nối vào cây (Admin sẽ nối lại trong tab “Sửa & Nối”).{' '}
                 {layout.unlinkedArea
                   ? 'Họ cùng vợ và con cháu được xếp ở khu “Chưa nối vào cây” phía dưới cây chính — bấm một tên để tới đó.'
                   : 'Đang xem riêng một nhánh nên họ không hiện trên cây; bấm “Xem toàn họ” để thấy khu “Chưa nối vào cây”.'}
@@ -971,6 +1069,24 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
             </div>
           )}
 
+          {/* "Từ Đời X": nhãn "Con của …" trên mỗi nhóm anh chị em cùng bố/mẹ
+              (các đời phía trên đang ẩn nên không còn dây nối lên bố/mẹ). */}
+          {layout.rootGroups.map((g) => (
+            <div
+              key={`grp-${g.parent.id}-${g.x}`}
+              data-root-group="true"
+              className="absolute flex flex-col items-center justify-end pointer-events-none"
+              style={{ left: g.x, top: g.y, width: g.width, height: g.height }}
+              title={`Con của ${g.parent.ho_ten} (Đời ${g.parent.doi})`}
+            >
+              <div className="max-w-full truncate px-2.5 py-0.5 rounded-full bg-amber-100/95 border border-amber-700/30 text-[12px] leading-5 font-semibold text-amber-950 shadow-2xs">
+                Con của {g.parent.ho_ten}{' '}
+                <span className="font-normal text-amber-800/80">· Đời {g.parent.doi}</span>
+              </div>
+              <div className="w-full h-2 mt-1 border-x-2 border-t-2 border-amber-800/35 rounded-t-md" />
+            </div>
+          ))}
+
           {/* Positioned Member Cards */}
           {visibleCards.map((card) => (
             <OrgMemberCard
@@ -1001,6 +1117,9 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
               avatarUrls={avatarUrls}
               eldestSonIds={eldestSonIds}
               directGrandsonIds={directGrandsonIds}
+              soVo={soVo}
+              soMe={soMe}
+              loaiConTitle={loaiConTitle}
               selectedMemberId={selectedMemberId}
               highlightedMemberId={highlightedMemberId}
               editableMode={editableMode}
@@ -1176,6 +1295,11 @@ interface OrgMemberCardProps {
   /** Ký hiệu gia phả: tập ID con trưởng + đích tôn (tính 1 lần ở component cha). */
   eldestSonIds: Set<string>;
   directGrandsonIds: Set<string>;
+  /** Ông nhiều vợ (utils/nhieuVo.ts): id bà → số; id người con → số của mẹ. */
+  soVo: Map<string, number>;
+  soMe: Map<string, number>;
+  /** Câu giải thích con nuôi / thừa tự / con riêng ('' = con đẻ). */
+  loaiConTitle: (m: Member) => string;
   selectedMemberId: string | null;
   highlightedMemberId: string | null;
   editableMode: boolean;
@@ -1205,6 +1329,9 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
     avatarUrls,
     eldestSonIds,
     directGrandsonIds,
+    soVo,
+    soMe,
+    loaiConTitle,
     selectedMemberId,
     highlightedMemberId,
     editableMode,
@@ -1278,7 +1405,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
       CARD_WIDTH - 24 - (avatarUrls?.get(member.id) ? AVATAR_PRIMARY_PX + 6 : 0) - (rightColW ? rightColW + 4 : 0);
     const nameFontSize = fitNameFontSize(member.ho_ten, nameAvailPx, 12);
 
-    const ocrFlag = hasOcrWarningText(member.ghi_chu);
+    const ocrFlag = noteNeedsReview(member);
 
     // Mỗi dòng người trong ô (chồng, vợ, con gái gộp ô) là một nút: Tab tới
     // được, Enter/Space mở chi tiết. Tên nút lấy từ chữ trên dòng cộng phần
@@ -1370,15 +1497,25 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
         <div
           className={`flex items-center justify-between px-2 py-1 ${card.isFounder ? '' : 'rounded-t-[10px]'} text-[10px] font-semibold ${roleTheme.topBar}`}
         >
-          <span className="cat-ngang">
-            Đời {member.doi} •{' '}
-            {card.isFounder
-              ? 'CỤ TỔ'
-              : member.vai_tro === 'vo_dau'
-                ? roleTheme.roleTag
-                : card.mergedDaughters?.length
-                  ? `Thứ ${member.thu_tu}–${card.mergedDaughters[card.mergedDaughters.length - 1].thu_tu}`
-                  : `Thứ ${member.thu_tu}`}
+          <span className="flex items-center gap-1 min-w-0">
+            <span className="cat-ngang">
+              Đời {member.doi} •{' '}
+              {card.isFounder
+                ? 'CỤ TỔ'
+                : member.vai_tro === 'vo_dau'
+                  ? roleTheme.roleTag
+                  : card.mergedDaughters?.length
+                    ? `Thứ ${member.thu_tu}–${card.mergedDaughters[card.mergedDaughters.length - 1].thu_tu}`
+                    : `Thứ ${member.thu_tu}`}
+            </span>
+            {/* Bố nhiều vợ: con của bà nào (số khớp số trước tên bà ở thẻ bố). */}
+            {soMe.has(member.id) && (
+              <span className="inline-flex items-center gap-0.5 shrink-0 whitespace-nowrap">
+                <SoTron so={soMe.get(member.id)!} title={`Con ${tenBa(soMe.get(member.id)!)}`} tone="onDark" />
+                con {tenBa(soMe.get(member.id)!)}
+              </span>
+            )}
+            {!card.isFounder && <LoaiConChip member={member} title={loaiConTitle(member)} tone="onDark" />}
           </span>
           <div className="flex items-center gap-1 shrink-0">
             {/* Ngày giỗ KHÔNG hiện trên thanh tiêu đề nữa — chuẩn hóa như dòng vợ
@@ -1504,8 +1641,12 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                   </div>
                   <div className="flex items-center justify-between gap-1 text-[10px] text-stone-600">
                     <LifeAndAltName member={d} />
-                    <span className="flex items-center gap-1 shrink-0 ml-auto" aria-hidden="true">
-                      <SymbolBadges symbols={getPersonSymbols(d, eldestSonIds, directGrandsonIds)} />
+                    <span className="flex items-center gap-1 shrink-0 ml-auto">
+                      <LoaiConChip member={d} title={loaiConTitle(d)} />
+                      {/* Nhãn chữ ("Con nuôi") để trình đọc đọc; huy hiệu ký hiệu thì ẩn. */}
+                      <span className="inline-flex shrink-0" aria-hidden="true">
+                        <SymbolBadges symbols={getPersonSymbols(d, eldestSonIds, directGrandsonIds)} />
+                      </span>
                     </span>
                   </div>
                 </div>
@@ -1519,8 +1660,9 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
             const wifeHighlighted = highlightedMemberId === wife.id;
             const wifePending = pendingTargetIds.has(wife.id);
             const wifeWarning =
-              warningMemberIds.has(wife.id) || hasOcrWarningText(wife.ghi_chu);
+              warningMemberIds.has(wife.id) || noteNeedsReview(wife);
             const compactWife = editableMode && card.wives.length >= 3;
+            const wifeSo = soVo.get(wife.id);
             return (
               <div
                 key={wife.id}
@@ -1551,6 +1693,10 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                 )}
                 <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1">
+                  {/* Ông nhiều vợ: số thứ tự vợ trước tên (con mang cùng số). */}
+                  {wifeSo !== undefined && (
+                    <SoTron so={wifeSo} title={`Vợ thứ ${wifeSo} (${tenBa(wifeSo)})`} />
+                  )}
                   <div
                     className="font-display font-bold leading-[1.45] whitespace-nowrap pt-px overflow-x-clip text-ellipsis text-stone-900 flex-1 min-w-0"
                     style={{
@@ -1558,6 +1704,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                         wife.ho_ten,
                         CARD_WIDTH -
                           24 -
+                          (wifeSo !== undefined ? 20 : 0) -
                           (avatarUrls?.get(wife.id) ? AVATAR_WIFE_PX + 6 : 0) -
                           (wife.trang_thai === 'da_mat' && wife.ngay_gio_am ? 58 : 0),
                         11,
@@ -1654,10 +1801,14 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
                 {!compactWife && (
                   <div className="flex items-center justify-between gap-1 text-[10px] text-stone-600">
                     <LifeAndAltName member={wife} />
-                    <span className="flex items-center gap-1 shrink-0 ml-auto" aria-hidden="true">
-                      <SymbolBadges
-                        symbols={getPersonSymbols(wife, eldestSonIds, directGrandsonIds)}
-                      />
+                    <span className="flex items-center gap-1 shrink-0 ml-auto">
+                      <LoaiVoChip member={wife} />
+                      {/* Nhãn chữ ("Vợ kế") để trình đọc đọc; huy hiệu ký hiệu thì ẩn. */}
+                      <span className="inline-flex shrink-0" aria-hidden="true">
+                        <SymbolBadges
+                          symbols={getPersonSymbols(wife, eldestSonIds, directGrandsonIds)}
+                        />
+                      </span>
                     </span>
                   </div>
                 )}

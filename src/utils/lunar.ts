@@ -283,8 +283,8 @@ function scanGioAm(text: unknown): GioAmScan {
       day = parseInt(m[1], 10);
       monthToken = m[2];
     } else {
-      // "rằm tháng 7", "rằm tháng Giêng"
-      m = s.match(/^ram ?(?:thang|thg|th)\.? ?(\d{1,2}|[a-z]+(?: [a-z]+)?)$/);
+      // "rằm tháng 7", "rằm tháng Giêng", "rằm 7", "Rằm/7" (cách app viết gọn)
+      m = s.match(/^ram ?(?:(?:thang|thg|th)\.? ?|[/\-.–—] ?)?(\d{1,2}|[a-z]+(?: [a-z]+)?)$/);
       if (m) {
         day = 15;
         monthToken = m[1];
@@ -304,10 +304,11 @@ function scanGioAm(text: unknown): GioAmScan {
 /**
  * Đọc ngày giỗ âm lịch người dùng gõ tự do. Nhận các dạng thường gặp:
  * "15/7", "15-07", "15.7", "15/7 ÂL", "15/07 âm lịch", "15 tháng 7",
- * "rằm tháng 7", "mùng 5 tháng Giêng", "30 tháng Chạp", "mồng 3/2" (có dấu
- * hoặc không dấu). Trả null khi trống, không hiểu, ngày ngoài 1–30, tháng
- * ngoài 1–12, có năm đi kèm, có ghi dương lịch, hoặc ghi "tháng Một" (dễ nhầm
- * tháng 1 với tháng 11). Phải khớp cả chuỗi: không đoán từ một phần chữ.
+ * "rằm tháng 7", "rằm 7", "Rằm/7", "mùng 5 tháng Giêng", "30 tháng Chạp",
+ * "mồng 3/2" (có dấu hoặc không dấu). Trả null khi trống, không hiểu, ngày
+ * ngoài 1–30, tháng ngoài 1–12, có năm đi kèm, có ghi dương lịch, ghi
+ * "nhuận", hoặc ghi "tháng Một" (dễ nhầm tháng 1 với tháng 11). Phải khớp cả
+ * chuỗi: không đoán từ một phần chữ.
  */
 export function parseGioAm(text: unknown): GioAm | null {
   const scan = scanGioAm(text);

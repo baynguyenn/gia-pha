@@ -25,7 +25,7 @@
 
 import { json } from './_cron.js';
 import {
-  MAX_PASSWORD,
+  passwordTooLong,
   MIN_PASSWORD,
   authErrorCode,
   bearerToken,
@@ -60,7 +60,7 @@ export async function POST(request: Request): Promise<Response> {
   const password = typeof body?.password === 'string' ? body.password.trim() : '';
   const signOutAll = body?.signOutAll === true;
   if (password.length < MIN_PASSWORD) return fail('mat-khau-ngan', 400);
-  if (password.length > MAX_PASSWORD) return fail('mat-khau-dai', 400);
+  if (passwordTooLong(password)) return fail('mat-khau-dai', 400);
 
   try {
     const caller = await checkAdmin(env, token);

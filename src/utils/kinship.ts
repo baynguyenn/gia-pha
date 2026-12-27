@@ -4,7 +4,8 @@
  * Cách làm:
  *  1. Quy vợ (vo_dau) về chồng: vợ gọi và được gọi theo vai của chồng.
  *  2. Tìm tổ chung theo đường máu (id_bo), đếm số đời hai bên.
- *  3. Đường đi qua một con gái (con_gai) thì tính là bên ngoại.
+ *  3. Đường đi qua một con gái (con_gai) thì tính là bên ngoại; với hàng
+ *     chú bác, ông chú ông cậu thì xét người cùng đời với người được gọi.
  *  4. Trên/dưới, anh/em xét theo thứ tự nhánh ở cấp con của tổ chung
  *     (con chú con bác), không xét tuổi.
  *  5. Tra tên gọi trong kinshipNames.ts.
@@ -165,15 +166,20 @@ function bloodTerm(p: Member, q: Member, ctx: Ctx): Term {
     const diff = dP - dQ;
     if (diff <= 2) {
       if (cmp === 0) return unknownOrder;
+      // Bên nội hay bên ngoại xét theo người trên đường của P đứng cùng đời
+      // với Q (bố/mẹ khi Q trên 1 đời, ông/bà khi trên 2 đời): anh chị em họ
+      // của bố là chú, bác, cô; của mẹ là cậu, dì; của ông là ông chú, bà cô;
+      // của bà là ông cậu, bà dì. Con gái nằm cao hơn trên đường không đổi bên.
+      const viaMother = genderOf(cp.chain[diff]) === 'female';
       const table =
-        diff === 1 ? (crossP ? N.maternal : N.paternal) : crossP ? N.maternal2 : N.paternal2;
+        diff === 1 ? (viaMother ? N.maternal : N.paternal) : viaMother ? N.maternal2 : N.paternal2;
       const name =
         cmp < 0
           ? gQ === 'female' ? table.elderFemale : table.elderMale
           : pickByGender(gQ, table.youngerMale, table.youngerFemale, `${table.youngerMale}/${table.youngerFemale}`);
       return {
         name,
-        why: `${q.ho_ten} trên ${diff} đời, ${crossP ? 'bên ngoại (qua mẹ)' : 'bên nội'}; ${orderNote}, nhánh ${q.ho_ten} ${cmp < 0 ? 'trên' : 'dưới'}.`,
+        why: `${q.ho_ten} trên ${diff} đời, ${viaMother ? 'bên ngoại (qua mẹ)' : 'bên nội'}; ${orderNote}, nhánh ${q.ho_ten} ${cmp < 0 ? 'trên' : 'dưới'}.`,
       };
     }
     return { name: ancestorTerm(diff, q, sideP), why: `${q.ho_ten} trên ${diff} đời (${orderNote}).` };

@@ -11,10 +11,15 @@ vào gia phả.
 |---|---|
 | Xem cây gia phả, lịch giỗ, thống kê, tra xưng hô | Được |
 | Gửi đề xuất sửa thông tin, thêm con, thêm vợ | Được |
+| Góp ý ở **Phiếu soát** (phải ghi họ tên) | Được |
 | Sửa trực tiếp vào gia phả | Không |
 | Xem số điện thoại, địa chỉ | Không |
 | Bấm "Xác nhận thông tin đúng", tải ảnh, ghi lời kể | Không |
 | Xem lại các đề xuất đã gửi | Không (nhiều người chung một tài khoản) |
+
+Vào bằng tài khoản dùng chung là thấy **Trang đầu** với ô to cho các cụ (tìm
+người, lịch giỗ, văn khấn…). Máy nào không cần thì bỏ dấu ở ô "Mở trang này
+mỗi lần vào gia phả" cuối trang.
 
 ## 2. Cần có trước khi bật
 
@@ -35,7 +40,8 @@ con cháu không phải gõ.
 ## 3. Bật tài khoản dùng chung
 
 1. Đăng nhập bằng tài khoản Admin.
-2. Bấm **Tài khoản** trên thanh đỏ → thẻ **Dùng chung**.
+2. Trên thanh đỏ bấm **Quản trị** → **Tài khoản** → thẻ **Dùng chung**.
+   Chưa thấy nút **Quản trị** thì bấm **Công cụ** trước.
 3. Gõ mật khẩu vào ô **Đặt mật khẩu dùng chung** (ít nhất 8 ký tự). Nên
    chọn cụm dễ đọc qua điện thoại nhưng người ngoài khó đoán; không dùng
    tên họ hay năm sinh.
@@ -60,7 +66,8 @@ gia phả và mật khẩu dùng chung. Có thể chép đoạn dưới đây:
 
 ## 5. Xem và cập nhật các đề xuất (việc của Admin)
 
-1. Khi có đề xuất mới, đầu trang hiện nút **Duyệt** kèm số đỏ. Bấm vào đó.
+1. Khi có đề xuất mới, nút **Quản trị** trên đầu trang hiện số đỏ. Bấm vào
+   đó → **Duyệt đề xuất**.
 2. Mỗi đề xuất ghi rõ: của ai (họ tên người gửi tự gõ), gửi lúc nào, ghi
    chú nguồn thông tin, và từng ô muốn đổi (đang ghi gì → đề xuất đổi
    thành gì).

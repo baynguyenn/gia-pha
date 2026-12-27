@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertOctagon,
   AlertTriangle,
@@ -28,12 +28,15 @@ import { CompareChangesModal } from './CompareChangesModal';
 import { buildMemberDiff, SelectedWritePlan } from '../utils/diffCompare';
 import type { MemberChangesResult } from '../hooks/useGenealogyStore';
 import { VersionConflictError } from '../hooks/useGenealogyStore';
-import { detectDataWarnings } from '../utils/genealogyRules';
+import { detectDataWarnings, markNoteReviewed } from '../utils/genealogyRules';
+import { undoTarget, type UndoOps } from '../utils/hoanTac';
 import { OrgChartCanvas } from './OrgChartCanvas';
 import { ChangeContextFields } from './ChangeContextFields';
 import { DataHealthPanel } from './DataHealthPanel';
 import { canSaveWithChangeContext, changeContextLockReason } from '../utils/changeLog';
 import { matchesQuery } from '../utils/search';
+import { coBoDe, LOAI_CON_INFO, LOAI_CON_LIST } from '../utils/loaiCon';
+import { LOAI_VO_INFO, LOAI_VO_LIST } from '../utils/nhieuVo';
 
 interface AdminBranchEditorTabProps {
   /** Thông báo nhanh của app (thay hộp alert của trình duyệt). */
@@ -69,6 +72,9 @@ const EXCEL_EDIT_COLUMNS: CsvColumnKey[] = [
   'id_bo',
   'id_chong',
   'id_me',
+  'loai_con',
+  'id_bo_de',
+  'loai_vo',
   'thu_tu',
   'trang_thai',
   'nam_sinh',
@@ -85,6 +91,338 @@ const EXCEL_EDIT_COLUMNS: CsvColumnKey[] = [
   'ghi_chu',
   'chua_xac_minh',
 ];
+
+const EMPTY_PATCH: Partial<Member> = {};
+const SELECT_CLS =
+  'px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700';
+
+/**
+ * Ô chọn người (bố / chồng / mẹ). Chỉ dựng đầy đủ <select> khi đang sửa ô này;
+ * còn lại là một nút hiện tên đang chọn, để bảng nghìn dòng không dựng hàng
+ * trăm nghìn <option>.
+ */
+const PersonPickCell = React.memo(function PersonPickCell({
+  memberId,
+  col,
+  value,
+  selected,
+  candidates,
+  emptyLabel,
+  withGeneration,
+  disabled,
+  title,
+  ariaLabel,
+  excludeId,
+  onCell,
+}: {
+  memberId: string;
+  col: CsvColumnKey;
+  value: string;
+  selected: Member | undefined;
+  candidates: Member[];
+  emptyLabel: string;
+  withGeneration: boolean;
+  disabled?: boolean;
+  title?: string;
+  ariaLabel: string;
+  /** Bỏ người này khỏi danh sách chọn (ví dụ chính người đang sửa). */
+  excludeId?: string;
+  onCell: (memberId: string, col: CsvColumnKey, rawValue: string | boolean) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const selectRef = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (editing) selectRef.current?.focus();
+  }, [editing]);
+
+  const inList = !!selected && candidates.some((c) => c.id === selected.id);
+  const orphan = value && !inList ? selected : undefined;
+
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        disabled={disabled}
+        title={title}
+        aria-label={`${ariaLabel}: ${selected ? selected.ho_ten : value || emptyLabel}. Bấm để sửa`}
+        onClick={() => setEditing(true)}
+        className={`w-44 px-1.5 py-1 rounded text-left truncate cursor-pointer hover:bg-stone-100 disabled:text-stone-400 disabled:cursor-default ${selected ? '' : 'text-stone-400'}`}
+      >
+        {selected ? selected.ho_ten : value || '—'}
+      </button>
+    );
+  }
+  return (
+    <select
+      ref={selectRef}
+      value={value}
+      title={title}
+      aria-label={ariaLabel}
+      // Không thu về nút khi đổi giá trị: dùng phím mũi tên trên ô chọn đang
+      // đóng cũng phát sự kiện change; chỉ thu về khi rời ô.
+      onChange={(e) => onCell(memberId, col, e.target.value)}
+      onBlur={() => setEditing(false)}
+      className={`w-44 ${SELECT_CLS}`}
+    >
+      <option value="">{emptyLabel}</option>
+      {orphan && <option value={orphan.id}>{orphan.ho_ten} — hiện tại</option>}
+      {value && !selected && <option value={value}>{value} — không còn trên cây</option>}
+      {(excludeId ? candidates.filter((c) => c.id !== excludeId) : candidates).map((c) => (
+        <option key={c.id} value={c.id}>
+          {withGeneration ? `[Đời ${c.doi}] ${c.ho_ten}` : c.ho_ten}
+        </option>
+      ))}
+    </select>
+  );
+});
+
+interface ExcelRowProps {
+  row: Member;
+  patch: Partial<Member>;
+  idx: number;
+  byId: Map<string, Member>;
+  boList: Member[];
+  chongList: Member[];
+  wivesByHusband: Map<string, Member[]>;
+  onCell: (memberId: string, col: CsvColumnKey, rawValue: string | boolean) => void;
+}
+
+const ExcelRow = React.memo(function ExcelRow({
+  row,
+  patch,
+  idx,
+  byId,
+  boList,
+  chongList,
+  wivesByHusband,
+  onCell,
+}: ExcelRowProps) {
+  const isDirty = Object.keys(patch).length > 0;
+  const merged = { ...row, ...patch };
+
+  return (
+    <tr
+      className={isDirty ? 'bg-amber-50' : idx % 2 === 0 ? 'bg-white' : 'bg-stone-50/50'}
+    >
+      <td className="px-2.5 py-1 text-stone-400 font-mono border-r border-stone-200">{idx + 1}</td>
+      {EXCEL_EDIT_COLUMNS.map((col) => {
+        const val = merged[col];
+        if (col === 'id') {
+          return (
+            <td
+              key={col}
+              className="px-2.5 py-1 font-mono font-bold text-stone-700 border-r border-stone-200 bg-stone-100/70"
+            >
+              {row.id}
+            </td>
+          );
+        }
+        if (col === 'vai_tro') {
+          return (
+            <td key={col} className="p-0.5 border-r border-stone-200">
+              <select
+                value={String(val)}
+                onChange={(e) => onCell(row.id, col, e.target.value)}
+                className="w-36 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700 font-semibold"
+              >
+                <option value="xuat_dinh">Suất đinh</option>
+                <option value="vo_dau">Vợ / con dâu</option>
+                <option value="con_gai">Con gái</option>
+              </select>
+            </td>
+          );
+        }
+        if (col === 'gioi_tinh') {
+          return (
+            <td key={col} className="p-0.5 border-r border-stone-200">
+              <select
+                value={String(val)}
+                onChange={(e) => onCell(row.id, col, e.target.value)}
+                className="w-20 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700"
+              >
+                <option value="Nam">Nam</option>
+                <option value="Nu">Nữ</option>
+              </select>
+            </td>
+          );
+        }
+        if (col === 'trang_thai') {
+          return (
+            <td key={col} className="p-0.5 border-r border-stone-200">
+              <select
+                value={String(val)}
+                onChange={(e) => onCell(row.id, col, e.target.value)}
+                className="w-28 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700"
+              >
+                <option value="con_song">Còn sống</option>
+                <option value="da_mat">Đã mất</option>
+              </select>
+            </td>
+          );
+        }
+        if (col === 'doi' || col === 'thu_tu') {
+          return (
+            <td key={col} className="p-0.5 border-r border-stone-200">
+              <input
+                type="number"
+                min={1}
+                value={Number(val) || 1}
+                onChange={(e) => onCell(row.id, col, e.target.value)}
+                className="w-16 px-2 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700"
+              />
+            </td>
+          );
+        }
+
+        if (col === 'id_bo' || col === 'id_chong') {
+          const v = String(val ?? '');
+          return (
+            <td key={col} className="p-0.5 border-r border-stone-200">
+              <PersonPickCell
+                memberId={row.id}
+                col={col}
+                value={v}
+                selected={v ? byId.get(v) : undefined}
+                candidates={col === 'id_chong' ? chongList : boList}
+                emptyLabel="-- Chưa nối --"
+                withGeneration
+                ariaLabel={`${FIELD_LABELS[col]} của ${row.ho_ten || row.id}`}
+                onCell={onCell}
+              />
+            </td>
+          );
+        }
+
+        if (col === 'id_me') {
+          const rowFather = merged.id_bo ? byId.get(merged.id_bo) : undefined;
+          const candidates =
+            rowFather?.vai_tro === 'con_gai'
+              ? [rowFather]
+              : rowFather
+                ? (wivesByHusband.get(rowFather.id) ?? NO_MEMBERS)
+                : NO_MEMBERS;
+          const v = String(val ?? '');
+          return (
+            <td key={col} className="p-0.5 border-r border-stone-200">
+              <PersonPickCell
+                memberId={row.id}
+                col={col}
+                value={v}
+                selected={v ? byId.get(v) : undefined}
+                candidates={candidates}
+                emptyLabel="-- Chưa gán mẹ --"
+                withGeneration={false}
+                disabled={merged.vai_tro === 'vo_dau'}
+                title="Mẹ — chọn trong các vợ của bố"
+                ariaLabel={`${FIELD_LABELS[col]} của ${row.ho_ten || row.id}`}
+                onCell={onCell}
+              />
+            </td>
+          );
+        }
+
+        if (col === 'loai_con') {
+          return (
+            <td key={col} className="p-0.5 border-r border-stone-200">
+              <select
+                value={String(val ?? '')}
+                disabled={merged.vai_tro === 'vo_dau'}
+                onChange={(e) => onCell(row.id, col, e.target.value)}
+                className="w-36 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700 disabled:text-stone-400"
+                title="Con đẻ, con thừa tự, con nuôi hay con riêng của vợ"
+              >
+                {LOAI_CON_LIST.map((l) => (
+                  <option key={l} value={l}>
+                    {LOAI_CON_INFO[l].label}
+                  </option>
+                ))}
+              </select>
+            </td>
+          );
+        }
+
+        if (col === 'id_bo_de') {
+          const v = String(val ?? '');
+          return (
+            <td key={col} className="p-0.5 border-r border-stone-200">
+              <PersonPickCell
+                memberId={row.id}
+                col={col}
+                value={v}
+                selected={v ? byId.get(v) : undefined}
+                candidates={boList}
+                excludeId={row.id}
+                emptyLabel="-- Không có trên cây --"
+                withGeneration
+                disabled={!coBoDe(merged.loai_con)}
+                title="Bố (mẹ) đẻ của con nuôi, con thừa tự"
+                ariaLabel={`${FIELD_LABELS[col]} của ${row.ho_ten || row.id}`}
+                onCell={onCell}
+              />
+            </td>
+          );
+        }
+
+        if (col === 'loai_vo') {
+          return (
+            <td key={col} className="p-0.5 border-r border-stone-200">
+              <select
+                value={String(val ?? '')}
+                disabled={merged.vai_tro !== 'vo_dau'}
+                onChange={(e) => onCell(row.id, col, e.target.value)}
+                className="w-32 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700 disabled:text-stone-400"
+                title="Vợ cả, vợ kế hay vợ lẽ (chỉ vợ / con dâu)"
+              >
+                {LOAI_VO_LIST.map((l) => (
+                  <option key={l} value={l}>
+                    {LOAI_VO_INFO[l].label}
+                  </option>
+                ))}
+              </select>
+            </td>
+          );
+        }
+
+        if (col === 'chua_xac_minh') {
+          return (
+            <td key={col} className="p-0.5 border-r border-stone-200 text-center">
+              <input
+                type="checkbox"
+                checked={val === true || val === '1'}
+                onChange={(e) => onCell(row.id, col, e.target.checked)}
+                className="w-4 h-4 accent-amber-700 cursor-pointer align-middle"
+                title="Chưa xác minh (hiện dấu ?)"
+              />
+            </td>
+          );
+        }
+
+        const widthCls =
+          col === 'ho_ten'
+            ? 'w-48 font-bold'
+            : col === 'ghi_chu'
+              ? 'w-72'
+              : col === 'thong_tin_chong' || col === 'dia_chi'
+                ? 'w-52'
+                : 'w-32';
+
+        return (
+          <td key={col} className="p-0.5 border-r border-stone-200">
+            <input
+              type="text"
+              value={String(val ?? '')}
+              onChange={(e) => onCell(row.id, col, e.target.value)}
+              className={`${widthCls} px-2 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700`}
+            />
+          </td>
+        );
+      })}
+    </tr>
+  );
+});
+
+const NO_MEMBERS: Member[] = [];
+
 
 export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
   members,
@@ -145,6 +483,10 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
     notice?: string;
     nonce: number;
     afterConfirm?: () => void;
+    /** Hoàn tác theo thao tác: phần chênh lệch để dựng lại đề xuất khi cây đổi. */
+    undoOps?: UndoOps;
+    /** Hoàn tác theo ảnh chụp cả cây: mở ra chưa tích ô nào. */
+    wholeTreeUndo?: boolean;
   } | null>(null);
 
   const warnings = useMemo(() => detectDataWarnings(members), [members]);
@@ -216,6 +558,40 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       .sort((a, b) => a.doi - b.doi || a.id.localeCompare(b.id, 'vi'));
   }, [excelDoi, excelSearch, excelWarningOnly, members, warningIdsByCat]);
 
+  // Danh sách ứng viên bố / chồng / mẹ: tính một lần, dùng chung cho mọi hàng.
+  const boList = useMemo(() => members.filter((m) => m.vai_tro !== 'vo_dau'), [members]);
+  const chongList = useMemo(() => members.filter((m) => m.vai_tro === 'xuat_dinh'), [members]);
+  const wivesByHusband = useMemo(() => {
+    const map = new Map<string, Member[]>();
+    for (const m of members) {
+      if (m.vai_tro !== 'vo_dau' || !m.id_chong) continue;
+      const arr = map.get(m.id_chong);
+      if (arr) arr.push(m);
+      else map.set(m.id_chong, [m]);
+    }
+    for (const arr of map.values()) arr.sort((a, b) => a.thu_tu - b.thu_tu);
+    return map;
+  }, [members]);
+
+  const updateExcelCell = useCallback(
+    (memberId: string, col: CsvColumnKey, rawValue: string | boolean) => {
+      const parsedValue =
+        col === 'doi' || col === 'thu_tu'
+          ? Math.max(1, parseInt(String(rawValue), 10) || 1)
+          : col === 'chua_xac_minh'
+            ? rawValue === true || rawValue === '1'
+            : rawValue;
+      setDirtyEdits((prev) => ({
+        ...prev,
+        [memberId]: {
+          ...(prev[memberId] ?? {}),
+          [col]: parsedValue,
+        },
+      }));
+    },
+    []
+  );
+
   // Password Gate before entering Tab `🛠️ Sửa thông tin & Nối nhánh`
   if (!unlocked) {
     return (
@@ -283,6 +659,8 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       source?: 'admin_direct' | 'undo';
       consumeUndo?: boolean;
       afterConfirm?: () => void;
+      undoOps?: UndoOps;
+      wholeTreeUndo?: boolean;
     } = {},
   ) => {
     const mode = opts.mode ?? 'partial';
@@ -313,6 +691,11 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       historyAvailable,
       nonce: Date.now(),
       afterConfirm: opts.afterConfirm,
+      undoOps: opts.undoOps,
+      wholeTreeUndo: opts.wholeTreeUndo,
+      notice: opts.wholeTreeUndo
+        ? 'Mục hoàn tác này so với ảnh chụp CẢ CÂY lúc thao tác. Các ô dưới đây gồm cả những gì người khác đã sửa, thêm sau đó. Chỉ tích những ô bạn thật sự muốn trả về cũ.'
+        : undefined,
     });
   };
 
@@ -337,7 +720,10 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
     } catch (err: any) {
       if (err instanceof VersionConflictError && fetchFreshMembers) {
         const fresh = await fetchFreshMembers();
-        const diff = buildMemberDiff(fresh, compareState.proposed, { mode: compareState.mode });
+        // Hoàn tác theo thao tác: dựng lại đề xuất trên cây vừa tải, để
+        // không trả thay đổi mới của người khác về bản cũ đang giữ trên máy.
+        const proposed = compareState.undoOps ? undoTarget(fresh, compareState.undoOps) : compareState.proposed;
+        const diff = buildMemberDiff(fresh, proposed, { mode: compareState.mode });
         const involvedIds = [...new Set(diff.cells.map((c) => c.memberId))];
         let history = compareState.history;
         let historyAvailable = compareState.historyAvailable;
@@ -349,6 +735,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
         setCompareState({
           ...compareState,
           current: fresh,
+          proposed,
           history,
           historyAvailable,
           notice: err.message,
@@ -364,10 +751,17 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
     const latest = undoStack[0];
     if (!latest) return;
     if (!guardChangeContext()) return;
-    await requestCompare(latest.previousMembers, latest.label, {
+    // Chỉ đảo đúng phần thao tác đó đã đổi, trên cây HIỆN TẠI: những gì người
+    // khác sửa, thêm sau thời điểm ấy giữ nguyên. Mục cũ không có phần chênh
+    // lệch (ghi dở một phần, nạp thay toàn bộ) thì so với ảnh chụp cả cây,
+    // màn So sánh sẽ hiện mọi ô khác để người dùng tự chọn.
+    const target = latest.ops ? undoTarget(members, latest.ops) : latest.previousMembers;
+    await requestCompare(target, latest.label, {
       mode: 'replaceAll',
       source: 'undo',
       consumeUndo: true,
+      undoOps: latest.ops,
+      wholeTreeUndo: !latest.ops,
     });
   };
 
@@ -380,6 +774,11 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       id_chong: member.vai_tro === 'vo_dau' ? '' : member.id_chong,
       // Ngắt khỏi bố thì gỡ luôn gán mẹ để tránh mẹ của nhà cũ còn dính lại.
       id_me: member.vai_tro === 'vo_dau' ? member.id_me : '',
+      // Con nuôi / thừa tự / con riêng là quan hệ với nhà vừa ngắt: bỏ luôn.
+      loai_con: member.vai_tro === 'vo_dau' ? member.loai_con : '',
+      id_bo_de: member.vai_tro === 'vo_dau' ? member.id_bo_de : '',
+      // Ngắt vợ khỏi chồng: vợ kế / vợ lẽ là so với nhà chồng cũ, bỏ luôn.
+      loai_vo: '',
     };
     await requestCompare([updated], `Ngắt nhánh ${member.ho_ten}`);
   };
@@ -400,6 +799,9 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
         id_chong: targetRed.id,
         id_bo: '',
         id_me: '',
+        loai_con: '',
+        id_bo_de: '',
+        loai_vo: '',
         doi: targetRed.doi,
         thu_tu: nextOrder,
       };
@@ -441,6 +843,8 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
             : targetWives.some((w) => w.id === source.id_me)
               ? source.id_me
               : '',
+        // Nối về đúng bố đẻ đã ghi: thành con đẻ, bỏ ghi con nuôi / thừa tự.
+        ...(source.id_bo_de === targetRed.id ? { loai_con: '' as const, id_bo_de: '' } : {}),
         doi: targetRed.doi + 1,
         thu_tu: nextOrder,
       };
@@ -511,6 +915,16 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
     }
   };
 
+  // "Đã xem lại" cho một ghi chú cần xem lại: thêm câu "Đã xem lại (nguồn)."
+  // vào cuối ghi chú, qua màn hình So sánh như mọi lần ghi khác.
+  const handleMarkNoteReviewed = async (member: Member) => {
+    if (!guardChangeContext()) return;
+    await requestCompare(
+      [{ ...member, ghi_chu: markNoteReviewed(member.ghi_chu, confirmedBy) }],
+      `Đánh dấu đã xem lại ghi chú của ${member.ho_ten}`,
+    );
+  };
+
   // Fix ALL generation mismatches across the tree in 1 click (top-down BFS)
   const handleFixAllGenerations = async () => {
     if (!guardChangeContext()) return;
@@ -550,23 +964,16 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
     setFocusRequest({ memberId: w.memberId, nonce: Date.now() });
   };
 
-  const dirtyCount = Object.keys(dirtyEdits).length;
+  // Màn hẹp cả tab cuộn dọc: tới một người hoặc bắt đầu nối thì đưa cây vào tầm
+  // nhìn (máy tính cây luôn ở sẵn đó nên không đổi gì).
+  const treeBoxRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (focusRequest || connectingSource) {
+      treeBoxRef.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [focusRequest, connectingSource]);
 
-  const updateExcelCell = (memberId: string, col: CsvColumnKey, rawValue: string | boolean) => {
-    const parsedValue =
-      col === 'doi' || col === 'thu_tu'
-        ? Math.max(1, parseInt(String(rawValue), 10) || 1)
-        : col === 'chua_xac_minh'
-          ? rawValue === true || rawValue === '1'
-          : rawValue;
-    setDirtyEdits((prev) => ({
-      ...prev,
-      [memberId]: {
-        ...(prev[memberId] ?? {}),
-        [col]: parsedValue,
-      },
-    }));
-  };
+  const dirtyCount = Object.keys(dirtyEdits).length;
 
   const saveAllExcelChanges = async () => {
     if (dirtyCount === 0) return;
@@ -599,7 +1006,10 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
       : [];
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 bg-[#fdf8ef]">
+    // Màn hẹp: các khối phía trên đã cao hơn màn hình nên cả tab cuộn dọc, cây và
+    // bảng có chiều cao riêng (nếu chỉ co giãn thì còn 0px). Cây thấp hơn vùng cuộn để
+    // còn chỗ đặt tay cuộn trang. Từ lg: vừa một màn như cũ.
+    <div className="flex-1 flex flex-col min-h-0 max-lg:overflow-y-auto bg-[#fdf8ef]">
       {/* 1. Real-time Warning & Action Toolbar */}
       <div className="px-3 sm:px-5 py-2.5 bg-white border-b border-stone-200 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
         {/* Three Real-time Warning Badges */}
@@ -706,6 +1116,9 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                   ghi_chu: '',
                   chua_xac_minh: false,
                   id_me: '',
+                  loai_con: '',
+                  id_bo_de: '',
+                  loai_vo: '',
                   xac_nhan: 'chua',
                   xac_nhan_boi: '',
                   xac_nhan_luc: null,
@@ -793,8 +1206,23 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                       [Đời {w.doi}] {w.memberName} ({w.memberId})
                     </div>
                     <div className="text-[11px] text-stone-600 cat-ngang">{w.message}</div>
+                    {w.category === 'ocr_warning' && (
+                      <div className="text-[11px] text-stone-800 cat-ngang" title={m.ghi_chu}>
+                        Ghi chú: {m.ghi_chu}
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
+                    {w.category === 'ocr_warning' && (
+                      <button
+                        type="button"
+                        onClick={() => handleMarkNoteReviewed(m)}
+                        title="Xem lại xong thì bấm: app thêm câu “Đã xem lại” vào cuối ghi chú và cảnh báo này hết"
+                        className="px-2 py-0.5 rounded bg-emerald-700 text-white font-bold text-[11px] cursor-pointer"
+                      >
+                        Đã xem lại
+                      </button>
+                    )}
                     {w.category === 'generation_mismatch' && (
                       <button
                         type="button"
@@ -833,7 +1261,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
 
       {/* 2A. Visual Drag-Cut-Connect Workspace */}
       {subMode === 'VISUAL_TREE' ? (
-        <div className="flex-1 flex flex-col lg:flex-row min-h-0">
+        <div className="flex-1 max-lg:flex-none flex flex-col lg:flex-row min-h-0">
           {/* Left/Top Tray: Khay Đang ngắt / Chưa nối nhánh */}
           <div className="w-full lg:w-80 bg-white border-b lg:border-b-0 lg:border-r border-stone-200 flex flex-col max-h-56 lg:max-h-full shrink-0">
             <div className="px-3.5 py-2.5 bg-stone-100 border-b border-stone-200 flex items-center justify-between">
@@ -958,7 +1386,11 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
           </div>
 
           {/* Right/Main Interactive Org Chart Canvas in Editable Mode */}
-          <div className="flex-1 min-h-0 flex flex-col">
+          {/* min-w-0: không có thì cây rộng kéo giãn khung ra ngoài màn hình, "Mở hết" thấy trống */}
+          <div
+            ref={treeBoxRef}
+            className="flex-1 max-lg:flex-none max-lg:h-[50dvh] min-w-0 min-h-0 flex flex-col"
+          >
             <OrgChartCanvas
               members={members}
               selectedMemberId={null}
@@ -972,6 +1404,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
               focusRequest={focusRequest}
               avatarUrls={avatarUrls}
               editableMode={true}
+              viewStorageScope="sua"
               connectingSource={connectingSource}
               onStartConnect={(m) =>
                 setConnectingSource((prev) => (prev?.id === m.id ? null : m))
@@ -988,7 +1421,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
           </div>
         </div>
       ) : (
-        <div className="flex-1 flex flex-col min-h-0 bg-white">
+        <div className="flex-1 max-lg:flex-none max-lg:h-[85dvh] flex flex-col min-h-0 bg-white">
           {/* 2B. Excel-style Fast Batch Table Editor */}
           {/* Excel Filter & Batch Save Bar */}
           <div className="px-4 py-2.5 bg-stone-50 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
@@ -1088,180 +1521,19 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-200">
-                {excelRows.map((row, idx) => {
-                  const patch = dirtyEdits[row.id] ?? {};
-                  const isDirty = Object.keys(patch).length > 0;
-                  const merged = { ...row, ...patch };
-
-                  return (
-                    <tr
-                      key={row.id}
-                      className={
-                        isDirty ? 'bg-amber-50' : idx % 2 === 0 ? 'bg-white' : 'bg-stone-50/50'
-                      }
-                    >
-                      <td className="px-2.5 py-1 text-stone-400 font-mono border-r border-stone-200">
-                        {idx + 1}
-                      </td>
-                      {EXCEL_EDIT_COLUMNS.map((col) => {
-                        const val = merged[col];
-                        if (col === 'id') {
-                          return (
-                            <td
-                              key={col}
-                              className="px-2.5 py-1 font-mono font-bold text-stone-700 border-r border-stone-200 bg-stone-100/70"
-                            >
-                              {row.id}
-                            </td>
-                          );
-                        }
-                        if (col === 'vai_tro') {
-                          return (
-                            <td key={col} className="p-0.5 border-r border-stone-200">
-                              <select
-                                value={String(val)}
-                                onChange={(e) => updateExcelCell(row.id, col, e.target.value)}
-                                className="w-36 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700 font-semibold"
-                              >
-                                <option value="xuat_dinh">Suất đinh</option>
-                                <option value="vo_dau">Vợ / con dâu</option>
-                                <option value="con_gai">Con gái</option>
-                              </select>
-                            </td>
-                          );
-                        }
-                        if (col === 'gioi_tinh') {
-                          return (
-                            <td key={col} className="p-0.5 border-r border-stone-200">
-                              <select
-                                value={String(val)}
-                                onChange={(e) => updateExcelCell(row.id, col, e.target.value)}
-                                className="w-20 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700"
-                              >
-                                <option value="Nam">Nam</option>
-                                <option value="Nu">Nữ</option>
-                              </select>
-                            </td>
-                          );
-                        }
-                        if (col === 'trang_thai') {
-                          return (
-                            <td key={col} className="p-0.5 border-r border-stone-200">
-                              <select
-                                value={String(val)}
-                                onChange={(e) => updateExcelCell(row.id, col, e.target.value)}
-                                className="w-28 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700"
-                              >
-                                <option value="con_song">Còn sống</option>
-                                <option value="da_mat">Đã mất</option>
-                              </select>
-                            </td>
-                          );
-                        }
-                        if (col === 'doi' || col === 'thu_tu') {
-                          return (
-                            <td key={col} className="p-0.5 border-r border-stone-200">
-                              <input
-                                type="number"
-                                min={1}
-                                value={Number(val) || 1}
-                                onChange={(e) => updateExcelCell(row.id, col, e.target.value)}
-                                className="w-16 px-2 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700"
-                              />
-                            </td>
-                          );
-                        }
-
-                        if (col === 'id_bo' || col === 'id_chong') {
-                          const candidates = members.filter((m) => col === 'id_chong' ? m.vai_tro === 'xuat_dinh' : m.vai_tro !== 'vo_dau');
-                          const current = val && !candidates.some((c) => c.id === val) ? byId.get(String(val)) : undefined;
-                          return (
-                            <td key={col} className="p-0.5 border-r border-stone-200">
-                              <select value={String(val ?? '')} onChange={(e) => updateExcelCell(row.id, col, e.target.value)} className="w-44 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700">
-                                <option value="">-- Chưa nối --</option>
-                                {current && <option value={current.id}>{current.ho_ten} — hiện tại</option>}
-                                {candidates.map((c) => <option key={c.id} value={c.id}>[Đời {c.doi}] {c.ho_ten}</option>)}
-                              </select>
-                            </td>
-                          );
-                        }
-
-                        if (col === 'id_me') {
-                          const rowFather = merged.id_bo ? byId.get(merged.id_bo) : undefined;
-                          const candidates =
-                            rowFather?.vai_tro === 'con_gai'
-                              ? [rowFather]
-                              : rowFather
-                                ? members
-                                    .filter((m) => m.vai_tro === 'vo_dau' && m.id_chong === rowFather.id)
-                                    .sort((a, b) => a.thu_tu - b.thu_tu)
-                                : [];
-                          const current =
-                            merged.id_me && !candidates.some((c) => c.id === merged.id_me)
-                              ? byId.get(merged.id_me)
-                              : undefined;
-                          return (
-                            <td key={col} className="p-0.5 border-r border-stone-200">
-                              <select
-                                value={String(val ?? '')}
-                                disabled={merged.vai_tro === 'vo_dau'}
-                                onChange={(e) => updateExcelCell(row.id, col, e.target.value)}
-                                className="w-44 px-1.5 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700 disabled:text-stone-400"
-                                title="Mẹ — chọn trong các vợ của bố"
-                              >
-                                <option value="">-- Chưa gán mẹ --</option>
-                                {current && (
-                                  <option value={current.id}>
-                                    {current.ho_ten} — hiện tại
-                                  </option>
-                                )}
-                                {candidates.map((c) => (
-                                  <option key={c.id} value={c.id}>
-                                    {c.ho_ten}
-                                  </option>
-                                ))}
-                              </select>
-                            </td>
-                          );
-                        }
-
-                        if (col === 'chua_xac_minh') {
-                          return (
-                            <td key={col} className="p-0.5 border-r border-stone-200 text-center">
-                              <input
-                                type="checkbox"
-                                checked={val === true || val === '1'}
-                                onChange={(e) => updateExcelCell(row.id, col, e.target.checked)}
-                                className="w-4 h-4 accent-amber-700 cursor-pointer align-middle"
-                                title="Chưa xác minh (hiện dấu ?)"
-                              />
-                            </td>
-                          );
-                        }
-
-                        const widthCls =
-                          col === 'ho_ten'
-                            ? 'w-48 font-bold'
-                            : col === 'ghi_chu'
-                            ? 'w-72'
-                            : col === 'thong_tin_chong' || col === 'dia_chi'
-                            ? 'w-52'
-                            : 'w-32';
-
-                        return (
-                          <td key={col} className="p-0.5 border-r border-stone-200">
-                            <input
-                              type="text"
-                              value={String(val ?? '')}
-                              onChange={(e) => updateExcelCell(row.id, col, e.target.value)}
-                              className={`${widthCls} px-2 py-1 rounded bg-transparent focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-700`}
-                            />
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  );
-                })}
+                {excelRows.map((row, idx) => (
+                  <ExcelRow
+                    key={row.id}
+                    row={row}
+                    patch={dirtyEdits[row.id] ?? EMPTY_PATCH}
+                    idx={idx}
+                    byId={byId}
+                    boList={boList}
+                    chongList={chongList}
+                    wivesByHusband={wivesByHusband}
+                    onCell={updateExcelCell}
+                  />
+                ))}
               </tbody>
             </table>
           </div>
@@ -1278,6 +1550,7 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
           history={compareState.history}
           historyAvailable={compareState.historyAvailable}
           notice={compareState.notice}
+          startUnselected={compareState.wholeTreeUndo === true}
           onCancel={() => setCompareState(null)}
           onConfirm={handleConfirmCompare}
         />

@@ -132,6 +132,11 @@ create index if not exists quy_nhat_ky_dot_idx on public.quy_nhat_ky (dot_id, at
 alter table public.quy_dot add column if not exists ma_ck text not null default '';
 alter table public.quy_dot add column if not exists cong_bo boolean not null default false;
 alter table public.quy_dot add column if not exists cong_bo_luc timestamptz;
+-- Tồn quỹ đầu kỳ ĐÓNG BĂNG lúc chốt đợt (null = đợt đang mở, tồn đầu tính
+-- theo sổ hiện tại). Trước 1/2027 tồn đầu của đợt đã chốt vẫn tính lại mỗi
+-- lần xem: thủ quỹ ghi chi vào một đợt trước còn mở, hay Admin sửa số dư
+-- đầu, là báo cáo "Đã chốt sổ" đã công bố đổi số mà nhật ký đợt đó không ghi gì.
+alter table public.quy_dot add column if not exists ton_dau_chot bigint;
 alter table public.quy_phai_thu add column if not exists ma integer;
 -- Khóa dòng sao kê đã ghi (chống ghi trùng khi dán lại sao kê).
 alter table public.quy_phieu_thu add column if not exists sao_ke_key text not null default '';
@@ -472,6 +477,8 @@ $$;
 --   miễn và số tiền; dòng tự động không còn đủ điều kiện (đã mất, bị xóa
 --   khỏi cây...) mà chưa đóng đồng nào thì bỏ; dòng đã sửa tay hoặc đã
 --   có phiếu thì giữ. Tên, đời, năm sinh luôn cập nhật theo cây.
+--   Dòng đã có phiếu mà tính lại sẽ thành miễn / phải thu ít hơn số đã đóng
+--   thì giữ nguyên (đếm ở 'giu').
 create or replace function public.quy_lap_danh_sach(p_dot_id uuid) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
@@ -479,6 +486,7 @@ declare
   v_them integer;
   v_bo integer;
   v_cap integer;
+  v_giu integer;
   v_ma integer;
   v_ten text := public.quy_ten_nguoi_lam();
 begin
@@ -508,6 +516,20 @@ begin
    where p.dot_id = p_dot_id and m.id = p.member_id
      and (p.ho_ten, p.doi, p.nam_sinh) is distinct from (m.ho_ten, m.doi, m.nam_sinh);
 
+  -- Người ĐÃ ĐÓNG tiền mà tính lại sẽ thành miễn, hoặc số phải thu mới nhỏ hơn
+  -- số đã đóng (Admin hạ mức đóng, đặt tuổi miễn sau khi đã thu): GIỮ NGUYÊN
+  -- dòng đó, đếm vào 'giu' để báo Admin (hủy phiếu hoặc sửa tay từng dòng),
+  -- cùng điều kiện với quy_sua_dong. Trước 1/2027 dòng bị tính lại, sinh ra
+  -- "miễn mà đã đóng 300.000 đ" và các nơi cộng "còn thiếu" ra số khác nhau.
+  select count(*) into v_giu
+    from public.quy_phai_thu p
+    join public.quy_ung_vien(p_dot_id) u on u.member_id = p.member_id
+   where p.dot_id = p_dot_id and not p.sua_tay
+     and (p.mien, p.ly_do_mien, p.so_tien)
+         is distinct from (u.mien, u.ly_do_mien, p.so_suat * d.muc_moi_suat)
+     and public.quy_da_dong(p_dot_id, p.member_id) > 0
+     and (u.mien or p.so_suat * d.muc_moi_suat < public.quy_da_dong(p_dot_id, p.member_id));
+
   update public.quy_phai_thu p
      set mien = u.mien, ly_do_mien = u.ly_do_mien,
          so_tien = p.so_suat * d.muc_moi_suat,
@@ -515,7 +537,9 @@ begin
     from public.quy_ung_vien(p_dot_id) u
    where p.dot_id = p_dot_id and u.member_id = p.member_id and not p.sua_tay
      and (p.mien, p.ly_do_mien, p.so_tien)
-         is distinct from (u.mien, u.ly_do_mien, p.so_suat * d.muc_moi_suat);
+         is distinct from (u.mien, u.ly_do_mien, p.so_suat * d.muc_moi_suat)
+     and not (public.quy_da_dong(p_dot_id, p.member_id) > 0
+              and (u.mien or p.so_suat * d.muc_moi_suat < public.quy_da_dong(p_dot_id, p.member_id)));
   get diagnostics v_cap = row_count;
 
   -- Người mới nhận mã chuyển khoản tiếp theo (mã cũ không đổi).
@@ -534,8 +558,8 @@ begin
   get diagnostics v_them = row_count;
 
   perform public.quy_ghi_nhat_ky(p_dot_id, '', 'lap_danh_sach',
-    jsonb_build_object('them', v_them, 'bo', v_bo, 'cap_nhat', v_cap));
-  return jsonb_build_object('them', v_them, 'bo', v_bo, 'cap_nhat', v_cap);
+    jsonb_build_object('them', v_them, 'bo', v_bo, 'cap_nhat', v_cap, 'giu', v_giu));
+  return jsonb_build_object('them', v_them, 'bo', v_bo, 'cap_nhat', v_cap, 'giu', v_giu);
 end;
 $$;
 
@@ -622,7 +646,27 @@ begin
 end;
 $$;
 
--- Chốt đợt (p_chot = true): khóa ghi thu, đóng băng chi của từng dòng.
+-- Tồn đầu của một đợt TÍNH THEO SỔ HIỆN TẠI = số dư trước khi dùng app + thu −
+-- chi của các đợt xếp trước (theo năm, rồi lúc tạo). Hàm nội bộ.
+create or replace function public.quy_ton_dau_tinh(p_dot_id uuid) returns bigint
+language sql stable security definer set search_path = public as $$
+  select coalesce((select c.so_du_dau from public.quy_cai_dat c where c.id = 1), 0)
+       + coalesce((
+           select sum(coalesce(th.thu, 0) - coalesce(ch.chi, 0))
+             from public.quy_dot d
+             join public.quy_dot d2
+               on (d2.nam, d2.created_at, d2.id) < (d.nam, d.created_at, d.id)
+             left join lateral (
+               select sum(x.so_tien) as thu from public.quy_phieu_thu x
+                where x.dot_id = d2.id and not x.huy) th on true
+             left join lateral (
+               select sum(y.so_tien) as chi from public.quy_phieu_chi y
+                where y.dot_id = d2.id and not y.huy) ch on true
+            where d.id = p_dot_id), 0)::bigint
+$$;
+
+-- Chốt đợt (p_chot = true): khóa ghi thu, đóng băng chi của từng dòng và tồn
+-- quỹ đầu kỳ (ton_dau_chot). Mở lại thì tồn đầu lại tính theo sổ hiện tại.
 -- Mở lại (p_chot = false): ghi tiếp được.
 create or replace function public.quy_chot_dot(p_dot_id uuid, p_chot boolean)
 returns void
@@ -650,15 +694,18 @@ begin
      where p.dot_id = p_dot_id and p.member_id = c.member_id;
     update public.quy_dot
        set trang_thai = 'da_chot', chot_boi = auth.uid(), chot_luc = now(),
+           ton_dau_chot = public.quy_ton_dau_tinh(p_dot_id),
            updated_at = now()
      where id = p_dot_id;
-    perform public.quy_ghi_nhat_ky(p_dot_id, '', 'chot_dot', '{}'::jsonb);
+    perform public.quy_ghi_nhat_ky(p_dot_id, '', 'chot_dot',
+      jsonb_build_object('ton_dau', public.quy_ton_dau_tinh(p_dot_id)));
   else
     if d.trang_thai = 'mo' then
       return;
     end if;
     update public.quy_dot
-       set trang_thai = 'mo', chot_boi = null, chot_luc = null, updated_at = now()
+       set trang_thai = 'mo', chot_boi = null, chot_luc = null,
+           ton_dau_chot = null, updated_at = now()
      where id = p_dot_id;
     perform public.quy_ghi_nhat_ky(p_dot_id, '', 'mo_lai_dot', '{}'::jsonb);
   end if;
@@ -949,7 +996,8 @@ begin
 
   perform public.quy_ghi_nhat_ky(p_dot_id, v_member, 'ghi_thu', jsonb_build_object(
     'ho_ten', v_ten, 'phieu', v_out, 'hinh_thuc', p_hinh_thuc,
-    'ngay_thu', p_ngay_thu, 'sao_ke', v_key <> ''));
+    'ngay_thu', p_ngay_thu, 'sao_ke', v_key <> '',
+    'an_danh', v_cd > 0 and coalesce(p_an_danh, false), 'chi', v_chi));
   return jsonb_build_object('phieu', v_out);
 end;
 $$;
@@ -1503,6 +1551,7 @@ declare
   v_bang_vang jsonb;
   v_bao jsonb;
   v_ton_dau bigint;
+  v_ton_dau_tinh bigint;
 begin
   if v_role = '' then
     raise exception 'Chưa đăng nhập hoặc tài khoản chưa được duyệt'
@@ -1523,8 +1572,20 @@ begin
       into v_map from public.quy_chi_goc_map() c;
   end if;
 
-  -- Dòng phải thu, kèm số đã đóng và chi.
-  with r as (select * from public.quy_dong_dot(p_dot_id, v_map))
+  -- Dòng phải thu, kèm số đã đóng và chi. Công đức ẩn danh: chỉ Admin, thủ
+  -- quỹ và nhà người đó thấy cộng vào dòng của người đó.
+  with an as (
+    select t.member_id, sum(t.so_tien)::bigint as so_tien
+      from public.quy_phieu_thu t
+     where t.dot_id = p_dot_id and not t.huy and t.loai = 'cong_duc'
+       and t.an_danh and t.member_id <> ''
+     group by t.member_id
+  ),
+  r as (
+    select q.*, coalesce(an.so_tien, 0)::bigint as cd_an
+      from public.quy_dong_dot(p_dot_id, v_map) q
+      left join an on an.member_id = q.member_id
+  )
   select
     jsonb_build_object(
       'so_dong', count(*),
@@ -1535,7 +1596,11 @@ begin
       'phai_thu', coalesce(sum(r.phai_thu), 0),
       'da_thu', coalesce(sum(r.da_dong), 0),
       'con_thieu', coalesce(sum(greatest(r.phai_thu - r.da_dong, 0)), 0)),
-    coalesce(jsonb_agg(to_jsonb(r) order by r.chi, r.doi, r.ho_ten, r.member_id)
+    coalesce(jsonb_agg(
+               (to_jsonb(r) - 'cd_an')
+               || case when v_ql or r.member_id = any (v_nha) then '{}'::jsonb
+                       else jsonb_build_object('cong_duc', r.cong_duc - r.cd_an) end
+               order by r.chi, r.doi, r.ho_ten, r.member_id)
                filter (where v_all or r.member_id = any (v_branch)
                              or r.member_id = any (v_nha)), '[]'::jsonb)
     into v_tong, v_rows
@@ -1548,7 +1613,9 @@ begin
                 when d.trang_thai = 'mo' then coalesce(v_map ->> x.member_id, x.chi_goc)
                 else coalesce((select p.chi_goc from public.quy_phai_thu p
                                 where p.dot_id = x.dot_id and p.member_id = x.member_id),
-                              x.chi_goc) end as chi
+                              x.chi_goc) end as chi,
+           (x.an_danh and not v_ql and x.nguoi_ghi is distinct from auth.uid()
+            and not (x.member_id <> '' and x.member_id = any (v_nha))) as an_che
       from public.quy_phieu_thu x
      where x.dot_id = p_dot_id
   )
@@ -1559,9 +1626,12 @@ begin
       'chuyen_khoan', coalesce(sum(t.so_tien) filter (where not t.huy and t.hinh_thuc = 'chuyen_khoan'), 0),
       'so_phieu', count(*) filter (where not t.huy)),
     coalesce(jsonb_agg(jsonb_build_object(
-        'id', t.id, 'so_phieu', t.so_phieu, 'member_id', t.member_id,
-        'ho_ten', t.ho_ten, 'loai', t.loai, 'so_tien', t.so_tien,
-        'hinh_thuc', t.hinh_thuc, 'ngay_thu', t.ngay_thu, 'ghi_chu', t.ghi_chu,
+        'id', t.id, 'so_phieu', t.so_phieu,
+        'member_id', case when t.an_che then '' else t.member_id end,
+        'ho_ten', case when t.an_che then 'Người hảo tâm' else t.ho_ten end,
+        'loai', t.loai, 'so_tien', t.so_tien,
+        'hinh_thuc', t.hinh_thuc, 'ngay_thu', t.ngay_thu,
+        'ghi_chu', case when t.an_che then '' else t.ghi_chu end,
         'an_danh', t.an_danh, 'chi', t.chi, 'nguoi_ghi_ten', t.nguoi_ghi_ten,
         'cua_toi', t.nguoi_ghi is not distinct from auth.uid(),
         'tu_sao_ke', t.sao_ke_key <> '',
@@ -1634,24 +1704,19 @@ begin
       into v_bc_chi
       from g left join public.members m on m.id = g.chi;
 
-    -- Tồn đầu = số dư trước khi dùng app + thu − chi của các đợt trước.
-    select coalesce((select c.so_du_dau from public.quy_cai_dat c where c.id = 1), 0)
-         + coalesce((
-             select sum(coalesce(th.thu, 0) - coalesce(ch.chi, 0))
-               from public.quy_dot d2
-               left join lateral (
-                 select sum(x.so_tien) as thu from public.quy_phieu_thu x
-                  where x.dot_id = d2.id and not x.huy) th on true
-               left join lateral (
-                 select sum(y.so_tien) as chi from public.quy_phieu_chi y
-                  where y.dot_id = d2.id and not y.huy) ch on true
-              where (d2.nam, d2.created_at, d2.id) < (d.nam, d.created_at, d.id)), 0)
-      into v_ton_dau;
+    -- Tồn đầu: đợt đã chốt lấy số đóng băng lúc chốt; đợt đang mở tính theo sổ
+    -- hiện tại (số dư trước khi dùng app + thu − chi của các đợt trước).
+    -- ton_dau_lech = sổ hiện tại − số đã chốt: khác 0 nghĩa là sau khi chốt có
+    -- người sửa đợt trước hoặc số dư đầu; app hiện ghi chú, không tự đổi số.
+    v_ton_dau_tinh := public.quy_ton_dau_tinh(p_dot_id);
+    v_ton_dau := case when d.trang_thai = 'da_chot' and d.ton_dau_chot is not null
+                      then d.ton_dau_chot else v_ton_dau_tinh end;
 
     with thu as (select * from public.quy_phieu_thu x where x.dot_id = p_dot_id and not x.huy),
          chi as (select * from public.quy_phieu_chi y where y.dot_id = p_dot_id and not y.huy)
     select jsonb_build_object(
       'ton_dau', v_ton_dau,
+      'ton_dau_lech', v_ton_dau_tinh - v_ton_dau,
       'thu_dinh', (select coalesce(sum(thu.so_tien), 0) from thu where thu.loai = 'dinh'),
       'thu_cong_duc', (select coalesce(sum(thu.so_tien), 0) from thu where thu.loai = 'cong_duc'),
       'tong_thu', (select coalesce(sum(thu.so_tien), 0) from thu),
@@ -1759,6 +1824,12 @@ declare
   v_role text := public.my_role();
   v_ql boolean := public.quy_quan_ly();
   v_branch text[] := '{}';
+  v_out jsonb := '[]'::jsonb;
+  k public.quy_nhat_ky;
+  v_member text;
+  v_ct jsonb;
+  v_giu jsonb;
+  v_an jsonb;
 begin
   if not v_ql and v_role <> 'truong_chi' then
     raise exception 'Chỉ Admin, thủ quỹ hoặc trưởng chi xem nhật ký quỹ';
@@ -1767,18 +1838,57 @@ begin
     select coalesce(array_agg(b.id), '{}') into v_branch
       from public.branch_member_ids(public.my_branch_roots()) as b(id);
   end if;
-  return coalesce((
-    select jsonb_agg(jsonb_build_object(
-             'id', n.id, 'member_id', n.member_id, 'hanh_dong', n.hanh_dong,
-             'chi_tiet', n.chi_tiet, 'actor_ten', n.actor_ten, 'at', n.at)
-             order by n.at desc, n.id desc)
-      from (select * from public.quy_nhat_ky k
-             where k.dot_id = p_dot_id
-               and (v_ql or k.member_id = '' or k.member_id = any (v_branch)
-                    or k.actor is not distinct from auth.uid())
-             order by k.at desc, k.id desc
-             limit 500) n
-  ), '[]'::jsonb);
+  -- Trưởng chi: việc của chi mình, việc mình làm, việc chung của đợt; phiếu
+  -- thu của người ngoài cây chỉ khi phiếu thuộc chi mình (trước đây thấy
+  -- tên người ngoài cây ghi ở mọi chi, kể cả người ẩn danh).
+  for k in
+    select n.* from public.quy_nhat_ky n
+     where n.dot_id = p_dot_id
+       and (v_ql or n.actor is not distinct from auth.uid()
+            or (n.member_id <> '' and n.member_id = any (v_branch))
+            or (n.member_id = '' and n.hanh_dong <> 'ghi_thu')
+            or (n.member_id = '' and n.hanh_dong = 'ghi_thu'
+                and (coalesce(n.chi_tiet ->> 'chi', '') = any (v_branch)
+                     or exists (
+                       select 1 from public.quy_phieu_thu x
+                        where x.dot_id = n.dot_id and x.chi_goc = any (v_branch)
+                          and x.id::text in (
+                            select e ->> 'id' from jsonb_array_elements(
+                              case when jsonb_typeof(n.chi_tiet -> 'phieu') = 'array'
+                                   then n.chi_tiet -> 'phieu' else '[]'::jsonb end) e)))))
+     order by n.at desc, n.id desc
+     limit 500
+  loop
+    v_member := k.member_id;
+    v_ct := k.chi_tiet;
+    -- Phiếu công đức ẩn danh: chỉ Admin, thủ quỹ và người ghi thấy là của ai.
+    if not v_ql and k.actor is distinct from auth.uid() then
+      if k.hanh_dong = 'ghi_thu' and jsonb_typeof(v_ct -> 'phieu') = 'array' then
+        select coalesce(jsonb_agg(e) filter (where not coalesce(x.an_danh, false)), '[]'::jsonb),
+               coalesce(jsonb_agg(e) filter (where coalesce(x.an_danh, false)), '[]'::jsonb)
+          into v_giu, v_an
+          from jsonb_array_elements(v_ct -> 'phieu') e
+          left join public.quy_phieu_thu x on x.id::text = e ->> 'id';
+        if jsonb_array_length(v_an) > 0 then
+          if jsonb_array_length(v_giu) > 0 then
+            v_ct := v_ct || jsonb_build_object('phieu', v_giu);
+          else
+            v_member := '';
+            v_ct := v_ct || jsonb_build_object('ho_ten', 'Người hảo tâm');
+          end if;
+        end if;
+      elsif k.hanh_dong = 'huy_phieu' and exists (
+              select 1 from public.quy_phieu_thu x
+               where x.dot_id = k.dot_id and x.an_danh
+                 and x.so_phieu::text = coalesce(v_ct ->> 'so_phieu', '')) then
+        v_member := '';
+      end if;
+    end if;
+    v_out := v_out || jsonb_build_array(jsonb_build_object(
+      'id', k.id, 'member_id', v_member, 'hanh_dong', k.hanh_dong,
+      'chi_tiet', v_ct, 'actor_ten', k.actor_ten, 'at', k.at));
+  end loop;
+  return v_out;
 end;
 $$;
 
@@ -1824,6 +1934,7 @@ revoke all on function public.quy_la_thu_quy() from public, anon, authenticated;
 revoke all on function public.quy_quan_ly() from public, anon, authenticated;
 revoke all on function public.quy_nha_cua_toi() from public, anon, authenticated;
 revoke all on function public.quy_ma_ck_moi(integer, uuid) from public, anon, authenticated;
+revoke all on function public.quy_ton_dau_tinh(uuid) from public, anon, authenticated;
 revoke all on function public.quy_dong_dot(uuid, jsonb) from public, anon, authenticated;
 revoke all on function public.quy_ghi_thu_nb(uuid, text, text, bigint, bigint, text, date, text, boolean, text) from public, anon, authenticated;
 
@@ -1875,11 +1986,17 @@ grant execute on function public.quy_bao_dong(uuid, text, bigint, text, date, te
 grant execute on function public.quy_rut_bao(uuid) to authenticated;
 grant execute on function public.quy_xu_ly_bao(uuid, text, bigint, bigint, date, uuid, text) to authenticated;
 
+-- Đợt đã chốt từ trước bản 1/2027 chưa có tồn đầu đóng băng: lấy số đang hiện
+-- lúc chạy tệp này (chạy lại không đổi gì: chỉ điền dòng còn trống).
+update public.quy_dot
+   set ton_dau_chot = public.quy_ton_dau_tinh(id)
+ where trang_thai = 'da_chot' and ton_dau_chot is null;
+
 -- quy_schema_version: số phiên bản của tệp này (năm tháng ngày). App và
 -- scripts/trien-khai.mjs so với QUY_SCHEMA_VERSION trong src/schemaVersion.ts.
--- Chạy lại schema.sql mà quên chạy lại tệp này thì hàm mất quyền gọi, app
--- cũng báo để Admin chạy tiếp tệp này. Sửa tệp này thì tăng số ở cả hai nơi.
+-- Sửa tệp này thì tăng số ở cả hai nơi. (Chạy lại riêng schema.sql không
+-- còn làm các hàm quy_* mất quyền gọi: schema.sql chừa chúng ra.)
 create or replace function public.quy_schema_version() returns integer
-language sql immutable as $$ select 20261217 $$;
+language sql immutable as $$ select 20270102 $$;
 revoke all on function public.quy_schema_version() from public;
 grant execute on function public.quy_schema_version() to anon, authenticated;

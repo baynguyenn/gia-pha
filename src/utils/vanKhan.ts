@@ -475,11 +475,35 @@ function yearOf(text: string): number | null {
 }
 
 /**
+ * Năm âm lịch của ngày mất. Ghi đủ ngày (d/m/yyyy hoặc yyyy-mm-dd) thì đổi
+ * sang âm lịch: mất từ 1/1 dương đến trước Tết là năm âm trước. Chỉ ghi năm
+ * thì dùng năm đó.
+ */
+function lunarDeathYear(text: string): number | null {
+  const raw = String(text ?? '').trim();
+  let d: number | undefined;
+  let m: number | undefined;
+  let y: number | undefined;
+  const dmy = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(raw);
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(raw);
+  if (dmy) [d, m, y] = [Number(dmy[1]), Number(dmy[2]), Number(dmy[3])];
+  else if (iso) [y, m, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+  if (d && m && y && m <= 12 && d <= 31) {
+    const date = new Date(y, m - 1, d);
+    if (date.getDate() === d && date.getMonth() === m - 1) {
+      const am = solarToLunar(d, m, y);
+      if (am.year > 0) return am.year;
+    }
+  }
+  return yearOf(raw);
+}
+
+/**
  * Gợi ý bài khấn theo năm mất: giỗ năm âm thứ nhất → giỗ đầu, thứ hai →
  * giỗ hết, còn lại → giỗ thường. Không rõ năm mất thì giỗ thường.
  */
 export function goiYMauGio(member: Pick<Member, 'ngay_mat'>, gioDate: Date): VanKhanId {
-  const deathYear = yearOf(member.ngay_mat);
+  const deathYear = lunarDeathYear(member.ngay_mat);
   if (!deathYear) return 'gio-thuong';
   const diff = lunarOf(gioDate).year - deathYear;
   if (diff === 1) return 'gio-dau';
@@ -495,6 +519,7 @@ export function xungHoGoiY(gioiTinh: string): Array<{ value: string; label: stri
         { value: 'cụ', label: 'cụ' },
         { value: 'Hiển tỷ', label: 'mẹ — Hiển tỷ' },
         { value: 'Hiển tổ tỷ', label: 'bà nội — Hiển tổ tỷ' },
+        { value: 'Hiển ngoại tổ tỷ', label: 'bà ngoại — Hiển ngoại tổ tỷ' },
         { value: 'Hiển tằng tổ tỷ', label: 'cụ bà — Hiển tằng tổ tỷ' },
         { value: 'Hiển cao tổ tỷ', label: 'kỵ bà — Hiển cao tổ tỷ' },
       ]
@@ -502,16 +527,21 @@ export function xungHoGoiY(gioiTinh: string): Array<{ value: string; label: stri
         { value: 'cụ', label: 'cụ' },
         { value: 'Hiển khảo', label: 'cha — Hiển khảo' },
         { value: 'Hiển tổ khảo', label: 'ông nội — Hiển tổ khảo' },
+        { value: 'Hiển ngoại tổ khảo', label: 'ông ngoại — Hiển ngoại tổ khảo' },
         { value: 'Hiển tằng tổ khảo', label: 'cụ ông — Hiển tằng tổ khảo' },
         { value: 'Hiển cao tổ khảo', label: 'kỵ ông — Hiển cao tổ khảo' },
       ];
 }
 
 /**
- * Xưng hô theo quan hệ trực hệ bên nội giữa người khấn (myId) và người đã
- * mất: cha/mẹ → Hiển khảo/Hiển tỷ, ông bà nội → Hiển tổ…, cụ → Hiển tằng
- * tổ…, kỵ → Hiển cao tổ…. Không phải tổ tiên trực hệ bên nội (hoặc xa hơn
- * kỵ) thì trả "cụ" cho chắc.
+ * Xưng hô theo quan hệ trực hệ giữa người khấn (myId) và người đã mất:
+ * cha/mẹ → Hiển khảo/Hiển tỷ, ông bà nội → Hiển tổ…, cụ → Hiển tằng tổ…,
+ * kỵ → Hiển cao tổ…; ông bà ngoại (bố mẹ của mẹ) → Hiển ngoại tổ…. Còn lại
+ * (bác chú, xa hơn kỵ, tổ tiên bên ngoại xa hơn ông bà) trả "cụ" cho chắc.
+ *
+ * Con của con gái trong họ được nối theo mẹ: `id_bo` của người đó là mã của
+ * MẸ. Vì vậy đi ngược theo `id_bo` phải dừng khi gặp phụ nữ: phía trên là
+ * bên ngoại, không dùng danh xưng bên nội.
  */
 export function xungHoTheoQuanHe(
   members: ReadonlyArray<Pick<Member, 'id' | 'id_bo' | 'id_me' | 'gioi_tinh'>>,
@@ -521,15 +551,23 @@ export function xungHoTheoQuanHe(
   if (!myId || !targetId || myId === targetId) return 'cụ';
   const byId = new Map(members.map((m) => [m.id, m]));
   const target = byId.get(targetId);
-  if (!target) return 'cụ';
+  const toi = byId.get(myId);
+  if (!target || !toi) return 'cụ';
   const nu = target.gioi_tinh === 'Nu';
+  const hau = nu ? 'tỷ' : 'khảo';
   const PREFIX = ['', 'Hiển', 'Hiển tổ', 'Hiển tằng tổ', 'Hiển cao tổ'];
-  // Đi ngược theo cha; ở mỗi đời xét cả cha và mẹ của người đang xét.
-  let cur = byId.get(myId);
-  for (let depth = 1; cur && depth <= 4; depth += 1) {
-    if (cur.id_bo === targetId || cur.id_me === targetId) {
-      return `${PREFIX[depth]} ${nu ? 'tỷ' : 'khảo'}`;
-    }
+  // Cha, mẹ của chính người khấn (mẹ có thể nằm ở id_bo khi nối theo mẹ).
+  if (toi.id_bo === targetId || toi.id_me === targetId) return `Hiển ${hau}`;
+  // Ông bà ngoại: bố mẹ của mẹ.
+  const boLaNu = !!toi.id_bo && byId.get(toi.id_bo)?.gioi_tinh === 'Nu';
+  for (const maMe of [toi.id_me, boLaNu ? toi.id_bo : '']) {
+    const me = maMe ? byId.get(maMe) : undefined;
+    if (me && (me.id_bo === targetId || me.id_me === targetId)) return `Hiển ngoại tổ ${hau}`;
+  }
+  // Bên nội: đi ngược theo cha; ở mỗi đời xét cả cha và mẹ của người đang xét.
+  let cur = toi.id_bo ? byId.get(toi.id_bo) : undefined;
+  for (let depth = 2; cur && cur.gioi_tinh !== 'Nu' && depth <= 4; depth += 1) {
+    if (cur.id_bo === targetId || cur.id_me === targetId) return `${PREFIX[depth]} ${hau}`;
     cur = cur.id_bo ? byId.get(cur.id_bo) : undefined;
   }
   return 'cụ';

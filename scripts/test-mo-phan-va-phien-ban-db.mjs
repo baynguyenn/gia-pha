@@ -1,8 +1,8 @@
 // Test phần database thêm ngày 17/12/2026 trên Postgres cục bộ (PGlite),
 // KHÔNG đụng Supabase thật:
 //   - schema_version() / quy_schema_version(): ai cũng gọi được, khớp số
-//     trong src/schemaVersion.ts; chạy lại schema.sql mà quên 101 thì
-//     quy_schema_version() mất quyền gọi (app nhờ đó báo Admin);
+//     trong src/schemaVersion.ts; chạy lại riêng schema.sql không làm các
+//     hàm quy_* của 101 mất quyền gọi;
 //   - mộ phần (member_graves + save_member_grave): quyền theo vai trò và
 //     chi, kiểm vị trí, ghi nhật ký sửa, xóa khi để trống;
 //   - lỗi trên máy người dùng (client_errors + log_client_error): chỉ người
@@ -63,15 +63,26 @@ ok(x.v === QSV, `quy_schema_version() khớp QUY_SCHEMA_VERSION (${x.e ?? x.v} /
 x = await one(MEM, `select public.schema_version()`);
 ok(x.v === SV, 'thành viên gọi được schema_version()');
 
-// Chạy lại schema.sql mà chưa chạy lại 101: quy_schema_version() mất quyền.
+// Chạy lại schema.sql mà chưa chạy lại 101: hàm Quỹ họ vẫn gọi được (trước
+// đây schema.sql thu quyền gọi mọi hàm, kể cả quy_*, cho tới khi chạy lại 101).
+const quyCallable = async () => (await db.query(`select count(*)::int as n
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.proname like 'quy\\_%'
+     and has_function_privilege('authenticated', p.oid, 'EXECUTE')`)).rows[0].n;
+const quyTruoc = await quyCallable();
 await db.exec(readSchema());
 x = await one(ADM, `select public.quy_schema_version()`);
-ok(Boolean(x.e), 'chạy lại schema.sql mà quên 101: quy_schema_version() báo lỗi quyền (app báo Admin)');
+ok(x.v === QSV, 'chạy lại riêng schema.sql: quy_schema_version() vẫn gọi được ' + (x.e || ''));
+x = await one(ADM, `select public.quy_ds_dot()`);
+ok(!x.e && quyTruoc > 20 && (await quyCallable()) === quyTruoc,
+  `chạy lại riêng schema.sql: các hàm quy_* giữ quyền gọi (${quyTruoc}) ` + (x.e || ''));
+x = await one(MEM, `select public.quy_la_thu_quy()`);
+ok(Boolean(x.e), 'hàm nội bộ của Quỹ họ vẫn không gọi thẳng được');
 x = await one(ADM, `select public.schema_version()`);
 ok(x.v === SV, 'schema_version() vẫn gọi được sau khi chạy lại schema.sql');
 await db.exec(mig101);
 x = await one(ADM, `select public.quy_schema_version()`);
-ok(x.v === QSV, 'chạy tiếp 101 thì quy_schema_version() gọi lại được');
+ok(x.v === QSV, 'chạy tiếp 101 thì quy_schema_version() vẫn gọi được');
 
 // ---------------------------------------------------------------------
 // 2. Mộ phần

@@ -104,6 +104,7 @@ const g = (member_id: string, noi_an_tang: string, vi_tri = '', ghi_chu = ''): M
   noi_an_tang,
   vi_tri,
   ghi_chu,
+  anh: [],
   updated_by: 'Admin',
   updated_at: '2026-12-17T00:00:00Z',
 });
@@ -140,6 +141,11 @@ check('lỗi thật của app được gửi', shouldReport("TypeError: Cannot r
 check('bỏ thông báo rỗng', !shouldReport('  '));
 check('bỏ ResizeObserver', !shouldReport('ResizeObserver loop completed with undelivered notifications.'));
 check('bỏ Script error', !shouldReport('Script error.'));
+check(
+  'bỏ lỗi cầu nối của Zalo (iPhone và Android)',
+  !shouldReport("Can't find variable: zaloJSV2") && !shouldReport('zaloJSV2 is not defined'),
+);
+check('vẫn gửi lỗi thiếu biến khác', shouldReport("Can't find variable: giaPha"));
 check('bỏ mất mạng', !shouldReport('Failed to fetch') && !shouldReport('Load failed'));
 check('bỏ lỗi từ tiện ích trình duyệt', !shouldReport('x is not defined', 'at chrome-extension://abc/content.js:1:1'));
 check(

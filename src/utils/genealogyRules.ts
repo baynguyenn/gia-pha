@@ -1,7 +1,15 @@
 import { DataWarning, Member } from '../types/genealogy';
 import { gioAmHint, parseGioAm } from './lunar';
+import { hangMe, voTheoChong } from './nhieuVo';
+import { hangLoaiCon } from './loaiCon';
 
+// Chữ trong ghi chú báo thông tin lúc nhập chưa chắc (ảnh phả giấy mờ, chưa
+// chắc, cần kiểm tra). Dò theo cả từ: "mời" không tính là "mờ".
 const OCR_KEYWORDS = ['MỜ', 'CHƯA CHẮC', 'KIỂM TRA'];
+// Dấu hiệu đã xem lại xong: "đã [được] kiểm tra", "đã xác nhận", "đã xem lại"…
+const DA_XEM_LAI = [
+  'KIỂM TRA', 'XÁC NHẬN', 'XÁC MINH', 'XEM LẠI', 'ĐỐI CHIẾU', 'RÀ SOÁT', 'SOÁT', 'CHỐT', 'RÕ', 'CHẮC',
+];
 
 /**
  * Chuẩn viết hoa họ tên: thành viên cập nhật chỉ cần đánh tên thường,
@@ -22,10 +30,51 @@ export function isStandaloneDaughterInLaw(m: Member): boolean {
   return m.vai_tro === 'vo_dau' && !String(m.id_chong || '').trim() && Boolean(String(m.id_bo || '').trim());
 }
 
+/** Ghi chú viết hoa, chỉ còn chữ và số, mỗi từ cách nhau một dấu cách và có
+ *  dấu cách ở hai đầu, để dò theo cả từ bằng includes(' TỪ '). */
+function tuTrongGhiChu(ghiChu: string): string {
+  const words = String(ghiChu ?? '')
+    .normalize('NFC')
+    .toLocaleUpperCase('vi-VN')
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+    .trim();
+  return ` ${words} `;
+}
+
+/**
+ * Ghi chú có chữ báo chưa chắc ("mờ", "chưa chắc", "kiểm tra"), kể cả khi đã
+ * ghi thêm "đã kiểm tra". Sách gia phả dùng hàm này để không in các ghi chú
+ * làm việc. Còn cần xem lại hay không: noteNeedsReview.
+ */
 export function hasOcrWarningText(ghiChu: string): boolean {
   if (!ghiChu) return false;
-  const upper = ghiChu.toLocaleUpperCase('vi-VN');
-  return OCR_KEYWORDS.some((kw) => upper.includes(kw));
+  const text = tuTrongGhiChu(ghiChu);
+  return OCR_KEYWORDS.some((kw) => text.includes(` ${kw} `));
+}
+
+/** Ghi chú đã ghi rõ là xem lại xong: "đã kiểm tra", "đã được xác nhận", "đã xem lại"… */
+export function ghiChuDaXemLai(ghiChu: string): boolean {
+  if (!ghiChu) return false;
+  const text = tuTrongGhiChu(ghiChu);
+  return DA_XEM_LAI.some((v) => text.includes(` ĐÃ ${v} `) || text.includes(` ĐÃ ĐƯỢC ${v} `));
+}
+
+/**
+ * Ghi chú của người này còn cần xem lại: có chữ báo chưa chắc, chưa ghi "đã
+ * kiểm tra / đã xác nhận / đã xem lại…", và người đó chưa có tích xanh xác
+ * nhận. Sửa thông tin sau khi xác nhận thì mất tích xanh, cảnh báo hiện lại.
+ */
+export function noteNeedsReview(m: Pick<Member, 'ghi_chu' | 'xac_nhan'>): boolean {
+  if (m.xac_nhan === 'da_xac_nhan') return false;
+  return hasOcrWarningText(m.ghi_chu) && !ghiChuDaXemLai(m.ghi_chu);
+}
+
+/** Ghi chú sau khi Admin bấm "Đã xem lại": thêm câu "Đã xem lại (nguồn)." vào cuối. */
+export function markNoteReviewed(ghiChu: string, nguon: string): string {
+  const base = String(ghiChu ?? '').trim().replace(/[\s.;,]+$/, '');
+  const src = String(nguon ?? '').trim().replace(/\s+/g, ' ').replace(/[\s.;,]+$/, '');
+  const mark = `Đã xem lại${src ? ` (${src})` : ''}.`;
+  return base ? `${base}. ${mark}` : mark;
 }
 
 /**
@@ -43,7 +92,11 @@ export function isMotherLink(parent: Member | undefined): boolean {
 // hoa con gái đổi trắng → xanh):
 //   M  = đã mất (mọi người đã mất, 74 người)
 //   ✿ đỏ  = con dâu (vo_dau, 92 người)   |   ✿ xanh = con gái (con_gai, 135 người)
-//   ★ đỏ  = con trưởng (con trai có thu_tu nhỏ nhất trong các con trai của bố, 79 người)
+//   ★ đỏ  = con trưởng: con trai lớn nhất của vợ cả; vợ cả không có con trai
+//          thì con trai lớn nhất của bà hai… (anh chốt 20/12/2026). Bố một
+//          vợ: con trai có thu_tu nhỏ nhất như cũ. Con đẻ trước, rồi con
+//          thừa tự, rồi con nuôi; con riêng của vợ không tính (20/12/2026).
+//          Con vợ lẽ xét sau con các bà vợ chính (vợ cả, vợ kế).
 //   ★ viền vàng = đích tôn (con trưởng mà bố cũng là con trưởng, 32 người)
 //   ?  = chưa xác minh (cột chua_xac_minh; mặc định đời 1–3)
 // M / hoa / sao tính tự động từ dữ liệu sẵn có; chỉ "?" là cờ nhập tay.
@@ -54,7 +107,7 @@ export interface PersonSymbols {
   isDeceased: boolean;
   /** 'red' = con dâu (vo_dau), 'blue' = con gái (con_gai), null = không phải. */
   flower: 'red' | 'blue' | null;
-  /** Con trưởng (con trai đầu của bố). */
+  /** Con trưởng (con trai lớn nhất của vợ cả; xem computeEldestSonIds). */
   isEldestSon: boolean;
   /** Đích tôn (con trưởng của một con trưởng). */
   isDirectGrandson: boolean;
@@ -74,11 +127,22 @@ export function computeEldestSonIds(members: Member[]): {
     if (list) list.push(m);
     else kidsByFather.set(m.id_bo, [m]);
   }
+  // Con đẻ trước, rồi con thừa tự, rồi con nuôi; con riêng của vợ không xét
+  // (hangLoaiCon). Bố nhiều vợ: con trai của vợ cả trước, rồi bà hai…, vợ lẽ
+  // sau mọi bà vợ chính; trong cùng một mẹ thì theo thứ tự con. Con chưa ghi
+  // mẹ xét cùng con vợ cả (hangMe).
+  const wivesOf = voTheoChong(members);
   const eldestSonIds = new Set<string>();
-  for (const kids of kidsByFather.values()) {
+  for (const [fatherId, kids] of kidsByFather) {
+    const wives = wivesOf.get(fatherId);
     const sons = kids
-      .filter((k) => k.gioi_tinh === 'Nam')
-      .sort((a, b) => (a.thu_tu || 99) - (b.thu_tu || 99));
+      .filter((k) => k.gioi_tinh === 'Nam' && hangLoaiCon(k) !== null)
+      .sort(
+        (a, b) =>
+          (hangLoaiCon(a) ?? 9) - (hangLoaiCon(b) ?? 9) ||
+          hangMe(a, wives) - hangMe(b, wives) ||
+          (a.thu_tu || 99) - (b.thu_tu || 99),
+      );
     if (sons.length > 0) eldestSonIds.add(sons[0].id);
   }
   const directGrandsonIds = new Set<string>();
@@ -127,13 +191,15 @@ export function lifeTextYearsOnly(m: Member, withAge = false): string {
   return '';
 }
 /** Chú giải ký hiệu dùng chung cho cây + bản in. */
-export const SYMBOL_LEGEND: { symbol: string; label: string; cls?: string }[] = [
+export const SYMBOL_LEGEND: { symbol: string; label: string; cls?: string; round?: boolean }[] = [
   { symbol: 'M', label: 'Đã mất', cls: 'text-amber-300' },
   { symbol: '★', label: 'Sao đỏ — Con trưởng / Đích tôn (đích tôn: viền vàng)', cls: 'text-red-400' },
   { symbol: '✿', label: 'Hoa đỏ — Con dâu', cls: 'text-red-400' },
   { symbol: '✿', label: 'Hoa xanh — Con gái', cls: 'text-sky-400' },
   { symbol: '?', label: 'Chưa xác minh — cần các cụ xác nhận', cls: 'text-amber-300' },
+  { symbol: '1', label: 'Số tròn — Ông nhiều vợ: thứ tự vợ, và con của bà nào', round: true },
 ];
+
 
 export function detectDataWarnings(members: Member[]): DataWarning[] {
   const byId = new Map(members.map((m) => [m.id, m]));
@@ -274,8 +340,9 @@ export function detectDataWarnings(members: Member[]): DataWarning[] {
       }
     }
 
-    // 2. Cảnh báo OCR
-    if (hasOcrWarningText(m.ghi_chu)) {
+    // 2. Ghi chú cần xem lại (hết khi ghi chú có "đã kiểm tra / đã xem lại…"
+    // hoặc người đó đã có tích xanh xác nhận).
+    if (noteNeedsReview(m)) {
       warnings.push({
         id: `ocr-${m.id}`,
         category: 'ocr_warning',
@@ -395,18 +462,59 @@ function birthYearOf(m: Member): number | null {
 }
 
 /**
- * Auto-sort siblings by age (back-end formula for the family rule "anh chị em
- * cùng bố mẹ xếp thứ tự theo tuổi"): within each father's children, thu_tu is
- * assigned by birth year ascending (oldest first, leftmost on the tree).
- * Children without a known birth year go last, keeping their current relative
- * order; same birth year keeps current order (stable sort). thu_tu is
- * renumbered 1..n contiguously. Returns the same array reference when nothing
- * changes, otherwise a new array with only the changed members replaced.
+ * Nhà còn người chưa rõ năm sinh mà lần ghi vừa đặt số cho một người: nếu số
+ * đó đang có anh chị em giữ thì người vừa được đặt số nhận đúng số ấy, những
+ * người đứng sau lùi một chỗ (gõ 2 cho người đang thứ 9: người đó thứ 2,
+ * người thứ 2..8 thành 3..9). Thứ tự giữa những người còn lại không đổi.
+ * `current`: cả nhà, đã xếp theo thu_tu rồi `tieRank`. Trả null (giữ y số đã
+ * gõ) khi không ai trùng số, khi anh chị em còn trùng số với nhau (chưa có
+ * thứ tự để chèn vào), hoặc khi đánh lại 1..n không cho đúng số đã gõ.
  */
-export function reassignThuTuByAge(members: Member[]): Member[] {
+function shiftForHandPlaced(current: Member[], tieRank?: ReadonlyMap<string, number>): Member[] | null {
+  if (!tieRank) return null;
+  const placed = current.filter((m) => tieRank.has(m.id));
+  if (placed.length === 0) return null;
+  const held = new Set<number>();
+  for (const m of current) {
+    if (tieRank.has(m.id)) continue;
+    if (held.has(m.thu_tu)) return null;
+    held.add(m.thu_tu);
+  }
+  if (!placed.some((m) => held.has(m.thu_tu))) return null;
+  return placed.every((m) => current.indexOf(m) + 1 === m.thu_tu) ? current : null;
+}
+
+/**
+ * Auto-sort siblings by age (back-end formula for the family rule "anh chị em
+ * cùng bố mẹ xếp thứ tự theo tuổi"), but ONLY where the data settles the
+ * order: a father's children are sorted by birth year ascending (oldest
+ * first, leftmost on the tree) when EVERY one of them has a known birth year;
+ * same birth year keeps current order (stable sort), thu_tu is renumbered
+ * 1..n contiguously.
+ * A group that still has a child without a known birth year is NOT sorted:
+ * its thu_tu is the order written in the paper genealogy and stays as it is,
+ * numbers included. Birth years cannot place the undated child, and moving
+ * the dated ones around them would state an order nobody recorded. Before
+ * 1/2027 such a group was sorted as soon as 2 years were known and the
+ * undated children were sent to the end, so an undated eldest son lost #1
+ * (and with it the con trưởng / đích tôn marks and the xưng hô) whenever any
+ * sibling was saved.
+ * Returns the same array reference when nothing changes, otherwise a new
+ * array with only the changed members replaced.
+ * `onlyFathers`: chỉ xét con của những người bố này (các nhóm anh chị em mà
+ * lần ghi vừa đụng tới); bỏ trống = cả cây.
+ * `tieRank`: những người lần ghi vừa đặt số (xem planSiblingOrder). Hai người
+ * trùng thu_tu thì ai có số nhỏ hơn đứng trước (không có = 0), rồi mới tới
+ * mã; nhà chưa đủ năm sinh thì xem shiftForHandPlaced.
+ */
+export function reassignThuTuByAge(
+  members: Member[],
+  onlyFathers?: ReadonlySet<string>,
+  tieRank?: ReadonlyMap<string, number>,
+): Member[] {
   const byFather = new Map<string, Member[]>();
   for (const m of members) {
-    if ((m.vai_tro === 'xuat_dinh' || m.vai_tro === 'con_gai') && m.id_bo) {
+    if ((m.vai_tro === 'xuat_dinh' || m.vai_tro === 'con_gai') && m.id_bo && (!onlyFathers || onlyFathers.has(m.id_bo))) {
       const list = byFather.get(m.id_bo) ?? [];
       list.push(m);
       byFather.set(m.id_bo, list);
@@ -415,25 +523,16 @@ export function reassignThuTuByAge(members: Member[]): Member[] {
   const newThuTu = new Map<string, number>();
   for (const kids of byFather.values()) {
     if (kids.length < 2) continue;
-    // A single known birth year cannot order siblings — it would promote
-    // that child to #1 with no evidence (BÌNH 1868 is the only dated child
-    // of THƠ, BẦU 1899 the only dated child of THƯ; the paper order puts
-    // them #3 and #5). Keep the paper order until at least 2 years are known.
-    const knownCount = kids.filter((m) => birthYearOf(m) !== null).length;
-    if (knownCount < 2) continue;
     const current = [...kids].sort(
-      (a, b) => (a.thu_tu || 999) - (b.thu_tu || 999) || a.id.localeCompare(b.id),
+      (a, b) =>
+        (a.thu_tu || 999) - (b.thu_tu || 999) ||
+        (tieRank?.get(a.id) ?? 0) - (tieRank?.get(b.id) ?? 0) ||
+        a.id.localeCompare(b.id),
     );
-    // Stable sort: known years ascending first, unknown years last.
-    const sorted = [...current].sort((a, b) => {
-      const ya = birthYearOf(a);
-      const yb = birthYearOf(b);
-      if (ya !== null && yb !== null) return ya - yb;
-      if (ya !== null) return -1;
-      if (yb !== null) return 1;
-      return 0;
-    });
-    sorted.forEach((m, i) => newThuTu.set(m.id, i + 1));
+    const order = kids.every((m) => birthYearOf(m) !== null)
+      ? [...current].sort((a, b) => (birthYearOf(a) ?? 0) - (birthYearOf(b) ?? 0))
+      : shiftForHandPlaced(current, tieRank);
+    order?.forEach((m, i) => newThuTu.set(m.id, i + 1));
   }
   if (newThuTu.size === 0) return members;
   let changed = false;
@@ -446,6 +545,113 @@ export function reassignThuTuByAge(members: Member[]): Member[] {
     return m;
   });
   return changed ? next : members;
+}
+
+/**
+ * Xếp lại thứ tự anh chị em sau một lần ghi, sao cho màn hình và máy chủ
+ * LUÔN giống nhau.
+ * - `before`: cây trước lần ghi (bản máy chủ đang giữ).
+ * - `raw`: cây sau khi áp các dòng vừa sửa / thêm / xóa, chưa xếp lại.
+ * - `touchedIds`: mã các dòng lần ghi này sửa, thêm hoặc xóa.
+ * - `canWrite`: người sửa có ghi được dòng này không (trưởng chi: trong chi).
+ * Chỉ xét các nhóm anh chị em mà lần ghi đụng tới. Nhóm nào có người bị
+ * đổi thứ tự mà người sửa không ghi được thì giữ nguyên cả nhóm.
+ * Nhà đủ năm sinh xếp theo tuổi; nhà còn người chưa rõ năm sinh giữ thứ tự
+ * phả (xem reassignThuTuByAge), nên số Thứ tự đặt bằng tay ở nhà đó được giữ
+ * ở các lần ghi sau.
+ * Trả về `next` (cây để hiện) và `extras`: những người ĐANG CÓ, ngoài
+ * `touchedIds`, bị đổi thu_tu — phải gửi lên máy chủ cùng lần ghi.
+ */
+export function planSiblingOrder(
+  before: Member[],
+  raw: Member[],
+  touchedIds: ReadonlySet<string>,
+  canWrite: (id: string) => boolean,
+): { next: Member[]; extras: Member[] } {
+  const beforeById = new Map(before.map((m) => [m.id, m]));
+  const rawById = new Map(raw.map((m) => [m.id, m]));
+  const fathers = new Set<string>();
+  const tieRank = new Map<string, number>();
+  for (const id of touchedIds) {
+    const b = beforeById.get(id);
+    const r = rawById.get(id);
+    if (b?.id_bo) fathers.add(b.id_bo);
+    if (r?.id_bo) fathers.add(r.id_bo);
+    // Người lần ghi này vừa đặt số (đổi số, mới thêm, hoặc vừa vào nhóm). Trùng
+    // số với một anh chị em thì dời lên đứng trước người đang giữ số đó, dời
+    // xuống đứng sau, tức là nhận đúng số vừa gõ thay vì phân định theo mã.
+    if (!r) continue;
+    if (!b || b.id_bo !== r.id_bo || r.thu_tu < b.thu_tu) tieRank.set(id, -1);
+    else if (r.thu_tu > b.thu_tu) tieRank.set(id, 1);
+  }
+  if (fathers.size === 0) return { next: raw, extras: [] };
+  const sorted = reassignThuTuByAge(raw, fathers, tieRank);
+  if (sorted === raw) return { next: raw, extras: [] };
+  const blocked = new Set<string>();
+  for (const m of sorted) {
+    const r = rawById.get(m.id);
+    if (r && r.thu_tu !== m.thu_tu && !touchedIds.has(m.id) && !canWrite(m.id)) blocked.add(m.id_bo);
+  }
+  const next =
+    blocked.size === 0
+      ? sorted
+      : sorted.map((m) => (blocked.has(m.id_bo) ? (rawById.get(m.id) ?? m) : m));
+  const extras = next.filter((m) => {
+    if (touchedIds.has(m.id)) return false;
+    const b = beforeById.get(m.id);
+    return !!b && b.thu_tu !== m.thu_tu;
+  });
+  return { next, extras };
+}
+
+/** Một người sẽ được app tự đổi số thứ tự khi xếp lại anh chị em. */
+export interface SiblingOrderChange {
+  id: string;
+  hoTen: string;
+  /** Ô năm sinh như đang ghi ('' = không rõ): lý do người này được xếp chỗ đó. */
+  namSinh: string;
+  idBo: string;
+  tenBo: string;
+  /** Số đang có trên cây trước lần ghi; null = người mới thêm. */
+  current: number | null;
+  /** Số trước khi app xếp: bằng `current`, trừ khi lần ghi này đặt số khác. */
+  from: number;
+  /** Số app sẽ ghi. */
+  to: number;
+}
+
+/**
+ * Những người app sẽ tự đổi thu_tu khi ghi `raw`, ngoài các ô người duyệt
+ * đang thấy trên màn So sánh. Cùng phép xếp và cùng tham số với
+ * planSiblingOrder (commitComparedChanges gọi lúc ghi), để người duyệt thấy
+ * trước ai bị đổi thứ tự. Xếp theo từng bố rồi theo số mới.
+ */
+export function siblingOrderChanges(
+  before: Member[],
+  raw: Member[],
+  touchedIds: ReadonlySet<string>,
+  canWrite: (id: string) => boolean,
+): SiblingOrderChange[] {
+  const { next } = planSiblingOrder(before, raw, touchedIds, canWrite);
+  if (next === raw) return [];
+  const rawById = new Map(raw.map((m) => [m.id, m]));
+  const beforeById = new Map(before.map((m) => [m.id, m]));
+  const changes: SiblingOrderChange[] = [];
+  for (const m of next) {
+    const r = rawById.get(m.id);
+    if (!r || r.thu_tu === m.thu_tu) continue;
+    changes.push({
+      id: m.id,
+      hoTen: m.ho_ten,
+      namSinh: (m.nam_sinh ?? '').trim(),
+      idBo: m.id_bo,
+      tenBo: rawById.get(m.id_bo)?.ho_ten ?? '',
+      current: beforeById.get(m.id)?.thu_tu ?? null,
+      from: r.thu_tu,
+      to: m.thu_tu,
+    });
+  }
+  return changes.sort((a, b) => a.idBo.localeCompare(b.idBo) || a.to - b.to);
 }
 
 export interface FamilyRelations {

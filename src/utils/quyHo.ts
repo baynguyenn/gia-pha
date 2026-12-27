@@ -158,9 +158,27 @@ export interface QuyPhieuChi {
   huy_luc: string;
 }
 
+/**
+ * Ghi chú khi tồn đầu đã chốt khác sổ hiện tại (xem QuyBaoCao.ton_dau_lech).
+ * Trả '' khi không lệch.
+ */
+export function ghiChuTonDauLech(q: Pick<QuyBaoCao, 'ton_dau' | 'ton_dau_lech'>): string {
+  if (!q.ton_dau_lech) return '';
+  return (
+    `Tồn đầu kỳ là số đã chốt (${formatVnd(q.ton_dau)}). Tính theo sổ hiện tại là ` +
+    `${formatVnd(q.ton_dau + q.ton_dau_lech)}: sau khi chốt có thay đổi ở đợt trước hoặc ở số dư đầu ` +
+    `(chênh ${q.ton_dau_lech > 0 ? '+' : '−'}${formatVnd(Math.abs(q.ton_dau_lech))}).`
+  );
+}
+
 /** Thu chi, tồn quỹ của một đợt. */
 export interface QuyBaoCao {
   ton_dau: number;
+  /**
+   * Tồn đầu tính theo sổ hiện tại trừ tồn đầu đã đóng băng lúc chốt. Khác 0:
+   * sau khi chốt có người sửa một đợt trước hoặc số dư đầu. Đợt đang mở luôn 0.
+   */
+  ton_dau_lech: number;
   thu_dinh: number;
   thu_cong_duc: number;
   tong_thu: number;
@@ -444,6 +462,7 @@ function normalizeBaoCao(raw: unknown): QuyBaoCao | null {
   const r = obj(raw);
   return {
     ton_dau: num(r.ton_dau),
+    ton_dau_lech: num(r.ton_dau_lech),
     thu_dinh: num(r.thu_dinh),
     thu_cong_duc: num(r.thu_cong_duc),
     tong_thu: num(r.tong_thu),
@@ -838,18 +857,23 @@ export function nhomTheoChi(rows: QuyDong[], theoChi: QuyChi[]): { chi: string; 
 export function tongDong(rows: QuyDong[]) {
   let phaiThu = 0;
   let daDong = 0;
+  let conThieu = 0;
   let soDu = 0;
   let soCanThu = 0;
   for (const d of rows) {
     phaiThu += d.phai_thu;
     daDong += d.da_dong;
+    // Cộng phần thiếu của TỪNG người (như database): người đóng dư không bù
+    // cho người chưa đóng. Trừ trên tổng thì tin nhắn ghi "còn thiếu 0 đ"
+    // trong khi vẫn có người chưa đóng.
+    conThieu += Math.max(d.phai_thu - d.da_dong, 0);
     const t = trangThaiDong(d);
     if (t !== 'mien' && t !== 'khong_thu') {
       soCanThu += 1;
       if (t === 'du') soDu += 1;
     }
   }
-  return { phaiThu, daDong, conThieu: Math.max(phaiThu - daDong, 0), soDu, soCanThu };
+  return { phaiThu, daDong, conThieu, soDu, soCanThu };
 }
 
 // ---------------------------------------------------------------------
@@ -982,7 +1006,7 @@ export function htmlInDanhSach(
 </style>
 </head>
 <body>
-<div class="tools"><button type="button" onclick="window.print()">In trang này</button></div>
+<div class="tools"><button type="button" data-in-trang>In trang này</button></div>
 <h1>Họ ${e(opts.tenHo)} — ${e(dot.ten)}</h1>
 <h2>${e(tenChi)}${dot.ngay_le ? ` · Ngày lễ: ${e(dot.ngay_le)}` : ''}</h2>
 <div class="meta">
@@ -1116,13 +1140,13 @@ ${bc.bang_vang
 <style>${CSS_BAO_CAO}</style>
 </head>
 <body>
-<div class="tools"><button type="button" onclick="window.print()">In trang này</button></div>
+<div class="tools"><button type="button" data-in-trang>In trang này</button></div>
 <h1>Họ ${e(opts.tenHo)} — Báo cáo thu chi</h1>
 <h2>${e(dotLabel(dot))}${dot.trang_thai === 'da_chot' ? ' · Đã chốt sổ' : ` · Số liệu đến ${e(formatThoiDiem(inLuc.toISOString()))}`}</h2>
 <h3>Tổng hợp</h3>
 <table>
 <tbody>
-<tr><td>Tồn quỹ đầu kỳ</td><td class="r">${money(q.ton_dau)}</td></tr>
+<tr><td>Tồn quỹ đầu kỳ${q.ton_dau_lech ? ` <span class="muted">(${e(ghiChuTonDauLech(q))})</span>` : ''}</td><td class="r">${money(q.ton_dau)}</td></tr>
 <tr><td>Thu tiền suất</td><td class="r">${money(q.thu_dinh)}</td></tr>
 <tr><td>Thu công đức${q.so_nguoi_cong_duc ? ` (${q.so_nguoi_cong_duc} người)` : ''}</td><td class="r">${money(q.thu_cong_duc)}</td></tr>
 <tr class="sum"><td>Tổng thu <span class="muted">(tiền mặt ${money(q.thu_tien_mat)}, chuyển khoản ${money(q.thu_chuyen_khoan)})</span></td><td class="r">${money(q.tong_thu)}</td></tr>
@@ -1197,7 +1221,7 @@ export function htmlBangVang(
 </style>
 </head>
 <body>
-<div class="tools"><button type="button" onclick="window.print()">In trang này</button></div>
+<div class="tools"><button type="button" data-in-trang>In trang này</button></div>
 <h1>Bảng vàng công đức</h1>
 <h2>Họ ${e(opts.tenHo)} — ${e(dotLabel(dot))}</h2>
 <table>
@@ -1223,6 +1247,7 @@ export function tinNhanBaoCao(
   lines.push(`BÁO CÁO THU CHI — ${dotLabel(dot).toUpperCase()}`);
   lines.push(dot.trang_thai === 'da_chot' ? 'Đã chốt sổ.' : `Số liệu đến ngày ${formatNgay(todayIso(opts.ngay))}.`);
   lines.push('', `Tồn quỹ đầu: ${formatVnd(q.ton_dau)}`);
+  if (q.ton_dau_lech) lines.push(`(${ghiChuTonDauLech(q)})`);
   lines.push(
     `Thu: ${formatVnd(q.tong_thu)} (tiền suất ${formatVnd(q.thu_dinh)}, công đức ${formatVnd(q.thu_cong_duc)}` +
       (q.so_nguoi_cong_duc ? ` của ${q.so_nguoi_cong_duc} người` : '') +

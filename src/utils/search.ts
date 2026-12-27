@@ -5,13 +5,17 @@
 //   "an 1950" khớp người tên An sinh năm 1950 (mỗi từ gõ vào chỉ cần có mặt).
 // - Gõ có dấu vẫn được; khi xếp kết quả, người khớp đúng dấu đứng trước.
 
-/** Bỏ dấu tiếng Việt, chữ thường, gộp khoảng trắng. */
+/**
+ * Bỏ dấu tiếng Việt, chữ thường, gộp khoảng trắng. "Ð/ð" (U+00D0, U+00F0:
+ * trông y hệt Đ, hay gặp trong chữ chuyển mã cũ, chữ nhận dạng từ ảnh) cũng
+ * thành "d" như "Đ/đ".
+ */
 export function foldVietnamese(s: string | null | undefined): string {
   return String(s ?? '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
+    .replace(/[đð]/g, 'd')
+    .replace(/[ĐÐ]/g, 'D')
     .toLowerCase()
     .replace(/\s+/g, ' ')
     .trim();

@@ -17,8 +17,9 @@ ok(block.includes('store.memberSetChildMother(') && !block.includes('adminUpdate
 const schema=readFileSync('supabase/schema.sql','utf8');
 const fn=schema.slice(schema.indexOf('create or replace function public.set_child_mother'));
 ok(fn.includes('security definer') && fn.includes("v_role not in ('admin', 'member')"),'RPC set_child_mother kiem vai tro');
-// Tệp SQL gộp: thu hồi quyền gọi mọi hàm rồi chỉ cấp lại cho người đã đăng nhập.
-ok(/revoke execute on all functions in schema public from anon, public, authenticated;/.test(schema)
+// Tệp SQL gộp: thu hồi quyền gọi mọi hàm (trừ quy_* của 101) rồi chỉ cấp lại
+// cho người đã đăng nhập.
+ok(/execute format\('revoke execute on function %s from anon, public, authenticated', f\)/.test(schema)
   && /grant execute on function public\.set_child_mother\(text, jsonb, text, text, text\) to authenticated;/.test(schema),'RPC khong cho anon');
 const store=readFileSync('src/hooks/useGenealogyStore.ts','utf8');
 ok(store.includes("supabase.rpc('set_child_mother'"),'store goi RPC set_child_mother');

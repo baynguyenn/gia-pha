@@ -234,6 +234,44 @@ v = await view(MEM);
 ok(v.phieu.length === 3 && v.phieu.every((p) => ['A1', 'A11'].includes(p.member_id)),
   'thanh vien chi thay phieu nha minh: ' + v.phieu.length);
 
+// Công đức ẩn danh: chỉ Admin, thủ quỹ, người ghi và nhà người đó thấy là của ai.
+// TC2 (gốc A1, bố của A11) ghi; TCA (gốc A, ông của A11 — không cùng nhà) xem.
+x = await ghi(TC2, 'A11', '', 0, 70000, { anDanh: true, ghiChu: 'Ông A11 gửi' });
+ok(!x.e, 'TC2 ghi cong duc an danh cho A11 ' + (x.e || ''));
+const anA11 = x.v && x.v.phieu[0].id;
+v = await view(TCA);
+let pa = v.phieu.find((p) => p.id === anA11);
+ok(pa && pa.an_danh && pa.ho_ten === 'Người hảo tâm' && pa.member_id === '' && pa.ghi_chu === '',
+  'truong chi khac (khong phai nguoi ghi, khong cung nha) khong thay ten, ma, ghi chu cua phieu an danh ' + JSON.stringify(pa));
+ok(rowOf(v, 'A11').cong_duc === 0, 'truong chi khac: cong duc an danh khong cong vao dong A11');
+v = await view(TC2);
+pa = v.phieu.find((p) => p.id === anA11);
+ok(pa && pa.ho_ten === 'A11' && pa.member_id === 'A11', 'nguoi ghi van thay ten that');
+v = await view(ADM);
+pa = v.phieu.find((p) => p.id === anA11);
+ok(pa && pa.ho_ten === 'A11' && pa.ghi_chu === 'Ông A11 gửi' && rowOf(v, 'A11').cong_duc === 70000,
+  'Admin thay ten that va cong duc trong dong');
+const soAn = pa && pa.so_phieu;
+v = await view(MEM);
+pa = v.phieu.find((p) => p.id === anA11);
+ok(pa && pa.ho_ten === 'A11', 'chinh nguoi do thay phieu cua minh');
+x = await one(ADM, `select public.quy_huy_phieu($1, $2)`, [anA11, 'Thử ẩn danh']);
+ok(!x.e, 'huy phieu an danh thu ' + (x.e || ''));
+x = await one(TCA, `select public.quy_nhat_ky_dot($1)`, [D1]);
+const lg = (x.v || []).filter((n) => n.chi_tiet.so_phieu === soAn
+  || (Array.isArray(n.chi_tiet.phieu) && n.chi_tiet.phieu.some((p) => p.so_phieu === soAn)));
+ok(!x.e && lg.length === 2 && lg.every((n) => n.member_id === '')
+  && lg.some((n) => n.hanh_dong === 'ghi_thu' && n.chi_tiet.ho_ten === 'Người hảo tâm'),
+  'nhat ky: truong chi khac khong biet phieu an danh cua ai ' + JSON.stringify(lg));
+x = await one(TC2, `select public.quy_nhat_ky_dot($1)`, [D1]);
+ok(x.v.some((n) => n.hanh_dong === 'ghi_thu' && n.member_id === 'A11' && n.chi_tiet.an_danh === true),
+  'nhat ky: nguoi ghi thay ten, nhat ky ghi co an danh');
+x = await one(TCB, `select public.quy_nhat_ky_dot($1)`, [D1]);
+ok(!x.e && !JSON.stringify(x.v).includes('Cháu ngoại Lê Văn X'),
+  'nhat ky: truong chi B khong thay phieu nguoi ngoai cay ghi vao chi A');
+x = await one(TCA, `select public.quy_nhat_ky_dot($1)`, [D1]);
+ok(JSON.stringify(x.v).includes('Cháu ngoại Lê Văn X'), 'nhat ky: truong chi A thay phieu nguoi ngoai cay ghi vao chi minh');
+
 // ---- 7. Phiếu không sửa, không xóa ----
 x = await as(ADM, `update public.quy_phieu_thu set so_tien = 1`);
 ok(!!x.e, 'admin khong sua thang phieu (khong co quyen bang)');

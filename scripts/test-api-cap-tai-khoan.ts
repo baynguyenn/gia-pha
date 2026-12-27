@@ -27,7 +27,7 @@ const PENDING = '33333333-3333-4333-8333-333333333333';
 const SHARED = '44444444-4444-4444-8444-444444444444';
 const NAMED = '55555555-5555-4555-8555-555555555555';
 
-interface AuthUser { id: string; email: string; password?: string; full_name?: string }
+interface AuthUser { id: string; email: string; password?: string; full_name?: string; unconfirmed?: boolean }
 interface Account {
   user_id: string; email: string; role: string; status: string; dung_chung: boolean;
   ten_dang_nhap: string; ho_ten: string; member_id: string; branch_roots: string[]; approved_by?: string;
@@ -42,6 +42,7 @@ interface State {
   weakPasswords: string[];
   calls: { method: string; url: string; body: string }[];
   nextId: number;
+  userReadFails?: boolean;
 }
 let st: State;
 const acc = (user_id: string, email: string, extra: Partial<Account> = {}): Account => ({
@@ -120,6 +121,11 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     if (st.weakPasswords.includes(b.password)) return res({ error_code: 'weak_password', msg: 'weak' }, 422);
     user.password = b.password;
     return res({ id: user.id });
+  }
+  if (one && method === 'GET') {
+    const user = st.users.find((x) => x.id === one[1]);
+    if (!user || st.userReadFails) return res({ msg: 'not found' }, user ? 500 : 404);
+    return res({ id: user.id, email: user.email, email_confirmed_at: user.unconfirmed ? null : '2026-01-01T00:00:00Z' });
   }
   if (one && method === 'DELETE') {
     st.users = st.users.filter((x) => x.id !== one[1]);
@@ -285,6 +291,32 @@ r = await call('tok-admin', { action: 'set-password', userId: 'abc', password: '
 check('userId sai dang -> 400', r.body.error === 'yeu-cau-sai');
 r = await call('tok-admin', { action: 'set-password', userId: NAMED, password: '123' });
 check('mat khau moi ngan -> 400', r.body.error === 'mat-khau-ngan');
+
+// ---- Hàng chờ duyệt do người khác đăng ký trước bằng email này (chưa xác nhận) ----
+// (rà soát 12/2026) Trước đây API cấp quyền thẳng cho người dùng đó: người
+// đăng ký trước giữ mật khẩu, chủ email xác nhận xong là họ vào được.
+reset();
+st.users.find((x) => x.id === PENDING)!.unconfirmed = true;
+st.users.find((x) => x.id === PENDING)!.password = 'mat-khau-cua-ke-dang-ky-truoc';
+st.calls = [];
+r = await call('tok-admin', emailReq({ email: 'cho-duyet@gmail.com', hoTen: 'Chính chủ', role: 'truong_chi', branchRoots: ['D3_001'] }));
+a = accountOf((x) => x.email === 'cho-duyet@gmail.com');
+check('email chua xac nhan: khong cap quyen cho nguoi dung cu',
+  r.status === 200 && r.body.created === true && r.body.userId !== PENDING
+  && !st.users.some((x) => x.id === PENDING) && !st.accounts.some((x) => x.user_id === PENDING));
+check('email chua xac nhan: tao nguoi dung moi khong mat khau, da duyet',
+  a?.status === 'hoat_dong' && a?.role === 'truong_chi' && a?.ho_ten === 'Chính chủ'
+  && st.users.find((x) => x.id === a?.user_id)?.password === undefined);
+check('email chua xac nhan: xoa nguoi dung cu TRUOC khi tao moi',
+  st.calls.findIndex((c) => c.method === 'DELETE' && c.url.endsWith(PENDING))
+  < st.calls.findIndex((c) => c.method === 'POST' && c.url.endsWith('/auth/v1/admin/users')));
+// Không hỏi được Supabase thì không đoán: dừng, không cấp, không xóa.
+reset();
+st.userReadFails = true;
+r = await call('tok-admin', emailReq({ email: 'cho-duyet@gmail.com' }));
+check('khong doc duoc nguoi dung -> 502, khong cap, khong xoa',
+  r.status === 502 && r.body.error === 'supabase-loi'
+  && accountOf((x) => x.user_id === PENDING)?.status === 'cho_duyet' && st.users.length === 5);
 
 // ---- Thiếu biến môi trường ----
 delete process.env.SUPABASE_SERVICE_ROLE_KEY;

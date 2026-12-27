@@ -7,7 +7,13 @@
 import { json } from './_cron.js';
 
 export const MIN_PASSWORD = 8;
+/** Supabase Auth nhận tối đa 72 byte (không phải 72 ký tự): chữ có dấu chiếm 2–3 byte. */
 export const MAX_PASSWORD = 72;
+
+/** Mật khẩu dài quá giới hạn của Supabase Auth (đếm byte UTF-8). */
+export function passwordTooLong(password: string): boolean {
+  return new TextEncoder().encode(password).length > MAX_PASSWORD;
+}
 
 export interface ServiceEnv {
   url: string;
@@ -69,11 +75,13 @@ export async function checkAdmin(env: ServiceEnv, token: string): Promise<AdminC
     `${env.url}/rest/v1/accounts?user_id=eq.${userId}&select=role,status`,
     { headers: serviceHeaders(env) },
   );
-  if (accRes.ok) {
-    const rows = await readJson(accRes);
-    if (Array.isArray(rows) && rows.length > 0) {
-      return rows[0]?.role === 'admin' && rows[0]?.status === 'hoat_dong' ? { ok: true, userId } : notAdmin;
-    }
+  // Không đọc được bảng accounts thì từ chối, không đoán theo app_metadata:
+  // Admin đã bị khóa vẫn còn app_metadata cũ.
+  if (!accRes.ok) return notAdmin;
+  const rows = await readJson(accRes);
+  if (!Array.isArray(rows)) return notAdmin;
+  if (rows.length > 0) {
+    return rows[0]?.role === 'admin' && rows[0]?.status === 'hoat_dong' ? { ok: true, userId } : notAdmin;
   }
   // Tài khoản Admin kiểu cũ (chưa có hàng accounts): vai trò ở app_metadata,
   // đúng như cách database tính quyền cho các tài khoản này.

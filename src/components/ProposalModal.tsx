@@ -11,6 +11,9 @@ import {
 } from '../types/genealogy';
 import { isCreateRequest } from '../utils/confirmation';
 import { gioAmHint } from '../utils/lunar';
+import { chuanLoaiCon } from '../utils/loaiCon';
+import { LoaiConFields } from './LoaiConFields';
+import { chuanLoaiVo, LOAI_VO_INFO, LOAI_VO_LIST } from '../utils/nhieuVo';
 
 type ProposalMode = 'edit' | 'add_child' | 'add_spouse';
 
@@ -218,6 +221,13 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
     [hidePrivateFields],
   );
   const isNewPerson = mode === 'add_child' || mode === 'add_spouse';
+  // Loại con (con nuôi, thừa tự, con riêng): khi thêm con, hoặc sửa người
+  // đang treo dưới một bố trên cây (không phải vợ / con dâu).
+  const canEditLoaiCon =
+    mode === 'add_child' ||
+    (mode === 'edit' && Boolean(targetMember?.id_bo) && targetMember?.vai_tro !== 'vo_dau');
+  // Vợ kế / vợ lẽ: khi thêm vợ, hoặc sửa một bà vợ / con dâu.
+  const canEditLoaiVo = mode === 'add_spouse' || (mode === 'edit' && targetMember?.vai_tro === 'vo_dau');
   const isContactField = (col: CsvColumnKey) => col === 'so_dien_thoai' || col === 'dia_chi';
 
   // Những ô thay đổi so với hiện tại (thêm người: mọi ô đã điền).
@@ -239,13 +249,18 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
       }
       return changes;
     }
-    for (const col of editableFields) {
+    const cols: CsvColumnKey[] = [
+      ...editableFields,
+      ...(canEditLoaiCon ? (['loai_con', 'id_bo_de'] as const) : []),
+      ...(canEditLoaiVo ? (['loai_vo'] as const) : []),
+    ];
+    for (const col of cols) {
       const oldVal = String(targetMember[col] ?? '').trim();
       const newVal = String(draft[col] ?? '').trim();
       if (oldVal !== newVal) changes[col] = { old: oldVal, new: newVal };
     }
     return changes;
-  }, [draft, editableFields, hidePrivateFields, isNewPerson, targetMember]);
+  }, [canEditLoaiCon, canEditLoaiVo, draft, editableFields, hidePrivateFields, isNewPerson, targetMember]);
 
   if (!open || !targetMember) return null;
 
@@ -467,6 +482,23 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
               </div>
             )}
 
+            {canEditLoaiCon && (
+              <LoaiConFields
+                loaiCon={chuanLoaiCon(draft.loai_con)}
+                idBoDe={String(draft.id_bo_de ?? '')}
+                onChange={(next) => setDraft((prev) => ({ ...prev, ...next }))}
+                members={allMembers}
+                selfId={mode === 'edit' ? targetMember.id : String(draft.id ?? '')}
+                fatherId={mode === 'edit' ? targetMember.id_bo : targetMember.id}
+                changed={
+                  mode === 'edit' &&
+                  (chuanLoaiCon(targetMember.loai_con) !== chuanLoaiCon(draft.loai_con) ||
+                    String(targetMember.id_bo_de ?? '') !== String(draft.id_bo_de ?? ''))
+                }
+                inputCls={`${INPUT_BASE} border-stone-300`}
+              />
+            )}
+
             {mode === 'add_spouse' && (
               <div className="grid grid-cols-2 gap-2.5 bg-stone-100 p-2.5 rounded-lg border border-stone-300">
                 <div>
@@ -488,6 +520,36 @@ export const ProposalModal: React.FC<ProposalModalProps> = ({
                 </div>
               </div>
             )}
+
+            {canEditLoaiVo && (() => {
+              const lv = chuanLoaiVo(draft.loai_vo);
+              const doi = mode === 'edit' && chuanLoaiVo(targetMember.loai_vo) !== lv;
+              return (
+                <div className="rounded-lg border border-stone-200 bg-stone-50/60 p-2.5">
+                  <label className="block font-semibold text-stone-700 mb-1" htmlFor="px-loai-vo">
+                    Vợ cả, vợ kế hay vợ lẽ
+                    {doi && (
+                      <span className="ml-1.5 text-[11px] text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded font-bold">
+                        Đã sửa
+                      </span>
+                    )}
+                  </label>
+                  <select
+                    id="px-loai-vo"
+                    value={lv}
+                    onChange={(e) => setDraft((prev) => ({ ...prev, loai_vo: chuanLoaiVo(e.target.value) }))}
+                    className={`${INPUT_BASE} font-semibold ${doi ? 'border-amber-500 bg-amber-50/40' : 'border-stone-300'}`}
+                  >
+                    {LOAI_VO_LIST.map((l) => (
+                      <option key={l} value={l}>
+                        {LOAI_VO_INFO[l].label}
+                      </option>
+                    ))}
+                  </select>
+                  {lv && <p className="mt-1 text-xs text-stone-600">{LOAI_VO_INFO[lv].moTa}</p>}
+                </div>
+              );
+            })()}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {editableFields.map((col) => {

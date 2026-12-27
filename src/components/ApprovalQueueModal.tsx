@@ -24,6 +24,8 @@ import {
 import { disputesForMember, isCreateRequest } from '../utils/confirmation';
 import { PasswordInput } from './PasswordInput';
 import { describeEmailMocs } from '../utils/gioReminder';
+import { chuanLoaiCon, LOAI_CON_INFO } from '../utils/loaiCon';
+import { chuanLoaiVo, LOAI_VO_INFO } from '../utils/nhieuVo';
 
 interface ApprovalQueueModalProps {
   open: boolean;
@@ -149,7 +151,9 @@ export const ApprovalQueueModal: React.FC<ApprovalQueueModalProps> = ({
   const displayVal = (field: string, raw: unknown): string => {
     const v = String(raw ?? '').trim();
     if (!v) return '';
-    if (field === 'id_me' || field === 'id_bo' || field === 'id_chong') {
+    if (field === 'loai_con') return LOAI_CON_INFO[chuanLoaiCon(v)].label;
+    if (field === 'loai_vo') return LOAI_VO_INFO[chuanLoaiVo(v)].label;
+    if (field === 'id_me' || field === 'id_bo' || field === 'id_chong' || field === 'id_bo_de') {
       return byId.get(v)?.ho_ten ?? `(không tìm thấy người có mã ${v})`;
     }
     if (field === 'vai_tro') return VAI_TRO_LABELS[v as keyof typeof VAI_TRO_LABELS] ?? v;

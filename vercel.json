@@ -12,7 +12,7 @@
   "rewrites": [
     {
       "destination": "/index.html",
-      "source": "/((?!api/).*)"
+      "source": "/((?!api/|assets/).*)"
     }
   ],
   "headers": [

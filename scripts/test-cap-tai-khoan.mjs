@@ -128,6 +128,60 @@ ok((await one(null, `select public.login_names_enabled()`)).v === false, 'khong 
 x = await one(null, `select public.login_name_email('chi2.vanbay')`);
 ok(x.v === 'tk.chi2.vanbay@ho.vn', 'tai khoan bi khoa van tra email (dang nhap xong thay man Da khoa)');
 
+// ---- 5b. Email chưa xác nhận: không duyệt, không cấp; duyệt thì bỏ mật khẩu cũ ----
+// (rà soát 12/2026) Người lạ gọi thẳng địa chỉ đăng ký của Supabase với email
+// của người khác + mật khẩu của mình: sinh ra hàng chờ duyệt mang email đó.
+const PRE = '00000000-0000-0000-0000-0000000000b1';
+const S_PW = '00000000-0000-0000-0000-0000000000c1';
+const S_OTP = '00000000-0000-0000-0000-0000000000c2';
+const authUser = async (id) => (await sys(`select * from auth.users where id = $1`, [id])).rows[0];
+await sys(`insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at, encrypted_password)
+           values ($1, 'chu-email@gmail.com', '{"full_name":"Tên do người lạ đặt"}', null, 'bam-cua-ke-dang-ky-truoc')`, [PRE]);
+ok((await acc(PRE)).status === 'cho_duyet', 'dang ky truoc bang email nguoi khac: co hang cho duyet');
+x = await as(ADM, `select public.approve_account($1, 'A')`, [PRE]);
+ok(!!x.e && /chua duoc xac nhan/.test(x.e), 'email chua xac nhan: Admin khong duyet duoc');
+x = await as(ADM, `select public.set_account_status($1, 'hoat_dong')`, [PRE]);
+ok(!!x.e && /chua duoc xac nhan/.test(x.e), 'email chua xac nhan: khong dua thang sang hoat dong duoc');
+x = await provision('sys', [U.ADM, PRE, 'Chính chủ', '', 'truong_chi', ['A'], '']);
+ok(!!x.e && /chua duoc xac nhan/.test(x.e), 'email chua xac nhan: may chu khong cap quyen cho hang do');
+await sys(`update public.accounts set role = 'member', status = 'cho_duyet' where user_id = $1`, [PRE]);
+x = await sys(`select public.bootstrap_admin('chu-email@gmail.com')`).then(() => ({}), (e) => ({ e: e.message }));
+ok(!!x.e && /chua duoc xac nhan/.test(x.e), 'email chua xac nhan: bootstrap_admin tu choi');
+ok((await acc(PRE)).status === 'cho_duyet' && (await acc(PRE)).role === 'member', 'hang do van cho duyet, van la Thanh vien');
+// Chủ email đăng nhập bằng mã email: email được xác nhận, mật khẩu kẻ đăng ký
+// trước vẫn còn; kẻ đó đăng nhập bằng mật khẩu (phiên 'password'), chính chủ
+// có phiên 'otp'.
+await sys(`update auth.users set email_confirmed_at = now() where id = $1`, [PRE]);
+await sys(`insert into auth.sessions (id, user_id) values ($1, $3), ($2, $3)`, [S_PW, S_OTP, PRE]);
+await sys(`insert into auth.mfa_amr_claims (session_id, authentication_method) values ($1, 'password'), ($2, 'otp')`, [S_PW, S_OTP]);
+x = await as(ADM, `select public.approve_account($1, '')`, [PRE]);
+ok(!x.e && (await acc(PRE)).status === 'hoat_dong', `email da xac nhan: duyet duoc${x.e ? ' — ' + x.e : ''}`);
+ok((await authUser(PRE)).encrypted_password === null, 'duyet tai khoan tu dang ky: mat khau cu bi bo');
+x = await sys(`select id from auth.sessions where user_id = $1`, [PRE]);
+ok(x.rows.length === 1 && x.rows[0].id === S_OTP, 'duyet: phien dang nhap bang mat khau bi xoa, phien ma email cua chinh chu con');
+// Tài khoản tên đăng nhập do Admin cấp: mật khẩu là của Admin đặt, giữ nguyên.
+const TEN3 = '00000000-0000-0000-0000-0000000000b2';
+await sys(`insert into auth.users (id, email, raw_user_meta_data, encrypted_password) values ($1, 'tk.chi4.binh@ho.vn', '{"full_name":"Bình"}', 'bam-admin-dat')`, [TEN3]);
+x = await provision('sys', [U.ADM, TEN3, 'Bình', '', 'member', [], 'chi4.binh']);
+ok(!x.e && (await authUser(TEN3)).encrypted_password === 'bam-admin-dat', `cap tai khoan ten dang nhap: giu mat khau${x.e ? ' — ' + x.e : ''}`);
+// Cấp theo email cho hàng chờ đã xác nhận: bỏ mật khẩu cũ (nếu có).
+const MAIL2 = '00000000-0000-0000-0000-0000000000b3';
+await sys(`insert into auth.users (id, email, raw_user_meta_data, encrypted_password) values ($1, 'chin@gmail.com', '{}', 'bam-la')`, [MAIL2]);
+x = await provision('sys', [U.ADM, MAIL2, 'Chín', '', 'member', [], '']);
+ok(!x.e && (await authUser(MAIL2)).encrypted_password === null, `cap theo email: bo mat khau cu${x.e ? ' — ' + x.e : ''}`);
+// Tài khoản đã hoạt động được gắn lại người khác: không đụng mật khẩu.
+await sys(`update auth.users set encrypted_password = 'bam-moi' where id = $1`, [MAIL2]);
+x = await as(ADM, `select public.approve_account($1, '')`, [MAIL2]);
+ok(!x.e && (await authUser(MAIL2)).encrypted_password === 'bam-moi', `gan lai nguoi cho tai khoan dang hoat dong: khong dung mat khau${x.e ? ' — ' + x.e : ''}`);
+// Bảng của Supabase Auth khác đi (thiếu bảng phiên): việc duyệt vẫn chạy.
+const MAIL3 = '00000000-0000-0000-0000-0000000000b4';
+await sys(`insert into auth.users (id, email, raw_user_meta_data) values ($1, 'muoi@gmail.com', '{"full_name":"Mười"}')`, [MAIL3]);
+await sys(`alter table auth.mfa_amr_claims rename to mfa_amr_claims_cu`);
+x = await as(ADM, `select public.approve_account($1, '')`, [MAIL3]);
+ok(!x.e && (await acc(MAIL3)).status === 'hoat_dong', `thieu bang phien cua Supabase Auth: van duyet duoc${x.e ? ' — ' + x.e : ''}`);
+await sys(`alter table auth.mfa_amr_claims_cu rename to mfa_amr_claims`);
+await sys(`delete from auth.users where id in ($1, $2, $3, $4)`, [PRE, TEN3, MAIL2, MAIL3]);
+
 // ---- 6. Database mới tinh: chưa có tài khoản tên nào ----
 await sys(`update public.accounts set ten_dang_nhap = ''`);
 x = await one(null, `select public.login_name_email('ai.do')`);

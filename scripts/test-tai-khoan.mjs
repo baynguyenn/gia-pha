@@ -96,6 +96,35 @@ await sys(`insert into auth.users (id, email) values ('00000000-0000-0000-0000-0
 x = await as(ADM, `select public.approve_account('00000000-0000-0000-0000-000000000010', '')`);
 ok(x.e && /chua co ho ten/.test(x.e), 'khong duyet tai khoan chua co ho ten (tranh lo email trong nhat ky)');
 
+// Admin điền hộ họ tên rồi duyệt.
+const NONAME = '00000000-0000-0000-0000-000000000010';
+const noname = async () =>
+  (await sys(`select ho_ten, status, member_id from public.accounts where user_id = '${NONAME}'`)).rows[0];
+const withName = (actor, ten, mid, uid = NONAME) =>
+  as(actor, `select public.approve_account_with_name($1, $2, $3)`, [uid, ten, mid]);
+x = await withName(who(U.TCA), 'Ten Ho', 'A2');
+ok(x.e && /Chi Admin dien ho ten/.test(x.e), 'truong chi khong dien ho ho ten');
+x = await withName(who(NONAME), 'Tu Duyet', '');
+ok(x.e && /Chi Admin dien ho ten/.test(x.e), 'nguoi cho duyet khong tu duyet qua duong dien ho');
+x = await withName(null, 'An Danh', '');
+ok(!!x.e, 'anon khong goi duoc approve_account_with_name');
+x = await withName(ADM, '   ', '');
+ok(x.e && /Thieu ho ten/.test(x.e), 'dien ho ten trong bi chan');
+x = await withName(ADM, 'x'.repeat(121), '');
+ok(x.e && /qua dai/.test(x.e), 'dien ho ten qua dai bi chan');
+x = await withName(ADM, 'Nguyễn Văn E', 'ZZZ');
+let nn = await noname();
+ok(x.e && /Khong co nguoi ZZZ/.test(x.e) && nn.ho_ten === '' && nn.status === 'cho_duyet',
+  'duyet loi thi khong luu ho ten');
+x = await withName(ADM, 'Ten Khac', '', U.PEND);
+ok(x.e && /da co ho ten/.test(x.e), 'khong ghi de ho ten nguoi do tu dien');
+x = await withName(ADM, '  Nguyễn Văn E ', '');
+nn = await noname();
+ok(!x.e && nn.ho_ten === 'Nguyễn Văn E' && nn.status === 'hoat_dong' && nn.member_id === '',
+  'admin dien ho ho ten va duyet ' + (x.e || ''));
+x = await withName(ADM, 'Doi Ten', '');
+ok(x.e && /da duoc xu ly/.test(x.e), 'da duyet roi thi khong doi ten qua duong nay');
+
 // ---- 6. Trưởng chi A ----
 const TCA = who(U.TCA);
 ok((await one(TCA, `select public.my_role()`)).v === 'truong_chi', 'TCA: my_role = truong_chi');

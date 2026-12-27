@@ -26,7 +26,8 @@ email rồi chờ Admin, trưởng chi duyệt; hoặc vào bằng mật khẩu 
 ## 2. Cấp tài khoản
 
 1. Đăng nhập bằng tài khoản Admin.
-2. Bấm **Tài khoản** trên thanh đỏ → thẻ **Cấp tài khoản**.
+2. Trên thanh đỏ bấm **Quản trị** → **Tài khoản** → thẻ **Cấp tài khoản**.
+   Chưa thấy nút **Quản trị** thì bấm **Công cụ** trước.
 3. Chọn **Cách đăng nhập**.
 4. (Không bắt buộc) **Gắn với người trên cây**: gõ tên không dấu để tìm. Ô họ
    tên đang trống thì app điền sẵn theo tên trên cây.
@@ -64,7 +65,7 @@ thì lần sau mở sẵn thẻ đó.
 
 ## 4. Quên mật khẩu, khóa tài khoản
 
-- **Quên mật khẩu** (tài khoản tên đăng nhập): Admin vào **Tài khoản** → thẻ
+- **Quên mật khẩu** (tài khoản tên đăng nhập): Admin vào **Quản trị → Tài khoản** → thẻ
   **Đang hoạt động**, tìm người đó, bấm **Đặt lại mật khẩu**, gõ hoặc tạo
   ngẫu nhiên mật khẩu mới, bấm **Lưu mật khẩu mới**, rồi báo riêng cho người
   đó. Tài khoản tên đăng nhập không tự lấy lại mật khẩu qua email được.
@@ -86,6 +87,12 @@ thì lần sau mở sẵn thẻ đó.
 - **"Email này đã có tài khoản"**: người đó đã có tài khoản đang hoạt động
   hoặc đã khóa; tìm trong thẻ **Đang hoạt động** hoặc **Đã khóa** để đổi vai
   trò, mở khóa.
+- **"Chưa duyệt được: chưa ai đăng nhập bằng email này (email chưa được xác
+  nhận)"** khi duyệt hoặc mở khóa
+  (database 20270102): có người đã đăng ký bằng email đó mà chưa nhập mã gửi
+  về hộp thư, có thể không phải chủ email. Nhờ đúng người đó tự đăng nhập bằng
+  mã email hoặc Google rồi duyệt lại. Cấp tài khoản theo email từ màn **Cấp
+  tài khoản** thì app tự xóa tài khoản chưa xác nhận đó và tạo mới.
 - **"Email chưa đúng, hoặc máy chủ đăng nhập không nhận địa chỉ này"** khi cấp
   tài khoản tên đăng nhập: xem mục 6.
 - **Người được cấp báo "Tên đăng nhập hoặc mật khẩu không đúng"**: kiểm tra
