@@ -36,6 +36,13 @@ import {
   triggerFileDownload,
 } from '../utils/csv';
 
+// Khung ba hộp trong tệp này: cao tối đa bằng màn hình (max-h-full tính theo lớp
+// nền đã trừ lề), tiêu đề đứng yên, phần thân cuộn. Thiếu giới hạn này thì trên
+// điện thoại hộp dài hơn màn hình, nút Đóng và phần cuối bị khuất, không cuộn được.
+const DIALOG_FRAME =
+  'bg-[#fdfaf3] w-full max-h-full flex flex-col rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden outline-none';
+const DIALOG_BODY = 'flex-1 min-h-0 overflow-y-auto overscroll-contain';
+
 interface LoginModalProps {
   open: boolean;
   currentRole: UserRole;
@@ -273,8 +280,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]">
-      <div {...dialogProps} className="bg-[#fdfaf3] w-full max-w-md rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden outline-none">
-        <div className="px-5 py-4 bg-gradient-to-r from-red-900 to-stone-900 text-white flex items-center justify-between">
+      <div {...dialogProps} className={`${DIALOG_FRAME} max-w-md`}>
+        <div className="shrink-0 px-5 py-4 bg-gradient-to-r from-red-900 to-stone-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
             <KeyRound className="w-5 h-5 text-amber-300" />
             <h2 id={titleId} className="font-bold text-base">
@@ -291,7 +298,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           </button>
         </div>
 
-        <div className="p-5 space-y-4 text-sm">
+        <div className={`${DIALOG_BODY} p-5 space-y-4 text-sm`}>
           {loggedIn && (
             <div className="p-3 rounded-xl bg-white border border-stone-200 space-y-1.5">
               <div className="text-stone-500 text-xs">Bạn đang đăng nhập với quyền</div>
@@ -711,8 +718,8 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]">
-      <div {...dialogProps} className="bg-[#fdfaf3] w-full max-w-lg rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden outline-none">
-        <div className="px-5 py-4 bg-gradient-to-r from-stone-900 to-red-900 text-white flex items-center justify-between">
+      <div {...dialogProps} className={`${DIALOG_FRAME} max-w-lg`}>
+        <div className="shrink-0 px-5 py-4 bg-gradient-to-r from-stone-900 to-red-900 text-white flex items-center justify-between">
           <div>
             <h2 id={titleId} className="font-bold text-base">Sao lưu và nhập dữ liệu (chỉ Admin)</h2>
             <p className="text-xs text-amber-200/85">
@@ -729,7 +736,7 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
           </button>
         </div>
 
-        <div className="p-5 space-y-4 text-xs">
+        <div className={`${DIALOG_BODY} p-5 space-y-4 text-xs`}>
           {isSupabaseConfigured && supabaseNeedsSeed && (
             <div className="p-3.5 rounded-xl bg-amber-100 border border-amber-400 text-amber-950 space-y-2">
               <div className="font-bold">Gia phả trên máy chủ đang trống.</div>
@@ -872,13 +879,20 @@ export const AdminBackupModal: React.FC<AdminBackupModalProps> = ({
               </button>
             </div>
           </div>
+        </div>
 
-          {statusMsg && (
-            <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 font-semibold text-stone-800">
+        {/* Kết quả vừa bấm (đã xuất, chưa nhập được…): nằm ngoài vùng cuộn để
+            lúc nào cũng thấy, không phải kéo xuống cuối hộp mới biết. */}
+        {statusMsg && (
+          <div className="shrink-0 px-5 py-3 border-t border-amber-900/15 text-xs">
+            <div
+              role="status"
+              className="max-h-32 overflow-y-auto p-3 rounded-xl bg-amber-50 border border-amber-300 font-semibold text-stone-800"
+            >
               {statusMsg}
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {compareState && (
@@ -924,8 +938,8 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]">
-      <div {...dialogProps} className="bg-[#fdfaf3] w-full max-w-md rounded-2xl shadow-2xl border border-amber-900/20 overflow-hidden outline-none">
-        <div className="px-5 py-4 bg-gradient-to-r from-red-900 to-amber-900 text-white flex items-center justify-between">
+      <div {...dialogProps} className={`${DIALOG_FRAME} max-w-md`}>
+        <div className="shrink-0 px-5 py-4 bg-gradient-to-r from-red-900 to-amber-900 text-white flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Smartphone className="w-5 h-5 text-amber-300" />
             <h2 id={titleId} className="font-bold text-base">Cài app gia phả ra màn hình chính</h2>
@@ -940,7 +954,7 @@ export const PwaInstallModal: React.FC<PwaInstallModalProps> = ({
           </button>
         </div>
 
-        <div className="p-5 space-y-3.5 text-xs text-stone-700">
+        <div className={`${DIALOG_BODY} p-5 space-y-3.5 text-xs text-stone-700`}>
           {canNativeInstall && (
             <button
               type="button"
