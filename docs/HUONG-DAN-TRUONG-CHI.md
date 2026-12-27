@@ -124,14 +124,16 @@ Bấm vào một người trong chi để mở thẻ chi tiết:
   Số ①②③ vẫn theo thứ tự cưới; con trưởng xét con trai các bà vợ chính
   trước, con trai bà vợ lẽ sau. Trên cây dòng của bà có nhãn "Vợ kế", "Vợ lẽ".
   Không chắc thì để trống, hỏi các cụ rồi ghi sau.
-- **Thứ tự anh chị em** (ô "Thứ tự", con thứ mấy): mỗi lần lưu, app tự xếp
-  anh chị em cùng bố theo năm sinh, người lớn đứng trước. Người **chưa rõ năm
-  sinh giữ đúng số đang có** theo phả, nên ghi đúng số thứ tự của người đó là
-  đủ; các anh chị em rõ năm sinh tự xếp vào những chỗ còn lại. Giữa hai người
-  đã rõ năm sinh thì năm sinh quyết định, gõ số khác cũng được xếp lại. Nhà
-  chỉ có một người rõ năm sinh (hoặc chưa ai rõ) thì app không xếp gì, giữ
-  nguyên thứ tự phả. Thứ tự này quyết định sao con trưởng và cách xưng hô,
-  nên thấy sai thì sửa số của người chưa rõ năm sinh hoặc sửa năm sinh.
+- **Thứ tự anh chị em** (ô "Thứ tự", con thứ mấy, đếm cả con trai lẫn con
+  gái):
+  - Nhà **còn người chưa rõ năm sinh**: app giữ nguyên thứ tự trong phả,
+    không tự xếp. Ghi đúng số của từng người theo phả là xong. Gõ một số đang
+    có người giữ thì người vừa sửa nhận số đó, những người đứng sau lùi một
+    chỗ.
+  - Nhà **đã đủ năm sinh** của mọi người con: mỗi lần lưu app tự xếp theo
+    tuổi, người lớn đứng trước; gõ số khác cũng được xếp lại. Thấy sai thì
+    sửa năm sinh.
+  Thứ tự này quyết định sao con trưởng và cách xưng hô.
 
 Không làm được: xóa người, bỏ trống ô bố để tách người khỏi cây, nối một
 người trong chi sang người ngoài chi. Cần những việc đó thì báo Admin.

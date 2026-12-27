@@ -527,8 +527,9 @@ export function useGenealogyStore() {
         if (saved) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            // Auto-sort siblings by age on load too, so a browser that saved
-            // the old order (before the back-end formula) corrects itself.
+            // Auto-sort siblings by age on load too (only families whose
+            // children all have a birth year), so a browser that saved the
+            // old order (before the back-end formula) corrects itself.
             return reassignThuTuByAge(parsed.map(normalizeMemberRow));
           }
         }
@@ -2314,8 +2315,8 @@ export function useGenealogyStore() {
         return next;
       };
       // Mỗi lần ghi xếp lại anh chị em của những người vừa ghi theo tuổi (lớn
-      // trước; người không rõ năm sinh giữ đúng chỗ đang có, xem
-      // reassignThuTuByAge). Anh chị em bị đổi thứ tự được GỬI KÈM lên máy chủ (extras):
+      // trước), chỉ ở nhà đã đủ năm sinh; nhà còn người chưa rõ năm sinh giữ
+      // thứ tự phả (xem reassignThuTuByAge). Anh chị em bị đổi thứ tự được GỬI KÈM lên máy chủ (extras):
       // trước 1/2027 thứ tự mới chỉ có trên máy vừa sửa, máy khác và bản in
       // vẫn thấy thứ tự cũ.
       const rawAll = applyRaw(beforeAll);

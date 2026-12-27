@@ -54,7 +54,7 @@ function formatWhen(iso: string): string {
  * tích xác nhận riêng từng dòng; nút Lưu chỉ mở khi đã tích
  * "Tôi đã xem các thay đổi" (và nhập lại mật khẩu Admin nếu thay toàn bộ).
  * Hủy = không ghi gì.
- * Khung "App sẽ tự xếp lại thứ tự": những anh chị em app tự đổi số khi ghi
+ * Khung "App sẽ tự đổi số thứ tự": những anh chị em app tự đổi số khi ghi
  * (không có ô tích riêng), kèm số cũ → số mới, để người duyệt thấy trước.
  */
 export const CompareChangesModal: React.FC<CompareChangesModalProps> = ({
@@ -222,7 +222,7 @@ export const CompareChangesModal: React.FC<CompareChangesModalProps> = ({
               )}
               {orderChanges.length > 0 && (
                 <span className="text-sky-800 inline-flex items-center gap-1">
-                  <ArrowUpDown className="w-3.5 h-3.5" /> App tự xếp lại {orderChanges.length} người
+                  <ArrowUpDown className="w-3.5 h-3.5" /> App tự đổi số thứ tự {orderChanges.length} người
                 </span>
               )}
               <span className="text-stone-500">
@@ -248,12 +248,13 @@ export const CompareChangesModal: React.FC<CompareChangesModalProps> = ({
           {orderChanges.length > 0 && (
             <div className="mb-3 p-3 rounded-xl border border-sky-300 bg-sky-50 text-xs text-sky-950">
               <p className="font-bold flex items-center gap-1.5">
-                <ArrowUpDown className="w-3.5 h-3.5 shrink-0" /> App sẽ tự xếp lại thứ tự{' '}
-                {orderChanges.length} người theo năm sinh
+                <ArrowUpDown className="w-3.5 h-3.5 shrink-0" /> App sẽ tự đổi số thứ tự của{' '}
+                {orderChanges.length} người
               </p>
               <p className="mt-1 text-sky-900">
-                Anh chị em rõ năm sinh xếp theo tuổi, người không rõ năm sinh giữ đúng số đang có.
-                Các số dưới đây được ghi kèm lần lưu này và không có ô tích riêng.
+                Nhà đã đủ năm sinh thì xếp theo tuổi. Nhà còn người chưa rõ năm sinh thì giữ thứ tự
+                trong phả, app chỉ lùi số những người đứng sau người vừa được đặt số. Các số dưới
+                đây được ghi kèm lần lưu này và không có ô tích riêng.
               </p>
               <ul className="mt-1.5 space-y-1.5">
                 {[...orderGroups].map(([idBo, list]) => (

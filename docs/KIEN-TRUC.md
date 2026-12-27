@@ -129,25 +129,34 @@ trò thì giao diện đổi theo ngay, không cần tải lại trang.
   số lên máy chủ trong cùng lần ghi (`planSiblingOrder`,
   `src/utils/genealogyRules.ts`), để máy khác và bản in thấy cùng thứ tự.
   Nhóm có người mà tài khoản không ghi được (anh em ngoài chi) thì giữ nguyên.
-  Quy tắc xếp trong một nhóm (`reassignThuTuByAge`, chốt 1/2027):
-  - Nhóm có dưới 2 người rõ năm sinh: không đụng tới, giữ nguyên số như phả.
-  - Người **không rõ năm sinh giữ đúng số đang có** (chỗ của họ trong phả).
-    Những người rõ năm sinh xếp theo năm sinh tăng dần vào các chỗ còn lại;
-    cùng năm sinh giữ thứ tự đang có. Ví dụ A (1856), B (không rõ), C (1870),
-    D (1862) thành A, B, D, C. Trước đó người không rõ năm sinh bị đưa xuống
-    cuối, nên con trưởng không rõ năm sinh mất chỗ thứ 1 (kéo theo sao con
-    trưởng, đích tôn và xưng hô) mỗi khi một người em được ghi.
-  - Trường hợp biên: người không rõ năm sinh nằm giữa hai người phải đổi chỗ
-    cho nhau (A 1870, B không rõ, C 1860) vẫn giữ số của mình, hai người kia
-    đổi chỗ qua hai bên (C, B, A).
-  - Đặt thứ tự bằng tay: số gõ vào ô Thứ tự hoặc nút mũi tên cho người không
-    rõ năm sinh được giữ ở các lần ghi sau. Số gõ trùng với một anh chị em thì
-    người vừa được đặt số nhận đúng số đó, người kia lùi một chỗ (nhóm dưới 2
-    năm sinh không được xếp nên giữ y số đã gõ, kể cả số trùng). Giữa những
-    người rõ năm sinh thì năm sinh quyết định; muốn đổi phải sửa năm sinh.
-  - Màn So sánh hiện khung "App sẽ tự xếp lại thứ tự N người" kèm tên, số cũ →
-    số mới (`siblingOrderChanges`, cùng phép xếp với lúc ghi), vì những người
-    bị đổi số theo không có ô tích riêng.
+  Quy tắc trong một nhà, tức các con cùng một bố (`reassignThuTuByAge`, chốt
+  1/2027): app chỉ xếp khi dữ liệu đủ để quyết định.
+  - **Nhà đủ năm sinh** (mọi người con đều rõ năm sinh): xếp theo năm sinh
+    tăng dần, cùng năm sinh giữ thứ tự đang có, đánh lại số 1..n. Đổi chỗ bằng
+    tay hai người ở nhà này vẫn bị xếp lại; muốn đổi phải sửa năm sinh.
+  - **Nhà còn người chưa rõ năm sinh: giữ nguyên thứ tự trong phả**, kể cả số
+    cách quãng (phả có thể đếm cả người không ghi tên). Năm sinh không xếp
+    được chỗ cho người chưa rõ năm sinh, còn dời những người rõ năm sinh
+    quanh họ là khẳng định một thứ tự không ai ghi. Ghi ô nào của ai trong nhà
+    đó cũng không làm ai đổi số; thêm con mới thì đứng ở số đã ghi. Khi người
+    cuối cùng được điền năm sinh thì nhà đó thành đủ năm sinh và được xếp
+    theo tuổi.
+    Trước 1/2027, nhà có từ 2 năm sinh là bị xếp và người chưa rõ năm sinh bị
+    đưa xuống cuối, nên con trưởng chưa rõ năm sinh mất chỗ thứ 1 (kéo theo
+    sao con trưởng, đích tôn và xưng hô) mỗi khi một người em được ghi. Những
+    nhà đã bị xáo như thế không tự về như phả: phải ghi lại số Thứ tự.
+  - Đặt thứ tự bằng tay ở nhà còn người chưa rõ năm sinh: số gõ vào ô Thứ tự
+    hoặc nút mũi tên được giữ ở các lần ghi sau. Gõ một số đang có anh chị em
+    giữ thì người vừa được đặt số nhận đúng số đó, những người đứng sau lùi
+    một chỗ (`shiftForHandPlaced`; gõ 2 cho người đang thứ 9 thì người thứ
+    2..8 thành 3..9). App không chèn, giữ y số đã gõ, khi các anh chị em còn
+    trùng số với nhau hoặc khi số cách quãng khiến đánh lại không cho đúng số
+    đã gõ.
+  - Màn So sánh hiện khung "App sẽ tự đổi số thứ tự của N người" kèm tên, năm
+    sinh, số cũ và số mới (`siblingOrderChanges`, cùng phép xếp với lúc ghi),
+    vì những người bị đổi số theo không có ô tích riêng. Nhập CSV vào nhà còn
+    người chưa rõ năm sinh: ô Thứ tự nào được tích thì ghi đúng số đó, bỏ
+    tích thì giữ số đang có; không còn chuyện ghi một ô là cả nhà bị xếp lại.
 - **Hoàn tác** (`src/utils/hoanTac.ts`): mỗi mục giữ phần chênh lệch của đúng
   thao tác đó (ô nào đổi kèm giá trị cũ, ai được thêm, ai bị xóa). Bấm Hoàn
   tác là đảo phần đó trên cây HIỆN TẠI rồi mở màn So sánh; những gì người khác

@@ -414,25 +414,50 @@ function birthYearOf(m: Member): number | null {
 }
 
 /**
+ * Nhà còn người chưa rõ năm sinh mà lần ghi vừa đặt số cho một người: nếu số
+ * đó đang có anh chị em giữ thì người vừa được đặt số nhận đúng số ấy, những
+ * người đứng sau lùi một chỗ (gõ 2 cho người đang thứ 9: người đó thứ 2,
+ * người thứ 2..8 thành 3..9). Thứ tự giữa những người còn lại không đổi.
+ * `current`: cả nhà, đã xếp theo thu_tu rồi `tieRank`. Trả null (giữ y số đã
+ * gõ) khi không ai trùng số, khi anh chị em còn trùng số với nhau (chưa có
+ * thứ tự để chèn vào), hoặc khi đánh lại 1..n không cho đúng số đã gõ.
+ */
+function shiftForHandPlaced(current: Member[], tieRank?: ReadonlyMap<string, number>): Member[] | null {
+  if (!tieRank) return null;
+  const placed = current.filter((m) => tieRank.has(m.id));
+  if (placed.length === 0) return null;
+  const held = new Set<number>();
+  for (const m of current) {
+    if (tieRank.has(m.id)) continue;
+    if (held.has(m.thu_tu)) return null;
+    held.add(m.thu_tu);
+  }
+  if (!placed.some((m) => held.has(m.thu_tu))) return null;
+  return placed.every((m) => current.indexOf(m) + 1 === m.thu_tu) ? current : null;
+}
+
+/**
  * Auto-sort siblings by age (back-end formula for the family rule "anh chị em
- * cùng bố mẹ xếp thứ tự theo tuổi"): within each father's children, the
- * children WITH a known birth year are ordered by year ascending (oldest
- * first, leftmost on the tree); same birth year keeps current order (stable
- * sort).
- * Children WITHOUT a known birth year keep the slot they hold now, i.e. their
- * place in the paper genealogy: the dated children are dealt, oldest first,
- * into the slots that are left. A(1856), B(?), C(1870), D(1862) becomes
- * A, B, D, C. Before 1/2027 undated children were sent to the end, so an
- * undated eldest son lost #1 (and with it the con trưởng / đích tôn marks and
- * the xưng hô) as soon as any sibling was saved.
- * thu_tu is renumbered 1..n contiguously. Returns the same array reference
- * when nothing changes, otherwise a new array with only the changed members
- * replaced.
- * `onlyFathers`: chỉ xếp lại con của những người bố này (các nhóm anh chị em
- * mà lần ghi vừa đụng tới); bỏ trống = cả cây.
- * `tieRank`: hai người trùng thu_tu thì ai có số nhỏ hơn đứng trước (không
- * có = 0), rồi mới tới mã. planSiblingOrder dùng để người vừa được đặt số
- * bằng tay nhận đúng số đó.
+ * cùng bố mẹ xếp thứ tự theo tuổi"), but ONLY where the data settles the
+ * order: a father's children are sorted by birth year ascending (oldest
+ * first, leftmost on the tree) when EVERY one of them has a known birth year;
+ * same birth year keeps current order (stable sort), thu_tu is renumbered
+ * 1..n contiguously.
+ * A group that still has a child without a known birth year is NOT sorted:
+ * its thu_tu is the order written in the paper genealogy and stays as it is,
+ * numbers included. Birth years cannot place the undated child, and moving
+ * the dated ones around them would state an order nobody recorded. Before
+ * 1/2027 such a group was sorted as soon as 2 years were known and the
+ * undated children were sent to the end, so an undated eldest son lost #1
+ * (and with it the con trưởng / đích tôn marks and the xưng hô) whenever any
+ * sibling was saved.
+ * Returns the same array reference when nothing changes, otherwise a new
+ * array with only the changed members replaced.
+ * `onlyFathers`: chỉ xét con của những người bố này (các nhóm anh chị em mà
+ * lần ghi vừa đụng tới); bỏ trống = cả cây.
+ * `tieRank`: những người lần ghi vừa đặt số (xem planSiblingOrder). Hai người
+ * trùng thu_tu thì ai có số nhỏ hơn đứng trước (không có = 0), rồi mới tới
+ * mã; nhà chưa đủ năm sinh thì xem shiftForHandPlaced.
  */
 export function reassignThuTuByAge(
   members: Member[],
@@ -450,29 +475,16 @@ export function reassignThuTuByAge(
   const newThuTu = new Map<string, number>();
   for (const kids of byFather.values()) {
     if (kids.length < 2) continue;
-    // A single known birth year cannot order siblings: there is nobody to
-    // compare it with (BÌNH 1868 is the only dated child of THƠ, BẦU 1899 the
-    // only dated child of THƯ; the paper order puts them #3 and #5). Leave
-    // such a group exactly as it is, numbers included, until at least 2
-    // years are known.
-    const knownCount = kids.filter((m) => birthYearOf(m) !== null).length;
-    if (knownCount < 2) continue;
     const current = [...kids].sort(
       (a, b) =>
         (a.thu_tu || 999) - (b.thu_tu || 999) ||
         (tieRank?.get(a.id) ?? 0) - (tieRank?.get(b.id) ?? 0) ||
         a.id.localeCompare(b.id),
     );
-    // Oldest first among the dated children (stable: same year keeps the
-    // current order); undated children are not in this queue at all.
-    const byAge = current
-      .filter((m) => birthYearOf(m) !== null)
-      .sort((a, b) => (birthYearOf(a) ?? 0) - (birthYearOf(b) ?? 0));
-    let nextDated = 0;
-    current.forEach((m, i) => {
-      const who = birthYearOf(m) === null ? m : byAge[nextDated++];
-      newThuTu.set(who.id, i + 1);
-    });
+    const order = kids.every((m) => birthYearOf(m) !== null)
+      ? [...current].sort((a, b) => (birthYearOf(a) ?? 0) - (birthYearOf(b) ?? 0))
+      : shiftForHandPlaced(current, tieRank);
+    order?.forEach((m, i) => newThuTu.set(m.id, i + 1));
   }
   if (newThuTu.size === 0) return members;
   let changed = false;
@@ -494,10 +506,11 @@ export function reassignThuTuByAge(
  * - `raw`: cây sau khi áp các dòng vừa sửa / thêm / xóa, chưa xếp lại.
  * - `touchedIds`: mã các dòng lần ghi này sửa, thêm hoặc xóa.
  * - `canWrite`: người sửa có ghi được dòng này không (trưởng chi: trong chi).
- * Chỉ xếp lại các nhóm anh chị em mà lần ghi đụng tới. Nhóm nào có người bị
+ * Chỉ xét các nhóm anh chị em mà lần ghi đụng tới. Nhóm nào có người bị
  * đổi thứ tự mà người sửa không ghi được thì giữ nguyên cả nhóm.
- * Người không rõ năm sinh giữ đúng chỗ đang có (xem reassignThuTuByAge), nên
- * số Thứ tự đặt bằng tay cho người đó được giữ ở các lần ghi sau.
+ * Nhà đủ năm sinh xếp theo tuổi; nhà còn người chưa rõ năm sinh giữ thứ tự
+ * phả (xem reassignThuTuByAge), nên số Thứ tự đặt bằng tay ở nhà đó được giữ
+ * ở các lần ghi sau.
  * Trả về `next` (cây để hiện) và `extras`: những người ĐANG CÓ, ngoài
  * `touchedIds`, bị đổi thu_tu — phải gửi lên máy chủ cùng lần ghi.
  */
@@ -516,9 +529,9 @@ export function planSiblingOrder(
     const r = rawById.get(id);
     if (b?.id_bo) fathers.add(b.id_bo);
     if (r?.id_bo) fathers.add(r.id_bo);
-    // Người vừa được đặt số (hoặc vừa vào nhóm) mà trùng số với một anh chị
-    // em: dời lên thì đứng trước người đang giữ số đó, dời xuống thì đứng
-    // sau, tức là nhận đúng số vừa gõ thay vì phân định theo mã.
+    // Người lần ghi này vừa đặt số (đổi số, mới thêm, hoặc vừa vào nhóm). Trùng
+    // số với một anh chị em thì dời lên đứng trước người đang giữ số đó, dời
+    // xuống đứng sau, tức là nhận đúng số vừa gõ thay vì phân định theo mã.
     if (!r) continue;
     if (!b || b.id_bo !== r.id_bo || r.thu_tu < b.thu_tu) tieRank.set(id, -1);
     else if (r.thu_tu > b.thu_tu) tieRank.set(id, 1);
