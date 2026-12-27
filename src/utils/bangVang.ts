@@ -68,6 +68,10 @@ const viLevel = (s: string): Level => {
   if (/\bbac s[iy]\b/.test(f)) return { key: 'vi-bs', title: 'Bác sĩ', rank: 14 };
   if (/\bk[yi] su\b/.test(f)) return { key: 'vi-ks', title: 'Kỹ sư', rank: 15 };
   if (/\bcu nhan\b/.test(f)) return { key: 'vi-cn', title: 'Cử nhân', rank: 16 };
+  // Phả chỉ ghi tên trường, không ghi bằng cấp. Chỉ nhận khi ô bắt đầu bằng chữ đó:
+  // "Sau đại học" không phải bậc Đại học; "Thạc sĩ Đại học X" đã ra Thạc sĩ ở trên.
+  if (/^dai hoc\b/.test(f)) return { key: 'vi-dh', title: 'Đại học', rank: 17 };
+  if (/^cao dang\b/.test(f)) return { key: 'vi-cd', title: 'Cao đẳng', rank: 18 };
   return { key: `vi-${f}`, title: s, rank: 20 };
 };
 

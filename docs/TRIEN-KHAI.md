@@ -633,8 +633,9 @@ Thử trên https://nguyenvandaitoc.com:
     - Admin sửa nghề nghiệp của một người rồi lưu; trưởng chi sửa một người
       khác. Admin bấm **Hoàn tác**: màn So sánh chỉ hiện đúng ô Admin vừa sửa,
       thay đổi của trưởng chi không nằm trong đó.
-    - Điền năm sinh cho một người con (để người đó lên trước anh em), lưu, rồi
-      mở trang trên máy khác: thứ tự anh chị em giống nhau ở hai máy.
+    - Ở một nhà mà các anh chị em khác đều đã rõ năm sinh, điền năm sinh cho
+      người con còn thiếu (để người đó lên trước anh em), lưu, rồi mở trang
+      trên máy khác: thứ tự anh chị em giống nhau ở hai máy.
     - Một Thành viên tải một ảnh vào album (chờ duyệt). Tài khoản dùng chung
       và Thành viên chi khác không thấy ảnh đó; trưởng chi của người gửi duyệt
       được; duyệt xong thì mọi người thấy.
@@ -642,7 +643,14 @@ Thử trên https://nguyenvandaitoc.com:
       được như trước, người đó vẫn đang đăng nhập (không bị đẩy ra).
     - Quỹ họ: mở một đợt đã chốt, tab **Báo cáo** vẫn đúng số tồn như trước
       khi nâng cấp.
-24. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
+24. **Thứ tự anh chị em** (chỉ đổi app, không cần chạy SQL): mở một nhà có
+    người con cả chưa rõ năm sinh và ít nhất hai người em rõ năm sinh. Sửa ghi
+    chú của một người em rồi lưu: không ai trong nhà đổi số, người con cả vẫn
+    thứ 1, sao con trưởng không đổi chỗ (xem xong sửa ghi chú về như cũ). Ở
+    tab **Sửa & Nối**, tìm một nhà mà mọi người con đều rõ năm sinh, bấm mũi
+    tên đổi chỗ hai người: màn So sánh hiện khung "App sẽ tự đổi số thứ tự của
+    2 người" kèm tên. Bấm **Hủy, không lưu gì**.
+25. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
     dụng Gmail, chuỗi kết nối database) không có trong repo, chat, hay ảnh chụp
     màn hình đã gửi người khác.
 

@@ -1,10 +1,11 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { useDialog } from '../hooks/useDialog';
-import { AlertTriangle, CheckCircle2, GitCompareArrows, ShieldAlert, X } from 'lucide-react';
+import { AlertTriangle, ArrowUpDown, CheckCircle2, GitCompareArrows, ShieldAlert, X } from 'lucide-react';
 import { Member, MemberChange } from '../types/genealogy';
 import { applySelectedDiff, buildMemberDiff, SelectedWritePlan } from '../utils/diffCompare';
 import { changeSourceLabel, formatChangeValue } from '../utils/changeLog';
 import { newBlockingIssues } from '../utils/dataRules.mjs';
+import { siblingOrderChanges, type SiblingOrderChange } from '../utils/genealogyRules';
 import { DataRuleGate, allBypassed, bypassNoteFromReasons } from './DataRuleGate';
 
 export interface CompareChangesModalProps {
@@ -53,6 +54,8 @@ function formatWhen(iso: string): string {
  * tích xác nhận riêng từng dòng; nút Lưu chỉ mở khi đã tích
  * "Tôi đã xem các thay đổi" (và nhập lại mật khẩu Admin nếu thay toàn bộ).
  * Hủy = không ghi gì.
+ * Khung "App sẽ tự đổi số thứ tự": những anh chị em app tự đổi số khi ghi
+ * (không có ô tích riêng), kèm số cũ → số mới, để người duyệt thấy trước.
  */
 export const CompareChangesModal: React.FC<CompareChangesModalProps> = ({
   open,
@@ -124,6 +127,20 @@ export const CompareChangesModal: React.FC<CompareChangesModalProps> = ({
   })();
   const gateIssues =
     diff.totalChanges > 0 ? newBlockingIssues(current, resultingMembers) : [];
+  // Cùng phép xếp commitComparedChanges chạy lúc ghi. Màn này chỉ Admin mở
+  // được (tab Sửa & Nối, nhập tệp), mà Admin ghi được mọi người.
+  const orderChanges = siblingOrderChanges(
+    current,
+    resultingMembers,
+    new Set([...selectedPlan.rowsToWrite.map((r) => r.id), ...selectedPlan.deleteIds]),
+    () => true,
+  );
+  const orderGroups = new Map<string, SiblingOrderChange[]>();
+  for (const c of orderChanges) {
+    const list = orderGroups.get(c.idBo);
+    if (list) list.push(c);
+    else orderGroups.set(c.idBo, [c]);
+  }
   const gateOk = allBypassed(gateIssues, bypassReasons);
   const canSave =
     diff.totalChanges > 0 &&
@@ -203,6 +220,11 @@ export const CompareChangesModal: React.FC<CompareChangesModalProps> = ({
                   <ShieldAlert className="w-3.5 h-3.5" /> {diff.regressionCells} ô Lùi phiên bản
                 </span>
               )}
+              {orderChanges.length > 0 && (
+                <span className="text-sky-800 inline-flex items-center gap-1">
+                  <ArrowUpDown className="w-3.5 h-3.5" /> App tự đổi số thứ tự {orderChanges.length} người
+                </span>
+              )}
               <span className="text-stone-500">
                 Đang giữ {selectedCells.length}/{diff.cells.length} dòng
               </span>
@@ -223,6 +245,36 @@ export const CompareChangesModal: React.FC<CompareChangesModalProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-3">
+          {orderChanges.length > 0 && (
+            <div className="mb-3 p-3 rounded-xl border border-sky-300 bg-sky-50 text-xs text-sky-950">
+              <p className="font-bold flex items-center gap-1.5">
+                <ArrowUpDown className="w-3.5 h-3.5 shrink-0" /> App sẽ tự đổi số thứ tự của{' '}
+                {orderChanges.length} người
+              </p>
+              <p className="mt-1 text-sky-900">
+                Nhà đã đủ năm sinh thì xếp theo tuổi. Nhà còn người chưa rõ năm sinh thì giữ thứ tự
+                trong phả, app chỉ lùi số những người đứng sau người vừa được đặt số. Các số dưới
+                đây được ghi kèm lần lưu này và không có ô tích riêng.
+              </p>
+              <ul className="mt-1.5 space-y-1.5">
+                {[...orderGroups].map(([idBo, list]) => (
+                  <li key={idBo}>
+                    <span className="font-semibold">Con của {list[0].tenBo || idBo}</span>
+                    <ul className="mt-0.5 ml-3 list-disc list-inside">
+                      {list.map((c) => (
+                        <li key={c.id}>
+                          {c.hoTen || c.id} ({c.namSinh ? `sinh ${c.namSinh}` : 'không rõ năm sinh'}):{' '}
+                          {c.current === c.from
+                            ? `thứ ${c.from} → thứ ${c.to}`
+                            : `số sắp ghi ${c.from}, app xếp thành thứ ${c.to}`}
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {diff.cells.length === 0 ? (
             <p className="text-xs text-stone-600 py-6 text-center">
               Không có ô nào khác dữ liệu hiện tại.
