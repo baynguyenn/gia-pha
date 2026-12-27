@@ -366,10 +366,10 @@ export function TreeViewOptionsDialog({
                                 className="w-5 h-5 accent-red-800 shrink-0 cursor-pointer"
                               />
                               <span className="min-w-0 flex-1">
-                                <span className="block font-bold text-base leading-6 truncate">
+                                <span className="block font-bold text-base leading-6 cat-ngang">
                                   {o.name}
                                 </span>
-                                <span className="block text-sm text-stone-600 leading-5 truncate">
+                                <span className="block text-sm text-stone-600 leading-5 cat-ngang">
                                   {o.parentName ? `Con của ${o.parentName} · ` : ''}
                                   {o.childrenCount} con · {o.descendantCount} con cháu
                                 </span>

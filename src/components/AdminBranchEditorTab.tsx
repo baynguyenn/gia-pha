@@ -146,7 +146,7 @@ const PersonPickCell = React.memo(function PersonPickCell({
         title={title}
         aria-label={`${ariaLabel}: ${selected ? selected.ho_ten : value || emptyLabel}. Bấm để sửa`}
         onClick={() => setEditing(true)}
-        className={`w-44 px-1.5 py-1 rounded text-left truncate cursor-pointer hover:bg-stone-100 disabled:text-stone-400 disabled:cursor-default ${selected ? '' : 'text-stone-400'}`}
+        className={`w-44 px-1.5 py-1 rounded text-left cat-ngang cursor-pointer hover:bg-stone-100 disabled:text-stone-400 disabled:cursor-default ${selected ? '' : 'text-stone-400'}`}
       >
         {selected ? selected.ho_ten : value || '—'}
       </button>

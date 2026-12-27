@@ -1079,7 +1079,7 @@ export const OrgChartCanvas: React.FC<OrgChartCanvasProps> = ({
               style={{ left: g.x, top: g.y, width: g.width, height: g.height }}
               title={`Con của ${g.parent.ho_ten} (Đời ${g.parent.doi})`}
             >
-              <div className="max-w-full truncate px-2.5 py-0.5 rounded-full bg-amber-100/95 border border-amber-700/30 text-[12px] leading-5 font-semibold text-amber-950 shadow-2xs">
+              <div className="max-w-full cat-ngang px-2.5 py-0.5 rounded-full bg-amber-100/95 border border-amber-700/30 text-[12px] leading-5 font-semibold text-amber-950 shadow-2xs">
                 Con của {g.parent.ho_ten}{' '}
                 <span className="font-normal text-amber-800/80">· Đời {g.parent.doi}</span>
               </div>

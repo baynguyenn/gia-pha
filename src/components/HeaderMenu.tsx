@@ -267,7 +267,7 @@ export function DropdownMenu({
                 <span className="flex-1 min-w-0">
                   <span className="block text-sm font-bold leading-5">{it.label}</span>
                   {it.hint && (
-                    <span className="block text-xs text-stone-500 leading-4 truncate">{it.hint}</span>
+                    <span className="block text-xs text-stone-500 leading-4 cat-ngang">{it.hint}</span>
                   )}
                 </span>
                 <CountBadge count={it.badge ?? 0} />
