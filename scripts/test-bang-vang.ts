@@ -78,6 +78,16 @@ for (const [v, k] of [
   ['Kĩ sư', 'vi-ks'],
   ['Kỹ sư xây dựng', 'vi-ks'],
   ['Cử nhân luật', 'vi-cn'],
+  ['Đại học', 'vi-dh'],
+  ['đại học', 'vi-dh'],
+  ['Đại học Bách khoa Hà Nội', 'vi-dh'],
+  ['Cao đẳng', 'vi-cd'],
+  ['Cao đẳng Sư phạm Nghệ An', 'vi-cd'],
+  ['Thạc sĩ Đại học Kinh tế', 'vi-ths'],
+  ['Cử nhân Đại học Luật', 'vi-cn'],
+  ['Kỹ sư Đại học Xây dựng', 'vi-ks'],
+  ['Cử nhân Cao đẳng Sư phạm', 'vi-cn'],
+  ['Sau đại học', 'vi-sau dai hoc'],
 ] as const) {
   ok(nhomCua(v) === k, `"${v}" → ${k} (ra ${nhomCua(v)})`);
 }
@@ -86,6 +96,32 @@ const gop = buildBangVang([
   person({ id: 'q', ho_ten: 'Q', hoc_vi: 'Tiến sĩ', thu_tu: 2 }),
 ]);
 ok(gop.length === 1 && gop[0].entries.length === 2, '"Tiến sỹ" và "Tiến sĩ" gộp một nhóm');
+
+// Phả chỉ ghi tên trường: Đại học rồi Cao đẳng, sau Cử nhân, trước học vị không nhận ra
+// và trước nhóm giải thưởng. Người Cao đẳng ở đời trên để thứ tự không ăn theo đời.
+const truong = buildBangVang([
+  person({ id: 'cd1', ho_ten: 'CD1', doi: 3, hoc_vi: 'Cao đẳng' }),
+  person({ id: 'cd2', ho_ten: 'CD2', doi: 4, hoc_vi: 'Cao đẳng Sư phạm' }),
+  person({ id: 'gt', ho_ten: 'GT', doi: 4, giai_thuong: 'Chiến sĩ thi đua' }),
+  person({ id: 'tc', ho_ten: 'TC', doi: 4, hoc_vi: 'Trung cấp' }),
+  person({ id: 'dh1', ho_ten: 'DH1', doi: 5, hoc_vi: 'Đại học' }),
+  person({ id: 'dh2', ho_ten: 'DH2', doi: 5, hoc_vi: 'Đại học Bách khoa', thu_tu: 2 }),
+  person({ id: 'dh3', ho_ten: 'DH3', doi: 6, hoc_vi: 'Cao đẳng Sư phạm; Đại học Sư phạm' }),
+  person({ id: 'cn', ho_ten: 'CN', doi: 6, hoc_vi: 'Cử nhân', thu_tu: 2 }),
+]);
+const nhomTruong = (k: string) => truong.find((g) => g.key === k);
+ok(
+  truong.map((g) => g.key).join('|') === 'vi-cn|vi-dh|vi-cd|vi-trung cap|giai-thuong',
+  `Cử nhân → Đại học → Cao đẳng → học vị khác → giải thưởng (ra ${truong.map((g) => g.key).join('|')})`,
+);
+ok(nhomTruong('vi-dh')?.title === 'Đại học' && nhomTruong('vi-cd')?.title === 'Cao đẳng', 'tên nhóm: "Đại học", "Cao đẳng"');
+ok(truong.at(-1)?.title === 'Giải thưởng và khen thưởng', 'nhóm cuối vẫn là "Giải thưởng và khen thưởng"');
+ok(
+  nhomTruong('vi-dh')?.entries.map((e) => e.member.id).join(',') === 'dh1,dh2,dh3',
+  '"Đại học" và "Đại học <tên trường>" gộp một nhóm; có cả hai bậc thì tính bậc Đại học',
+);
+ok(nhomTruong('vi-cd')?.entries.map((e) => e.member.id).join(',') === 'cd1,cd2', '"Cao đẳng" và "Cao đẳng <tên trường>" gộp một nhóm');
+ok(nhomTruong('vi-dh')?.entries[1].items.join('|') === 'Đại học Bách khoa', 'dòng của người vẫn giữ nguyên tên trường');
 
 console.log(`\n${pass} dat, ${fail} truot`);
 if (fail > 0) process.exit(1);
