@@ -2314,7 +2314,8 @@ export function useGenealogyStore() {
         return next;
       };
       // Mỗi lần ghi xếp lại anh chị em của những người vừa ghi theo tuổi (lớn
-      // trước). Anh chị em bị đổi thứ tự được GỬI KÈM lên máy chủ (extras):
+      // trước; người không rõ năm sinh giữ đúng chỗ đang có, xem
+      // reassignThuTuByAge). Anh chị em bị đổi thứ tự được GỬI KÈM lên máy chủ (extras):
       // trước 1/2027 thứ tự mới chỉ có trên máy vừa sửa, máy khác và bản in
       // vẫn thấy thứ tự cũ.
       const rawAll = applyRaw(beforeAll);

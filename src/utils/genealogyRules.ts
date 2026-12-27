@@ -415,16 +415,30 @@ function birthYearOf(m: Member): number | null {
 
 /**
  * Auto-sort siblings by age (back-end formula for the family rule "anh chị em
- * cùng bố mẹ xếp thứ tự theo tuổi"): within each father's children, thu_tu is
- * assigned by birth year ascending (oldest first, leftmost on the tree).
- * Children without a known birth year go last, keeping their current relative
- * order; same birth year keeps current order (stable sort). thu_tu is
- * renumbered 1..n contiguously. Returns the same array reference when nothing
- * changes, otherwise a new array with only the changed members replaced.
+ * cùng bố mẹ xếp thứ tự theo tuổi"): within each father's children, the
+ * children WITH a known birth year are ordered by year ascending (oldest
+ * first, leftmost on the tree); same birth year keeps current order (stable
+ * sort).
+ * Children WITHOUT a known birth year keep the slot they hold now, i.e. their
+ * place in the paper genealogy: the dated children are dealt, oldest first,
+ * into the slots that are left. A(1856), B(?), C(1870), D(1862) becomes
+ * A, B, D, C. Before 1/2027 undated children were sent to the end, so an
+ * undated eldest son lost #1 (and with it the con trưởng / đích tôn marks and
+ * the xưng hô) as soon as any sibling was saved.
+ * thu_tu is renumbered 1..n contiguously. Returns the same array reference
+ * when nothing changes, otherwise a new array with only the changed members
+ * replaced.
  * `onlyFathers`: chỉ xếp lại con của những người bố này (các nhóm anh chị em
  * mà lần ghi vừa đụng tới); bỏ trống = cả cây.
+ * `tieRank`: hai người trùng thu_tu thì ai có số nhỏ hơn đứng trước (không
+ * có = 0), rồi mới tới mã. planSiblingOrder dùng để người vừa được đặt số
+ * bằng tay nhận đúng số đó.
  */
-export function reassignThuTuByAge(members: Member[], onlyFathers?: ReadonlySet<string>): Member[] {
+export function reassignThuTuByAge(
+  members: Member[],
+  onlyFathers?: ReadonlySet<string>,
+  tieRank?: ReadonlyMap<string, number>,
+): Member[] {
   const byFather = new Map<string, Member[]>();
   for (const m of members) {
     if ((m.vai_tro === 'xuat_dinh' || m.vai_tro === 'con_gai') && m.id_bo && (!onlyFathers || onlyFathers.has(m.id_bo))) {
@@ -436,25 +450,29 @@ export function reassignThuTuByAge(members: Member[], onlyFathers?: ReadonlySet<
   const newThuTu = new Map<string, number>();
   for (const kids of byFather.values()) {
     if (kids.length < 2) continue;
-    // A single known birth year cannot order siblings — it would promote
-    // that child to #1 with no evidence (BÌNH 1868 is the only dated child
-    // of THƠ, BẦU 1899 the only dated child of THƯ; the paper order puts
-    // them #3 and #5). Keep the paper order until at least 2 years are known.
+    // A single known birth year cannot order siblings: there is nobody to
+    // compare it with (BÌNH 1868 is the only dated child of THƠ, BẦU 1899 the
+    // only dated child of THƯ; the paper order puts them #3 and #5). Leave
+    // such a group exactly as it is, numbers included, until at least 2
+    // years are known.
     const knownCount = kids.filter((m) => birthYearOf(m) !== null).length;
     if (knownCount < 2) continue;
     const current = [...kids].sort(
-      (a, b) => (a.thu_tu || 999) - (b.thu_tu || 999) || a.id.localeCompare(b.id),
+      (a, b) =>
+        (a.thu_tu || 999) - (b.thu_tu || 999) ||
+        (tieRank?.get(a.id) ?? 0) - (tieRank?.get(b.id) ?? 0) ||
+        a.id.localeCompare(b.id),
     );
-    // Stable sort: known years ascending first, unknown years last.
-    const sorted = [...current].sort((a, b) => {
-      const ya = birthYearOf(a);
-      const yb = birthYearOf(b);
-      if (ya !== null && yb !== null) return ya - yb;
-      if (ya !== null) return -1;
-      if (yb !== null) return 1;
-      return 0;
+    // Oldest first among the dated children (stable: same year keeps the
+    // current order); undated children are not in this queue at all.
+    const byAge = current
+      .filter((m) => birthYearOf(m) !== null)
+      .sort((a, b) => (birthYearOf(a) ?? 0) - (birthYearOf(b) ?? 0));
+    let nextDated = 0;
+    current.forEach((m, i) => {
+      const who = birthYearOf(m) === null ? m : byAge[nextDated++];
+      newThuTu.set(who.id, i + 1);
     });
-    sorted.forEach((m, i) => newThuTu.set(m.id, i + 1));
   }
   if (newThuTu.size === 0) return members;
   let changed = false;
@@ -478,6 +496,8 @@ export function reassignThuTuByAge(members: Member[], onlyFathers?: ReadonlySet<
  * - `canWrite`: người sửa có ghi được dòng này không (trưởng chi: trong chi).
  * Chỉ xếp lại các nhóm anh chị em mà lần ghi đụng tới. Nhóm nào có người bị
  * đổi thứ tự mà người sửa không ghi được thì giữ nguyên cả nhóm.
+ * Người không rõ năm sinh giữ đúng chỗ đang có (xem reassignThuTuByAge), nên
+ * số Thứ tự đặt bằng tay cho người đó được giữ ở các lần ghi sau.
  * Trả về `next` (cây để hiện) và `extras`: những người ĐANG CÓ, ngoài
  * `touchedIds`, bị đổi thu_tu — phải gửi lên máy chủ cùng lần ghi.
  */
@@ -490,14 +510,21 @@ export function planSiblingOrder(
   const beforeById = new Map(before.map((m) => [m.id, m]));
   const rawById = new Map(raw.map((m) => [m.id, m]));
   const fathers = new Set<string>();
+  const tieRank = new Map<string, number>();
   for (const id of touchedIds) {
     const b = beforeById.get(id);
     const r = rawById.get(id);
     if (b?.id_bo) fathers.add(b.id_bo);
     if (r?.id_bo) fathers.add(r.id_bo);
+    // Người vừa được đặt số (hoặc vừa vào nhóm) mà trùng số với một anh chị
+    // em: dời lên thì đứng trước người đang giữ số đó, dời xuống thì đứng
+    // sau, tức là nhận đúng số vừa gõ thay vì phân định theo mã.
+    if (!r) continue;
+    if (!b || b.id_bo !== r.id_bo || r.thu_tu < b.thu_tu) tieRank.set(id, -1);
+    else if (r.thu_tu > b.thu_tu) tieRank.set(id, 1);
   }
   if (fathers.size === 0) return { next: raw, extras: [] };
-  const sorted = reassignThuTuByAge(raw, fathers);
+  const sorted = reassignThuTuByAge(raw, fathers, tieRank);
   if (sorted === raw) return { next: raw, extras: [] };
   const blocked = new Set<string>();
   for (const m of sorted) {
@@ -514,6 +541,56 @@ export function planSiblingOrder(
     return !!b && b.thu_tu !== m.thu_tu;
   });
   return { next, extras };
+}
+
+/** Một người sẽ được app tự đổi số thứ tự khi xếp lại anh chị em. */
+export interface SiblingOrderChange {
+  id: string;
+  hoTen: string;
+  /** Ô năm sinh như đang ghi ('' = không rõ): lý do người này được xếp chỗ đó. */
+  namSinh: string;
+  idBo: string;
+  tenBo: string;
+  /** Số đang có trên cây trước lần ghi; null = người mới thêm. */
+  current: number | null;
+  /** Số trước khi app xếp: bằng `current`, trừ khi lần ghi này đặt số khác. */
+  from: number;
+  /** Số app sẽ ghi. */
+  to: number;
+}
+
+/**
+ * Những người app sẽ tự đổi thu_tu khi ghi `raw`, ngoài các ô người duyệt
+ * đang thấy trên màn So sánh. Cùng phép xếp và cùng tham số với
+ * planSiblingOrder (commitComparedChanges gọi lúc ghi), để người duyệt thấy
+ * trước ai bị đổi thứ tự. Xếp theo từng bố rồi theo số mới.
+ */
+export function siblingOrderChanges(
+  before: Member[],
+  raw: Member[],
+  touchedIds: ReadonlySet<string>,
+  canWrite: (id: string) => boolean,
+): SiblingOrderChange[] {
+  const { next } = planSiblingOrder(before, raw, touchedIds, canWrite);
+  if (next === raw) return [];
+  const rawById = new Map(raw.map((m) => [m.id, m]));
+  const beforeById = new Map(before.map((m) => [m.id, m]));
+  const changes: SiblingOrderChange[] = [];
+  for (const m of next) {
+    const r = rawById.get(m.id);
+    if (!r || r.thu_tu === m.thu_tu) continue;
+    changes.push({
+      id: m.id,
+      hoTen: m.ho_ten,
+      namSinh: (m.nam_sinh ?? '').trim(),
+      idBo: m.id_bo,
+      tenBo: rawById.get(m.id_bo)?.ho_ten ?? '',
+      current: beforeById.get(m.id)?.thu_tu ?? null,
+      from: r.thu_tu,
+      to: m.thu_tu,
+    });
+  }
+  return changes.sort((a, b) => a.idBo.localeCompare(b.idBo) || a.to - b.to);
 }
 
 export interface FamilyRelations {
