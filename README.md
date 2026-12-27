@@ -161,6 +161,11 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
 - Admin và trưởng chi (trong chi mình) sửa trực tiếp. Admin có tab **Sửa &
   Nối** để sửa nhiều dòng một lượt, có hoàn tác và **Kiểm tra dữ liệu**
   tự động.
+- **Ghi chú cần xem lại** (trong tab Sửa & Nối): app nhắc những người có ghi
+  chú chứa chữ "mờ", "chưa chắc" hoặc "kiểm tra". Xem lại xong, bấm **Đã xem
+  lại** ở dòng đó (app thêm câu "Đã xem lại" kèm nguồn vào cuối ghi chú) là
+  hết nhắc. Cũng hết nhắc khi ghi chú đã có "đã kiểm tra", "đã xác nhận",
+  "đã xác minh"…, hoặc khi người đó đã có tích xanh xác nhận.
 - **Lịch sử thay đổi** ghi ai sửa, lúc nào, giá trị cũ và mới; Admin khôi phục
   được từng giá trị.
 - **Xác nhận thông tin**: mỗi người trên cây có trạng thái đã hay chưa xác

@@ -19,7 +19,7 @@ import { Member } from '../types/genealogy';
 import {
   computeEldestSonIds,
   getPersonSymbols,
-  hasOcrWarningText,
+  noteNeedsReview,
   lifeTextYearsOnly,
 } from '../utils/genealogyRules';
 import { LoaiConChip, LoaiVoChip, SoTron, SymbolBadges } from './SymbolBadges';
@@ -1328,7 +1328,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
       CARD_WIDTH - 24 - (avatarUrls?.get(member.id) ? AVATAR_PRIMARY_PX + 6 : 0) - (rightColW ? rightColW + 4 : 0);
     const nameFontSize = fitNameFontSize(member.ho_ten, nameAvailPx, 12);
 
-    const ocrFlag = hasOcrWarningText(member.ghi_chu);
+    const ocrFlag = noteNeedsReview(member);
 
     // Mỗi dòng người trong ô (chồng, vợ, con gái gộp ô) là một nút: Tab tới
     // được, Enter/Space mở chi tiết, trình đọc màn hình đọc tên và đời.
@@ -1580,7 +1580,7 @@ const OrgMemberCard: React.FC<OrgMemberCardProps> = React.memo(
             const wifeHighlighted = highlightedMemberId === wife.id;
             const wifePending = pendingTargetIds.has(wife.id);
             const wifeWarning =
-              warningMemberIds.has(wife.id) || hasOcrWarningText(wife.ghi_chu);
+              warningMemberIds.has(wife.id) || noteNeedsReview(wife);
             const compactWife = editableMode && card.wives.length >= 3;
             const wifeSo = soVo.get(wife.id);
             return (

@@ -28,7 +28,7 @@ import { CompareChangesModal } from './CompareChangesModal';
 import { buildMemberDiff, SelectedWritePlan } from '../utils/diffCompare';
 import type { MemberChangesResult } from '../hooks/useGenealogyStore';
 import { VersionConflictError } from '../hooks/useGenealogyStore';
-import { detectDataWarnings } from '../utils/genealogyRules';
+import { detectDataWarnings, markNoteReviewed } from '../utils/genealogyRules';
 import { undoTarget, type UndoOps } from '../utils/hoanTac';
 import { OrgChartCanvas } from './OrgChartCanvas';
 import { ChangeContextFields } from './ChangeContextFields';
@@ -915,6 +915,16 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
     }
   };
 
+  // "Đã xem lại" cho một ghi chú cần xem lại: thêm câu "Đã xem lại (nguồn)."
+  // vào cuối ghi chú, qua màn hình So sánh như mọi lần ghi khác.
+  const handleMarkNoteReviewed = async (member: Member) => {
+    if (!guardChangeContext()) return;
+    await requestCompare(
+      [{ ...member, ghi_chu: markNoteReviewed(member.ghi_chu, confirmedBy) }],
+      `Đánh dấu đã xem lại ghi chú của ${member.ho_ten}`,
+    );
+  };
+
   // Fix ALL generation mismatches across the tree in 1 click (top-down BFS)
   const handleFixAllGenerations = async () => {
     if (!guardChangeContext()) return;
@@ -1196,8 +1206,23 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                       [Đời {w.doi}] {w.memberName} ({w.memberId})
                     </div>
                     <div className="text-[11px] text-stone-600 truncate">{w.message}</div>
+                    {w.category === 'ocr_warning' && (
+                      <div className="text-[11px] text-stone-800 truncate" title={m.ghi_chu}>
+                        Ghi chú: {m.ghi_chu}
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
+                    {w.category === 'ocr_warning' && (
+                      <button
+                        type="button"
+                        onClick={() => handleMarkNoteReviewed(m)}
+                        title="Xem lại xong thì bấm: app thêm câu “Đã xem lại” vào cuối ghi chú và cảnh báo này hết"
+                        className="px-2 py-0.5 rounded bg-emerald-700 text-white font-bold text-[11px] cursor-pointer"
+                      >
+                        Đã xem lại
+                      </button>
+                    )}
                     {w.category === 'generation_mismatch' && (
                       <button
                         type="button"
