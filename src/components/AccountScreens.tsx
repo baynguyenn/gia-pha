@@ -8,8 +8,9 @@ import { accountLoginLabel, isValidEmail } from '../lib/account';
 import { PasswordInput } from './PasswordInput';
 import { SITE_TITLE_SENTENCE } from '../siteTitle';
 
+// Vỏ chung là <main> để trình đọc màn hình nhận ra vùng nội dung chính.
 const AuthShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="min-h-dvh w-screen flex flex-col items-center justify-center bg-[#f7ead0] text-stone-900 px-4 py-8">
+  <main className="min-h-dvh w-screen flex flex-col items-center justify-center bg-[#f7ead0] text-stone-900 px-4 py-8">
     <div className="relative w-full max-w-xl">
       <img
         src="/images/ui-title-banner.png"
@@ -20,7 +21,7 @@ const AuthShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     <div className="mt-6 max-w-md w-full bg-white/90 backdrop-blur border border-amber-900/25 rounded-2xl shadow-xl p-6">
       {children}
     </div>
-  </div>
+  </main>
 );
 
 const GoogleMark: React.FC = () => (
@@ -201,7 +202,7 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
               tin. Trưởng họ sẽ xem rồi cập nhật.
             </p>
           </form>
-          <div className="mt-6 mb-1 flex items-center gap-3 text-xs text-stone-400">
+          <div className="mt-6 mb-1 flex items-center gap-3 text-xs text-stone-600">
             <span className="flex-1 h-px bg-stone-200" /> hoặc dùng tài khoản riêng của bạn{' '}
             <span className="flex-1 h-px bg-stone-200" />
           </div>
@@ -305,7 +306,7 @@ export const SignInScreen: React.FC<SignInScreenProps> = ({
             <GoogleMark /> Đăng nhập bằng Google
           </button>
 
-          <div className="my-5 flex items-center gap-3 text-xs text-stone-400">
+          <div className="my-5 flex items-center gap-3 text-xs text-stone-600">
             <span className="flex-1 h-px bg-stone-200" /> hoặc dùng email <span className="flex-1 h-px bg-stone-200" />
           </div>
         </>

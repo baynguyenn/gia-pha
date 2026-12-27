@@ -226,7 +226,7 @@ export function EventAlbumModal({ open, start, album, viewer, members, onOpenMem
           )}
           <h2 id={titleId} className="flex-1 min-w-0 flex items-center gap-2 font-extrabold text-lg text-red-900">
             <Images className="w-5 h-5 text-red-800 shrink-0" aria-hidden="true" />
-            <span className="truncate">{title}</span>
+            <span className="cat-ngang">{title}</span>
           </h2>
           <button
             type="button"
@@ -558,7 +558,7 @@ function ListView({
                       {src ? <img src={src} alt={p.chu_thich || 'Ảnh chờ duyệt'} className="w-full h-full object-cover" /> : null}
                     </button>
                     <div className="min-w-0 flex-1 space-y-1">
-                      <p className="font-bold text-stone-900 text-base truncate">{ev?.ten ?? 'Sự kiện'}</p>
+                      <p className="font-bold text-stone-900 text-base cat-ngang">{ev?.ten ?? 'Sự kiện'}</p>
                       <p className="text-sm text-stone-600">
                         {mine ? 'Bạn gửi' : `${p.tai_boi || 'Thành viên'} gửi`}
                         {nguoiGui && !mine && nguoiGui !== p.tai_boi ? ` (trên cây: ${nguoiGui})` : ''}
@@ -661,7 +661,7 @@ function EventCard({
           {ev.loai !== 'tu_lieu' && ev.ngay ? ` • ${date.split(',')[0]}` : ''}
         </span>
         {ev.dia_diem && (
-          <span className="block text-sm text-stone-500 truncate">
+          <span className="block text-sm text-stone-500 cat-ngang">
             <MapPin className="inline w-3.5 h-3.5 -mt-0.5" aria-hidden="true" /> {ev.dia_diem}
           </span>
         )}
@@ -842,7 +842,7 @@ function EventView({
                       </span>
                     )}
                     {p.chu_thich && (
-                      <span className="absolute inset-x-0 bottom-0 bg-black/55 text-white text-xs px-1.5 py-0.5 truncate text-left">
+                      <span className="absolute inset-x-0 bottom-0 bg-black/55 text-white text-xs px-1.5 py-0.5 cat-ngang text-left">
                         {p.chu_thich}
                       </span>
                     )}
@@ -1095,7 +1095,7 @@ function MemberPhotosView({
                 <button
                   type="button"
                   onClick={() => onOpenEvent(ev.id)}
-                  className="block w-full text-left text-sm font-semibold text-red-900 hover:underline truncate cursor-pointer"
+                  className="block w-full text-left text-sm font-semibold text-red-900 hover:underline cat-ngang cursor-pointer"
                 >
                   {ev.ten}
                 </button>

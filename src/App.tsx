@@ -661,11 +661,11 @@ export function App() {
                 className="w-full px-3.5 py-2 text-left hover:bg-amber-50 flex items-center justify-between gap-2 cursor-pointer"
               >
                 <div className="min-w-0">
-                  <div className="font-bold text-xs text-stone-900 truncate">
+                  <div className="font-bold text-xs text-stone-900 cat-ngang">
                     {m.ho_ten}
                     {m.ten_khac && <span className="font-normal italic text-stone-600"> ({m.ten_khac})</span>}
                   </div>
-                  <div className="text-[11px] text-stone-500 truncate">
+                  <div className="text-[11px] text-stone-500 cat-ngang">
                     Đời {m.doi}
                     {m.nam_sinh ? ` • Sinh: ${m.nam_sinh}` : ''}
                     {m.ngay_gio_am ? ` • Giỗ: ${m.ngay_gio_am} (âm lịch)` : ''}
@@ -1047,7 +1047,7 @@ export function App() {
                 // w-0 min-w-full: dòng số liệu không làm khối tên rộng thêm
                 // (kẻo hàng trên rớt dòng); thiếu chỗ thì cắt "…", rê chuột xem đủ.
                 <p
-                  className="w-0 min-w-full text-[11px] text-amber-200/80 truncate"
+                  className="w-0 min-w-full text-[11px] text-amber-200/80 cat-ngang"
                   title={`Tổng ${store.members.length} người • ${generationsList.length} đời • Còn sống ${summaryCounts.alive} • Đã mất ${summaryCounts.deceased} • Liệt sỹ ${summaryCounts.martyrs}`}
                 >
                   Tổng {store.members.length} người • {generationsList.length} đời • Còn sống{' '}
@@ -1427,6 +1427,10 @@ export function App() {
         )}
       </header>
 
+      {/* Vùng <main>: mọi thứ dưới phần đầu (thanh lọc, nhắc giỗ, cây hoặc thẻ
+          Sửa & Nối nhánh) để trình đọc màn hình nhảy thẳng tới nội dung chính.
+          Bảng chi tiết và các hộp thoại nằm ngoài (chúng tự có vai trò dialog). */}
+      <main className="flex-1 min-h-0 flex flex-col">
       {store.role === 'admin' && store.isSupabaseConfigured && <AdminSystemBanner />}
 
       {/* Gia phả trên máy chủ chưa có ai: Admin đang xem bộ dữ liệu MẪU (họ
@@ -1632,7 +1636,7 @@ export function App() {
                   onClick={() => setGioListOpen((v) => !v)}
                   aria-expanded={gioListOpen}
                   aria-label={gioListOpen ? 'Thu lại danh sách giỗ' : `Xem cả ${upcomingGio.length} giỗ sắp tới`}
-                  className="shrink-0 px-2 py-1.5 rounded-lg bg-amber-200/70 font-bold text-amber-950 inline-flex items-center gap-0.5 cursor-pointer"
+                  className="shrink-0 min-h-11 px-2.5 rounded-lg bg-amber-200/70 font-bold text-amber-950 inline-flex items-center gap-0.5 cursor-pointer"
                 >
                   +{upcomingGio.length - 1}
                   {gioListOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -1642,9 +1646,9 @@ export function App() {
                 type="button"
                 aria-label="Ẩn nhắc giỗ hôm nay"
                 onClick={dismissGioBanner}
-                className="shrink-0 p-1 rounded-lg hover:bg-amber-200 text-amber-900 cursor-pointer"
+                className="shrink-0 w-11 h-11 inline-flex items-center justify-center rounded-lg hover:bg-amber-200 text-amber-900 cursor-pointer"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-5 h-5" />
               </button>
             </div>
             {gioListOpen && (
@@ -1681,7 +1685,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setGioListOpen(false)}
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-amber-200/70 hover:bg-amber-200 text-xs font-bold text-amber-950 cursor-pointer"
+                  className="w-full min-h-11 px-2.5 py-2 rounded-lg bg-amber-200/70 hover:bg-amber-200 text-xs font-bold text-amber-950 cursor-pointer"
                 >
                   Thu lại
                 </button>
@@ -1773,10 +1777,11 @@ export function App() {
             <button
               type="button"
               aria-label="Ẩn nhắc giỗ hôm nay"
+              title="Ẩn nhắc giỗ hôm nay"
               onClick={dismissGioBanner}
-              className="shrink-0 p-1 rounded-lg hover:bg-amber-200 text-amber-900 cursor-pointer"
+              className="shrink-0 p-2 rounded-lg hover:bg-amber-200 text-amber-900 cursor-pointer"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -1911,6 +1916,7 @@ export function App() {
       )}
       </ErrorBoundary>
       </div>
+      </main>
 
       {/* Side Drawer / Bottom Sheet for Member Details */}
       <MemberDetailDrawer

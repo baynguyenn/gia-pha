@@ -222,7 +222,7 @@ export function VanKhanModal({ open, request, members, tenHo, myMemberId = '', o
             <BookOpen className="w-6 h-6 text-amber-300 shrink-0" />
             <div className="min-w-0">
               <h2 id={titleId} className="text-lg font-bold">Văn khấn</h2>
-              <p className="text-xs text-amber-100/90 truncate">
+              <p className="text-xs text-amber-100/90 cat-ngang">
                 Tự điền ngày âm lịch, tên cụ, người khấn — sửa được trước khi đọc hoặc in
               </p>
             </div>

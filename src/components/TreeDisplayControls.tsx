@@ -100,7 +100,7 @@ function LegendPopover() {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        className={`px-2 py-0.5 pointer-coarse:px-3 pointer-coarse:min-h-9 rounded-md font-medium transition cursor-pointer whitespace-nowrap inline-flex items-center gap-1 border ${
+        className={`px-2 py-0.5 min-h-7 pointer-coarse:px-3 pointer-coarse:min-h-11 rounded-md font-medium transition cursor-pointer whitespace-nowrap inline-flex items-center gap-1 border ${
           open
             ? 'bg-amber-400 text-amber-950 border-amber-300 font-bold'
             : 'bg-white/10 hover:bg-white/20 text-amber-50 border-white/15'
@@ -150,9 +150,9 @@ export const TreeDisplayControls: React.FC<TreeDisplayControlsProps> = ({
     onAction?.();
   };
 
-  // Màn cảm ứng (pointer: coarse): nút cao tối thiểu 36px cho dễ chạm.
+  // Chuột: nút cao tối thiểu 28px; màn cảm ứng (pointer: coarse): 44px cho dễ chạm.
   const btnBase =
-    'px-2 py-0.5 pointer-coarse:px-3 pointer-coarse:min-h-9 rounded-md font-medium transition cursor-pointer whitespace-nowrap';
+    'px-2 py-0.5 min-h-7 pointer-coarse:px-3 pointer-coarse:min-h-11 rounded-md font-medium transition cursor-pointer whitespace-nowrap';
   const btnPrimary = onHeader
     ? 'bg-amber-400 hover:bg-amber-300 text-amber-950 font-bold'
     : 'bg-red-50 hover:bg-red-100 text-red-900 border border-red-200';

@@ -146,7 +146,7 @@ const PersonPickCell = React.memo(function PersonPickCell({
         title={title}
         aria-label={`${ariaLabel}: ${selected ? selected.ho_ten : value || emptyLabel}. Bấm để sửa`}
         onClick={() => setEditing(true)}
-        className={`w-44 px-1.5 py-1 rounded text-left truncate cursor-pointer hover:bg-stone-100 disabled:text-stone-400 disabled:cursor-default ${selected ? '' : 'text-stone-400'}`}
+        className={`w-44 px-1.5 py-1 rounded text-left cat-ngang cursor-pointer hover:bg-stone-100 disabled:text-stone-400 disabled:cursor-default ${selected ? '' : 'text-stone-400'}`}
       >
         {selected ? selected.ho_ten : value || '—'}
       </button>
@@ -1202,12 +1202,12 @@ export const AdminBranchEditorTab: React.FC<AdminBranchEditorTabProps> = ({
                     onClick={() => jumpToWarningOnTree(w)}
                     className="min-w-0 flex-1 cursor-pointer hover:text-red-800"
                   >
-                    <div className="font-bold truncate">
+                    <div className="font-bold cat-ngang">
                       [Đời {w.doi}] {w.memberName} ({w.memberId})
                     </div>
-                    <div className="text-[11px] text-stone-600 truncate">{w.message}</div>
+                    <div className="text-[11px] text-stone-600 cat-ngang">{w.message}</div>
                     {w.category === 'ocr_warning' && (
-                      <div className="text-[11px] text-stone-800 truncate" title={m.ghi_chu}>
+                      <div className="text-[11px] text-stone-800 cat-ngang" title={m.ghi_chu}>
                         Ghi chú: {m.ghi_chu}
                       </div>
                     )}

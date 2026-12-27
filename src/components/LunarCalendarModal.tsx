@@ -231,10 +231,10 @@ export const LunarCalendarModal: React.FC<LunarCalendarModalProps> = ({
                           <span className="text-[9px] opacity-80 mt-0.5">Âm lịch</span>
                         </div>
                         <div className="min-w-0">
-                          <div className="font-bold text-sm text-stone-900 truncate">
+                          <div className="font-bold text-sm text-stone-900 cat-ngang">
                             {item.member.ho_ten}
                           </div>
-                          <div className="text-xs text-stone-500 truncate">
+                          <div className="text-xs text-stone-500 cat-ngang">
                             Đời {item.member.doi}
                             {item.spouseOrFatherInfo ? ` • ${item.spouseOrFatherInfo}` : ''}
                             {item.member.ngay_mat ? ` • Mất: ${item.member.ngay_mat}` : ''}

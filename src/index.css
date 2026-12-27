@@ -19,6 +19,22 @@
   font-family: 'Be Vietnam Pro', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
 }
 
+/* Cắt chữ dài bằng dấu "…" mà không cắt dấu. Dùng thay `truncate`.
+   Chữ in hoa có hai dấu chồng (Ẫ, Ễ, Ỗ…) cao vượt dòng; `truncate` dùng
+   overflow: hidden nên xén mất dấu ngã: "NGUYỄN" hiện thành "NGUYÊN".
+   overflow-x: clip chỉ cắt chiều ngang (thẻ trên cây đã làm vậy từ trước);
+   min-width: 0 để ô vẫn co được trong hàng flex như khi dùng `truncate`. */
+@utility cat-ngang {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  @supports (overflow: clip) {
+    overflow-x: clip;
+    overflow-y: visible;
+  }
+}
+
 /* Custom slim scrollbars for genealogy drawers and Excel table */
 ::-webkit-scrollbar {
   width: 7px;

@@ -57,7 +57,7 @@ export function PrintView({
           >
             <ArrowLeft className="w-5 h-5" /> Quay lại
           </button>
-          <h2 id={titleId} className="flex-1 min-w-[10rem] font-extrabold text-base sm:text-lg truncate">
+          <h2 id={titleId} className="flex-1 min-w-[10rem] font-extrabold text-base sm:text-lg cat-ngang">
             {title}
           </h2>
           <button

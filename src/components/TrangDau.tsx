@@ -150,7 +150,7 @@ export function TrangDau(props: TrangDauProps) {
                       {daysLeftLabel(g.daysLeft)}
                     </span>
                     <span className="min-w-0">
-                      <span className="block text-lg font-bold text-stone-900 truncate">{g.member.ho_ten}</span>
+                      <span className="block text-lg font-bold text-stone-900 cat-ngang">{g.member.ho_ten}</span>
                       <span className="block text-base text-stone-700">
                         Giỗ {g.lunarText} âm lịch · {g.solarDate.getDate()}/{g.solarDate.getMonth() + 1}
                       </span>
