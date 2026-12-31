@@ -488,7 +488,7 @@ function ListView({
               <h3 className="sticky top-0 z-[1] -mx-4 px-4 py-1.5 bg-white/95 backdrop-blur font-extrabold text-red-900 text-lg border-b border-red-100">
                 Năm {g.nam}
               </h3>
-              <ul className="mt-2 grid sm:grid-cols-2 gap-2">
+              <ul className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {g.events.map((ev) => (
                   <li key={ev.id}>
                     <EventCard ev={ev} info={covers.get(ev.id)} thumbs={thumbs} onOpen={() => onOpenEvent(ev.id)} />
@@ -515,7 +515,7 @@ function ListView({
             Giấy tờ, hiện vật chung của cả họ: bản gia phả gốc, sắc phong, văn bia, câu đối, ảnh nhà thờ họ qua các
             thời kỳ. Ảnh tư liệu riêng của một người thì xem trong hồ sơ người đó.
           </p>
-          <ul className="grid sm:grid-cols-2 gap-2">
+          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {tuLieu.map((ev) => (
               <li key={ev.id}>
                 <EventCard ev={ev} info={covers.get(ev.id)} thumbs={thumbs} onOpen={() => onOpenEvent(ev.id)} />
