@@ -305,6 +305,13 @@ dòng "Thông qua tại buổi họp họ…". Chỉ Admin viết, sửa (mỗi 
 bản cũ); mọi người đọc. Tộc ước cũng in trong **Sách gia phả**. Con cháu hỏi
 lệ họ (đóng góp, khuyến học, hôn nhân trong họ…) thì chỉ vào đây.
 
+## 6h2. Sổ thắp hương
+
+Nút **Sổ thắp hương** (nhóm "Dòng họ"): danh sách thắp hương, mừng, công đức
+các dịp như khánh thành nhà thờ họ. Mọi người xem, tìm tên (không cần dấu), in,
+chép gửi Zalo; chỉ Admin nhập và sửa. Thấy sai tên, sai số tiền thì báo Admin.
+Sổ này để lưu niệm, không cộng vào Quỹ họ.
+
 ## 6i. Kiểm tra trước khi cưới
 
 Con cháu trong chi sắp cưới hỏi, bạn bấm **Trước khi cưới** (nhóm "Tra cứu"):

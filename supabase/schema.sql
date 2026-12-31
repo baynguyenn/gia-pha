@@ -553,6 +553,24 @@ create table if not exists public.clan_rules (
   luu_luc timestamptz not null default now()
 );
 
+-- 1.21b gift_lists: danh sách thắp hương, mừng, công đức của một dịp (khánh
+-- thành nhà thờ họ…), chép theo sổ giấy để lưu niệm. KHÔNG dính tới sổ quỹ
+-- (101_quy_ho.sql). dong: mảng các dòng theo đúng thứ tự sổ, mỗi dòng
+-- {ten, dia_chi, so_tien, hien_vat, ghi_chu}. phien_ban tăng mỗi lần lưu, để
+-- hai máy cùng sửa không đè mất của nhau. Không cấp quyền bảng: đọc, ghi qua
+-- gift_lists(), save_gift_list(), delete_gift_list() (mục 5.19).
+create table if not exists public.gift_lists (
+  id uuid primary key default gen_random_uuid(),
+  tieu_de text not null check (char_length(tieu_de) between 1 and 200),
+  ngay date,
+  ghi_chu text not null default '' check (char_length(ghi_chu) <= 2000),
+  dong jsonb not null default '[]'::jsonb check (jsonb_typeof(dong) = 'array'),
+  phien_ban integer not null default 1,
+  luu_boi text not null default '',
+  tao_luc timestamptz not null default now(),
+  luu_luc timestamptz not null default now()
+);
+
 -- 1.22 memorial_incense: thắp hương tưởng niệm người đã khuất. Mỗi tài
 -- khoản thắp cho một người tối đa một nén mỗi ngày (ngày giờ Việt Nam), kèm
 -- lời tưởng nhớ ngắn (tối đa 200 ký tự, có thể trống). Không cấp quyền bảng:
@@ -4363,12 +4381,117 @@ begin
 end;
 $$;
 
+-- 5.19 Danh sách thắp hương, mừng, công đức (bảng gift_lists). Mọi người đã
+-- duyệt đọc; Admin sửa.
+create or replace function public.gift_lists() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if public.current_role_name() not in ('admin', 'member') then
+    return null;
+  end if;
+  return coalesce(
+    (select jsonb_agg(jsonb_build_object(
+              'id', g.id, 'tieu_de', g.tieu_de, 'ngay', g.ngay, 'ghi_chu', g.ghi_chu,
+              'dong', g.dong, 'phien_ban', g.phien_ban,
+              'luu_boi', g.luu_boi, 'luu_luc', g.luu_luc)
+            order by g.ngay desc nulls last, g.tao_luc desc)
+       from public.gift_lists g),
+    '[]'::jsonb);
+end;
+$$;
+
+-- Lưu cả danh sách (p_id null = tạo mới). p_phien_ban: phiên bản lúc mở ra
+-- sửa; khác bản trên máy chủ thì từ chối. Trả về như gift_lists().
+create or replace function public.save_gift_list(
+  p_id uuid, p_phien_ban integer, p_tieu_de text, p_ngay date, p_ghi_chu text, p_dong jsonb
+) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_tieu_de text := trim(coalesce(p_tieu_de, ''));
+  v_ghi_chu text := trim(coalesce(p_ghi_chu, ''));
+  v_boi text;
+  v_phien_ban integer;
+  v_dong jsonb := '[]'::jsonb;
+  r record;
+  v_tien numeric;
+begin
+  if public.my_role() <> 'admin' then
+    raise exception 'Chi Admin duoc sua danh sach thap huong';
+  end if;
+  if v_tieu_de = '' or char_length(v_tieu_de) > 200 then
+    raise exception 'Ten danh sach phai co tu 1 den 200 ky tu';
+  end if;
+  if char_length(v_ghi_chu) > 2000 then
+    raise exception 'Ghi chu danh sach dai qua 2000 ky tu';
+  end if;
+  if p_dong is null or jsonb_typeof(p_dong) <> 'array' then
+    raise exception 'Danh sach khong dung dang';
+  end if;
+  if jsonb_array_length(p_dong) > 2000 then
+    raise exception 'Danh sach qua 2000 dong';
+  end if;
+  for r in select t.d, t.stt from jsonb_array_elements(p_dong) with ordinality as t(d, stt) order by t.stt loop
+    if jsonb_typeof(r.d) <> 'object' or trim(coalesce(r.d ->> 'ten', '')) = '' then
+      raise exception 'Dong % chua co ten', r.stt;
+    end if;
+    if char_length(r.d ->> 'ten') > 200
+       or char_length(coalesce(r.d ->> 'dia_chi', '')) > 200
+       or char_length(coalesce(r.d ->> 'hien_vat', '')) > 300
+       or char_length(coalesce(r.d ->> 'ghi_chu', '')) > 300 then
+      raise exception 'Dong % co o chu dai qua', r.stt;
+    end if;
+    if coalesce(r.d ->> 'so_tien', '0') !~ '^[0-9]{1,12}$' then
+      raise exception 'Dong % so tien khong dung', r.stt;
+    end if;
+    v_tien := coalesce(r.d ->> 'so_tien', '0')::numeric;
+    v_dong := v_dong || jsonb_build_array(jsonb_build_object(
+      'ten', trim(r.d ->> 'ten'),
+      'dia_chi', trim(coalesce(r.d ->> 'dia_chi', '')),
+      'so_tien', v_tien,
+      'hien_vat', trim(coalesce(r.d ->> 'hien_vat', '')),
+      'ghi_chu', trim(coalesce(r.d ->> 'ghi_chu', ''))));
+  end loop;
+  v_boi := coalesce(nullif(public.my_display_name(), ''), 'Admin');
+  if p_id is null then
+    insert into public.gift_lists (tieu_de, ngay, ghi_chu, dong, luu_boi)
+    values (v_tieu_de, p_ngay, v_ghi_chu, v_dong, v_boi);
+  else
+    select g.phien_ban into v_phien_ban from public.gift_lists g where g.id = p_id for update;
+    if not found then
+      raise exception 'Khong tim thay danh sach thap huong';
+    end if;
+    if v_phien_ban is distinct from p_phien_ban then
+      raise exception 'Danh sach vua duoc nguoi khac sua';
+    end if;
+    update public.gift_lists g
+       set tieu_de = v_tieu_de, ngay = p_ngay, ghi_chu = v_ghi_chu, dong = v_dong,
+           phien_ban = g.phien_ban + 1, luu_boi = v_boi, luu_luc = now()
+     where g.id = p_id;
+  end if;
+  return public.gift_lists();
+end;
+$$;
+
+create or replace function public.delete_gift_list(p_id uuid) returns jsonb
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if public.my_role() <> 'admin' then
+    raise exception 'Chi Admin duoc xoa danh sach thap huong';
+  end if;
+  delete from public.gift_lists g where g.id = p_id;
+  if not found then
+    raise exception 'Khong tim thay danh sach thap huong';
+  end if;
+  return public.gift_lists();
+end;
+$$;
+
 -- 5.10 schema_version: số phiên bản của tệp này (năm tháng ngày). App và
 -- scripts/trien-khai.mjs so với SCHEMA_VERSION trong src/schemaVersion.ts
 -- để biết database đã chạy bản SQL mới chưa. Sửa tệp này thì tăng số ở cả
 -- hai nơi (test kiểm hai số khớp nhau).
 create or replace function public.schema_version() returns integer
-language sql immutable as $$ select 20270102 $$;
+language sql immutable as $$ select 20270103 $$;
 
 -- ---------------------------------------------------------------------
 -- 6. QUYỀN BẢNG + RLS
@@ -4393,7 +4516,7 @@ begin
                         'member_graves', 'client_errors', 'family_history',
                         'family_events', 'event_photos', 'backup_log', 'family_news',
                         'event_rsvp', 'event_tasks', 'clan_rules', 'memorial_incense',
-                        'clan_questions', 'clan_answers')
+                        'clan_questions', 'clan_answers', 'gift_lists')
   loop
     execute format('drop policy if exists %I on public.%I', r.policyname, r.tablename);
   end loop;
@@ -4651,6 +4774,8 @@ create policy et_read on public.event_tasks for select to authenticated
 
 -- Không policy nào: tộc ước chỉ đọc, ghi qua hàm.
 alter table public.clan_rules enable row level security;
+-- Không policy nào: danh sách thắp hương chỉ đọc, ghi qua hàm (mục 5.19).
+alter table public.gift_lists enable row level security;
 
 -- Không policy nào: thắp hương chỉ đọc, ghi qua hàm.
 alter table public.memorial_incense enable row level security;
@@ -4733,6 +4858,9 @@ grant execute on function public.set_grave_photos(text, text[]) to authenticated
 grant execute on function public.clan_rules() to authenticated;
 grant execute on function public.clan_rules_versions() to authenticated;
 grant execute on function public.save_clan_rules(text, text) to authenticated;
+grant execute on function public.gift_lists() to authenticated;
+grant execute on function public.save_gift_list(uuid, integer, text, date, text, jsonb) to authenticated;
+grant execute on function public.delete_gift_list(uuid) to authenticated;
 grant execute on function public.memorial_incense(text) to authenticated;
 grant execute on function public.light_incense(text, text) to authenticated;
 grant execute on function public.clear_incense_message(uuid) to authenticated;

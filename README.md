@@ -95,6 +95,13 @@ dữ liệu và quản lý tài khoản. Mọi thay đổi đều được ghi l
   điều (giỗ Tổ, quỹ họ, khuyến học, hiếu hỷ, hôn nhân trong họ…) để sửa theo
   lệ họ mình. Admin viết, giữ 30 bản cũ; mọi người đọc.
 
+- **Sổ thắp hương** (nhóm "Dòng họ"): danh sách thắp hương, mừng, công đức
+  từng dịp (khánh thành nhà thờ họ…), chép theo thứ tự sổ giấy: họ tên, địa
+  chỉ, số tiền, hiện vật, ghi chú. Mọi người đã duyệt (kể cả tài khoản dùng
+  chung) xem, tìm, in A4, chép gửi Zalo. Admin nhập từng dòng, dán bảng từ
+  Excel hoặc chọn tệp CSV. Chỉ để lưu niệm, không cộng vào Quỹ họ. Tệp có tên
+  người thật nên để trong `data/`, không đưa vào Git.
+
 **Phiếu soát** (nút **Phiếu soát** trong nhóm "Dòng họ", dải mời ở Trang đầu)
 
 - Danh sách câu hỏi về chỗ phả ghi mâu thuẫn hoặc còn thiếu. Mọi người đã
