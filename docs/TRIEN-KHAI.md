@@ -159,7 +159,8 @@ ghi chú để đánh dấu từng bước.
   không còn dải đỏ "Database chưa chạy bản SQL mới".
 - [ ] 12. **Quản trị → Tình trạng hệ thống**: phiên bản database đúng số mới.
 - [ ] 13. Mở **Quỹ họ**: xem được đợt thu (kiểm bước 7 đã chạy).
-- [ ] 14. Thử các mục mới của bản này ở phần H (bản 20270102: mục 23;
+- [ ] 14. Thử các mục mới của bản này ở phần H (bản 20270103: mục 26;
+  bản 20270102: mục 23;
   bản 20270101: mục 22;
   bản 20261231: mục 21; bản 20261229: mục 20; bản 20261227: mục 18;
   bản 20261226: mục 16, 17; bản 20261225: mục 15), bằng một tài khoản
@@ -653,6 +654,10 @@ Thử trên https://nguyenvandaitoc.com:
 25. Khóa bí mật (`SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, mật khẩu ứng
     dụng Gmail, chuỗi kết nối database) không có trong repo, chat, hay ảnh chụp
     màn hình đã gửi người khác.
+26. **Sổ thắp hương** (database 20270103 trở lên): Admin mở **Sổ thắp hương**,
+    thêm một danh sách thử, dán vài dòng, lưu; một Thành viên mở thấy danh
+    sách, tìm được tên không dấu, bấm **In** ra trang A4, không có nút Sửa.
+    Tồn quỹ ở **Quỹ họ** không đổi. Xong thì xóa danh sách thử.
 
 ## Gặp lỗi thường gặp
 

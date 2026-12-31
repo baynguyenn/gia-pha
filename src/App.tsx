@@ -9,6 +9,7 @@ import {
   ClipboardList,
   Database,
   Filter,
+  Flame,
   FolderTree,
   Heart,
   HeartHandshake,
@@ -96,6 +97,7 @@ import { demGopYMoi, docMocDaXem, ghiMocDaXem, mocMoiNhat } from './utils/phieuS
 import { latestShownIso, loadNewsSeen, newsToReview, saveNewsSeen, unseenNews } from './utils/tinHo';
 import { GraveListModal } from './components/GraveListModal';
 import { FamilyHistoryModal } from './components/FamilyHistoryModal';
+import { DanhSachHuongModal } from './components/DanhSachHuongModal';
 import { EventAlbumModal, type AlbumStart } from './components/EventAlbumModal';
 import { useFamilyEvents } from './lib/suKien';
 import { SystemStatusModal } from './components/SystemStatusModal';
@@ -188,6 +190,7 @@ export function App() {
   const [statsModalOpen, setStatsModalOpen] = useState(false);
   const [graveListOpen, setGraveListOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [soHuongOpen, setSoHuongOpen] = useState(false);
   // Mộ phần: tải khi đã đăng nhập vào database thật (bản chạy thử không có).
   const graves = useGraves(store.isSupabaseConfigured && store.role !== 'guest');
   // Sự kiện & Album (bảng family_events, event_photos): như mộ phần, chỉ có
@@ -371,6 +374,7 @@ export function App() {
         systemStatusOpen ||
         cacCuTab !== null ||
         phieuSoatOpen ||
+        soHuongOpen ||
         albumStart !== null;
       if (formOpen) return;
       if (loginModalOpen) setLoginModalOpen(false);
@@ -407,6 +411,7 @@ export function App() {
     systemStatusOpen,
     cacCuTab,
     phieuSoatOpen,
+    soHuongOpen,
     bookRootId,
   ]);
 
@@ -1322,6 +1327,13 @@ export function App() {
                 onClick={() => setHistoryOpen(true)}
                 title="Lịch sử dòng họ (nguồn gốc, quê gốc, nhà thờ họ) và Tộc ước (lệ họ từng điều)"
               />
+              {/* Sổ thắp hương (bảng gift_lists): Admin nhập, mọi người xem; không dính sổ quỹ */}
+              <ToolButton
+                icon={Flame}
+                label="Sổ thắp hương"
+                onClick={() => setSoHuongOpen(true)}
+                title="Danh sách thắp hương, mừng, công đức các dịp của họ (khánh thành nhà thờ…)"
+              />
               {/* Sổ quỹ họ (migration 101): ai đã được duyệt cũng xem; Admin, trưởng chi ghi thu */}
               {store.isSupabaseConfigured && (
                 <ToolButton
@@ -2070,6 +2082,14 @@ export function App() {
         open={historyOpen}
         canEdit={store.role === 'admin'}
         onClose={() => setHistoryOpen(false)}
+        showToast={store.showToast}
+      />
+
+      <DanhSachHuongModal
+        open={soHuongOpen}
+        canEdit={store.role === 'admin'}
+        tenHo={store.settings.ten_ho?.trim() || ''}
+        onClose={() => setSoHuongOpen(false)}
         showToast={store.showToast}
       />
 
